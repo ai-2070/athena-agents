@@ -109,7 +109,8 @@ function copyTerminalModule(t: DesktopTarget): void {
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(root, 'package.json'), path.join(dir, 'package.json'));
     fs.copyFileSync(path.join(root, 'bun.lock'), path.join(dir, 'bun.lock'));
-    copyDir(path.join(root, 'patches'), path.join(dir, 'patches'));
+    // (bun.lock names any patches; there may be none)
+    if (fs.existsSync(path.join(root, 'patches'))) copyDir(path.join(root, 'patches'), path.join(dir, 'patches'));
     copyDir(path.join(root, 'runtime', 'eve-world'), path.join(dir, 'runtime', 'eve-world'));
     sh(
       [

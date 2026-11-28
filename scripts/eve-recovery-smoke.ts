@@ -5,10 +5,8 @@ const root = path.resolve(import.meta.dirname, '..');
 const entry = process.argv[2] || path.join(root, 'runtime/eve/.output/launch.mjs');
 const executable = process.argv[3] || process.execPath;
 const templates = process.argv[4] || path.join(root, 'runtime/eve/.eve/sandbox-cache');
-for (const window of ['intent', 'event', 'cleanup', 'model']) {
-  console.log(
-    `eve recovery: crash ${window === 'intent' ? 'before saving the step' : window === 'event' ? 'before saving its event' : window === 'cleanup' ? 'before clearing the intent' : 'during a model call'}`,
-  );
+for (const window of ['commit', 'model']) {
+  console.log(`eve recovery: crash ${window === 'commit' ? 'while saving the finished step' : 'during a model call'}`);
   const child = Bun.spawn(
     [
       process.execPath,

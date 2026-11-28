@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { Client } from 'eve/client';
+import { Database } from 'bun:sqlite';
 import type { ChildProcess } from 'node:child_process';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -29,36 +30,39 @@ let child: ChildProcess | undefined;
 let launches = 0;
 const interrupt = process.argv.includes('--interrupt-after-reply');
 const checkpointWindow =
-  process.argv.find((value) => value.startsWith('--checkpoint-window='))?.split('=')[1] || 'intent';
-assert(['intent', 'event', 'cleanup', 'model'].includes(checkpointWindow));
+  process.argv.find((value) => value.startsWith('--checkpoint-window='))?.split('=')[1] || 'commit';
+assert(['commit', 'model'].includes(checkpointWindow));
 const interruptModel = interrupt && checkpointWindow === 'model';
 let checkpointHeld = false;
 const checkpointProbe = path.join(temporary, 'checkpoint-probe.mjs');
-// Hold a real filesystem write at each commit boundary, then kill the worker.
+// Hang the worker inside the SQLite transaction that saves the reply's finished step, then kill it: the store must
+// roll that back, and the reply must still come once without asking the model again. Since @workflow/world-local
+// 5.6.0 a step, its event and the run change commit together, so this is the one save point left.
 // This preload exists only in this throwaway fixture, never in the runtime build.
 if (interrupt && !interruptModel)
   fs.writeFileSync(
     checkpointProbe,
     `
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const sqlite = process.versions.bun ? require('bun:sqlite').Database : require('node:sqlite').DatabaseSync;
 let completed = 0;
-let target;
-const write = fs.promises.writeFile;
-fs.promises.writeFile = async function (file, data, ...options) {
-  let block = false;
-  if (typeof data === 'string') {
-    let record;
-    try { record = JSON.parse(data); } catch {}
-    if (record?.status === 'completed' && record.stepName?.endsWith('//turnStep') && ++completed === 2) target = record.stepId;
-    block = target && (${JSON.stringify(checkpointWindow)} === 'intent' && record?.stepId === target ||
-      ${JSON.stringify(checkpointWindow)} === 'event' && record?.eventType === 'step_completed' && record.correlationId === target ||
-      ${JSON.stringify(checkpointWindow)} === 'cleanup' && data === '' && String(file).includes(target + '.terminal'));
-  }
-  if (block) {
-    process.stderr.write('ATHENA_CHECKPOINT_HELD\\n');
-    await new Promise(() => {});
-  }
-  return write.call(this, file, data, ...options);
+const prepare = sqlite.prototype.prepare;
+sqlite.prototype.prepare = function (sql, ...rest) {
+  const statement = prepare.call(this, sql, ...rest);
+  if (!String(sql).startsWith('UPDATE steps SET doc')) return statement;
+  const run = statement.run;
+  statement.run = function (doc, ...params) {
+    let step;
+    try { step = JSON.parse(doc); } catch {}
+    if (step?.status === 'completed' && step.stepName?.endsWith('//turnStep') && ++completed === 2) {
+      fs.writeSync(2, 'ATHENA_CHECKPOINT_HELD\\n');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+    }
+    return run.call(this, doc, ...params);
+  };
+  return statement;
 };
 `,
   );
@@ -175,7 +179,8 @@ const runtimeUrl = `http://127.0.0.1:${runtimePort}`;
 async function stop() {
   if (!child || child.exitCode !== null) return;
   const stopped = once(child, 'exit');
-  child.kill();
+  // (a worker held inside a transaction can't run its SIGTERM handler: kill it outright, like a crash)
+  child.kill(checkpointHeld ? 'SIGKILL' : 'SIGTERM');
   await stopped;
 }
 
@@ -251,10 +256,17 @@ try {
   assert.equal(observations.length, 0);
   const client = new Client({ baseUrl: runtimeUrl, auth: { bearer: token }, headers: { 'x-athena-binding': binding } });
   const { session, delivery } = await client.sessions.create({ message: 'Use the proof tool.' });
-  if (interruptModel) {
+  if (interrupt) {
+    // (the reply is delivered only once its step is saved, so both windows kill the worker before it arrives)
     const deadline = Date.now() + 10000;
-    while (!modelHeld && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
-    assert(modelHeld, 'The fake provider must hold an unfinished model call.');
+    const held = () => (interruptModel ? modelHeld : checkpointHeld);
+    while (!held() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert(
+      held(),
+      interruptModel
+        ? 'The fake provider must hold an unfinished model call.'
+        : 'The fault probe must hold the reply checkpoint before killing the process.',
+    );
     await stop();
     await start();
     console.log('eve smoke: active work resumes after restart without a new input');
@@ -266,28 +278,29 @@ try {
   assert(JSON.stringify(observations[0]?.messages).includes('ATHENA_DYNAMIC_INSTRUCTIONS'));
   console.log('eve smoke: authentication, dynamic model/instructions and gated bridge round trip ok');
   const saved = session.state;
-  // Delivery settlement precedes its Workflow checkpoint. Test an idle restart here;
-  // interruption between those boundaries is a separate recovery case.
+  // Test an idle restart here, once the turn's steps are saved; a crash while saving is the commit window.
   const checkpointDeadline = Date.now() + 5000;
-  for (; !interrupt && !interruptModel;) {
-    const stepFiles = fs
-      .readdirSync(path.join(temporary, '.eve', '.workflow-data', 'steps'), { recursive: true, encoding: 'utf8' })
-      .filter((file) => file.endsWith('.json'));
-    const running = stepFiles.some((file) => {
-      const step: unknown = JSON.parse(
-        fs.readFileSync(path.join(temporary, '.eve', '.workflow-data', 'steps', file), 'utf8'),
-      );
-      return typeof step === 'object' && step !== null && 'status' in step && step.status === 'running';
-    });
+  for (; !interrupt;) {
+    // (the store keeps everything in one SQLite file since @workflow/world-local 5.6.0)
+    const store = path.join(temporary, '.eve', '.workflow-data', 'world.db');
+    let running = false;
+    if (fs.existsSync(store)) {
+      const db = new Database(store, { readonly: true });
+      try {
+        const rows = db.query<{ doc: string }, []>('select doc from steps').all();
+        running = rows.some((row) => {
+          const step: unknown = JSON.parse(row.doc);
+          return typeof step === 'object' && step !== null && 'status' in step && step.status === 'running';
+        });
+      } finally {
+        db.close();
+      }
+    }
     if (!running) break;
     assert(Date.now() < checkpointDeadline, 'The first turn must finish checkpointing.');
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  if (interrupt && !interruptModel) {
-    while (!checkpointHeld && Date.now() < checkpointDeadline) await new Promise((resolve) => setTimeout(resolve, 10));
-    assert(checkpointHeld, 'The fault probe must hold the reply checkpoint before killing the process.');
-  }
-  if (!interruptModel) {
+  if (!interrupt) {
     await stop();
     await start();
   }
@@ -316,7 +329,7 @@ try {
   const modelInput = JSON.stringify(observations.at(-1)?.messages);
   assert(modelInput.includes(png), 'The image bytes must reach the model.');
   assert(modelInput.includes('application/pdf'), 'The document must reach the model.');
-  assert(fs.readdirSync(path.join(temporary, '.eve', '.workflow-data')).length > 0);
+  assert(fs.existsSync(path.join(temporary, '.eve', '.workflow-data', 'world.db')));
   console.log('eve smoke: image and PDF input without Docker, private writable workflow storage ok');
 } catch (error) {
   console.error(`eve smoke: observed ${observations.length} model calls and ${toolCalls} tool calls`);
