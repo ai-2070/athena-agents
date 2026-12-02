@@ -10,7 +10,8 @@ These replaced The Agency, the 283 agents that came with the dashboard before. T
 [Where the old agents went](#where-the-old-agents-went) records which old files each agent took over.
 
 Every file follows the standard below. `tests/server/library.test.ts` checks the format; the writing itself is
-checked by a reviewer and by trying the agent on real tasks.
+checked by a reviewer and by trying the agent on real tasks: each agent's test tasks are in `tests/souls/`, and
+`bun scripts/soul-ab.ts <agent>` runs them through a changed soul and the one before it (`tests/souls/README.md`).
 
 ## Frontmatter
 

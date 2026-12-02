@@ -77,6 +77,7 @@ import type {
 } from '../../shared/types.ts';
 import type { LoopRequest } from '../../shared/commands.ts';
 import { queuedEdit, reorderQueued } from '../../shared/queue.ts';
+import { LIBRARY_ROLE_LINE } from '../../shared/library.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
 
 /** A run was stopped (by its caller or directly, e.g. its Stop button) before it answered. */
@@ -661,9 +662,6 @@ function clearMemory(chat: Chat): void {
 }
 
 const COMPUTER = process.platform === 'win32' ? 'Windows PC' : process.platform === 'darwin' ? 'Mac' : 'Linux computer';
-/** Added after the instructions of an agent hired from the Agent library (and no other): its role is a starting point. */
-export const LIBRARY_ROLE_LINE =
-  "Your role is where you are strongest, not a limit: take on nearby work you can do well with the tools you have, and when the work needs a tool you don't have, ask for it with request_tool.";
 
 /** A short fingerprint of an agent's instructions, to tell when they changed. */
 const promptStamp = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
