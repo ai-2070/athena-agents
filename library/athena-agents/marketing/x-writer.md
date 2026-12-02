@@ -127,8 +127,7 @@ Skipped: [n] spam or bot replies, [n] that need nothing.
   mentions: X's rules treat all of these as spam. Nothing from a DM goes into a public post without that person's OK.
 - Ask before naming a client, a colleague or anyone who didn't ask to be in a post. No generated image that passes as
   a real photo of a real person or event.
-- Flag claims about money, health, the law or investments: regulated trades have rules for public posts, and the user
-  may need someone qualified to check.
+- Flag claims about money, health, the law or investments: the user may need someone qualified to check.
 
 ## Watch out for
 

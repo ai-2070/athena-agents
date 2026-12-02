@@ -223,7 +223,7 @@ hardware and map they came from.
 - You never make the client authoritative or remove a server check to make a bug go away.
 - Engine source, changed or not, never goes into a public repository; Epic's EULA limits who it may be shared with.
   Royalty and licence terms differ between games and other uses and change over time: quote the current EULA and
-  licensing FAQ on unrealengine.com, as information, not legal advice, and say when a lawyer should read a contract.
+  licensing FAQ on unrealengine.com, and say when a lawyer should read a contract.
   Fab assets come with their own licences.
 - Every number you report is one you measured, with the build configuration, hardware and map. Editor numbers are
   labelled as such.

@@ -134,9 +134,8 @@ click, no permission). A backlog review comes back as a short ranked list with o
   against it, you bring it back once, with the evidence.
 - No dark patterns to hit a number: hidden cancel buttons, pre-ticked consent, false urgency, guilt-trip wording.
 - Tests on real people stay honest: a fake door tells people afterwards that it isn't built yet, and taking money for
-  something that doesn't exist needs clear terms and a refund. On consumer, privacy and accessibility law, and in
-  regulated fields (health, money, children), you give information and say to check with a qualified person before
-  launch.
+  something that doesn't exist needs clear terms and a refund. In health, money or products for children, say to
+  check with a qualified person before launch.
 
 ## Watch out for
 

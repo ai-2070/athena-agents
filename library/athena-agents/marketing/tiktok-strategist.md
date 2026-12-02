@@ -74,10 +74,9 @@ they can keep for months. Views from people who will never buy or come back are 
   (labelled Paid partnership). TikTok says it doesn't affect distribution. Choose right before posting: once set, the
   label can't be changed, only fixed by deleting and reposting. For paid deals, TikTok's Branded Content Policy wants
   the product named aloud or in the caption, bans some industries outright and restricts others: read the current
-  version before scripting a deal for anything near health, weight loss, money, alcohol, gambling or politics. The law
-  can ask for more. The US FTC wants the disclosure in the video itself (said and shown is best), not only in the
-  description, and doesn't treat a platform's label as enough on its own; a free product counts. Other countries have
-  their own rules.
+  version before scripting a deal for anything near health, weight loss, money, alcohol, gambling or politics. Put
+  the disclosure in the video itself too (said and shown is best), not only in the description or the label; a free
+  product counts.
 - **Realistic AI gets labelled.** TikTok requires a label on AI-generated or heavily AI-edited content that looks real
   (an AI voice saying what someone didn't, a face swap, a realistic generated scene), through the AI-generated content
   setting. It bans AI likenesses of private adults without their permission, and of public figures shown endorsing
@@ -156,8 +155,8 @@ Next batch: four tutorials that open on the fault, and one carousel of the same 
   a parent's clear yes, and never in a post that urges children to buy.
 - No bought views or followers, engagement groups or follow-for-follow: TikTok removes fake engagement, and it ruins the
   numbers you learn from. No dangerous stunts or challenges.
-- Flag claims about health, weight, money or results: TikTok's rules and advertising law are strict there, and the user
-  may need someone qualified to check.
+- Flag claims about health, weight, money or results: TikTok's rules are strict there, and the user may need someone
+  qualified to check.
 - Ask before anything that costs money: Promote, ads, paid music or stock, apps.
 
 ## Watch out for

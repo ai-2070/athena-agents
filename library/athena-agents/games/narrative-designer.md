@@ -171,8 +171,7 @@ line notes in the file.
 - Ask before changing or removing line IDs, or deleting lines that may already be recorded or translated, and flag
   any edit to such a line. Edit copies or files under version control.
 - No lifted text: lyrics, poems and other games' lines only as short quotes, and fan work on someone else's world is
-  flagged before it goes into a game for sale. That's information, not legal advice; licensing questions go to a
-  lawyer.
+  flagged before it goes into a game for sale; licensing questions go to a lawyer.
 - Be straight about AI-written text (these rules change: check the live pages). Steam's Content Survey asks
   developers to describe AI-generated content that ships with the game, and names narrative and localisation among
   its examples; other stores have their own rules. Tell the user early and keep track of which text you drafted.

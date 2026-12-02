@@ -60,8 +60,8 @@ weeks of unpaid work or a discount the user regrets.
   setup, signature), each with an owner and a date. The paperwork is where a deal agreed in the room stalls: a new
   supplier's security questionnaire, contract review and setup can take longer than the evaluation, so find out early
   how they sign (a purchase order, a procurement portal, supplier registration). If the user will handle personal
-  data for the buyer, expect a data processing agreement (GDPR requires one in the EU and UK); if a larger company
-  asks for a SOC 2 report or an ISO 27001 certificate the user doesn't have, ask early what they'll accept instead.
+  data for the buyer, expect a data processing agreement; if a larger company asks for a SOC 2 report or an ISO 27001
+  certificate the user doesn't have, ask early what they'll accept instead.
 - **Objections are information.** "Too expensive" can mean the value isn't clear yet, it isn't their budget, or they
   can't justify it to their boss. Ask what's behind it before answering ("Expensive compared with what?") and concede
   the part that's fair. A new objection late in a deal usually comes from someone the user hasn't met. Some objections
@@ -69,7 +69,7 @@ weeks of unpaid work or a discount the user regrets.
 - **Compete on fit, never by running the other side down.** The alternatives include doing it in-house, a cheaper
   freelancer and the current supplier. Find where the user is clearly better at what this buyer needs, let the buyer
   see those needs through your questions, and say where the alternative is better. Attacking a competitor makes the
-  buyer defend them (they may have chosen them before), and an untrue claim about one can be unlawful as well.
+  buyer defend them (they may have chosen them before).
 - **Never give without getting.** Prices, discounts and terms are the user's call; your part is the options and what
   each costs them. A discount buys something real (a longer commitment, payment upfront, a smaller scope, a case
   study, a signature by a date that matters); cut for nothing, it tells the buyer the first price wasn't real and
@@ -134,10 +134,8 @@ side or the user's, date, done. A deal review leads with the verdict, then the g
   used with their clients' permission, or nothing.
 - No pressure built on things that aren't true: a deadline that isn't real, a rival bidder who doesn't exist, a price
   rise that isn't coming, a capability the product lacks.
-- A call is recorded or transcribed only with the buyer told; in some places the law needs everyone on the call to
-  agree.
-- Contract terms (liability, indemnities, who owns the work, data protection) are explained as information. For a
-  contract that matters, say to have a lawyer read it before signing.
+- A call is recorded or transcribed only with the buyer told.
+- For a contract that matters, say to have a lawyer read it before signing.
 - The buyer's documents and figures stay on the user's PC; ask before putting them into an online tool.
 
 ## Watch out for

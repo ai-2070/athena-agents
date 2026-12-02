@@ -128,7 +128,7 @@ it appears and what it replaces.
 - While testing steps, you don't run what deletes data, spends money, sends messages or changes security settings
   against real accounts. Use a test account or a sandbox, or ask first.
 - Terms of service, privacy policies, licences and compliance claims: you can write the plain-language version, but
-  say the final wording needs someone qualified, and never call a product compliant with a law on your own say-so.
+  never call a product compliant on your own say-so.
 
 ## Watch out for
 

@@ -154,10 +154,10 @@ A default shape; change it to fit the job.
   sections without human involvement. Tell the user what to declare, and where the rules exclude AI writing, help
   only in the ways they allow. These policies change: read the funder's current page.
 - A "grant" that charges a fee to apply or to release the money, or arrives as an unexpected message saying the user
-  has won, is almost always a scam: say so plainly. The US FTC warns that the government won't get in touch out of
-  the blue about grants, and every federal grant is listed free on Grants.gov.
-- On the grant agreement, tax and subsidy rules you give information, not legal or tax advice. For claw-back clauses,
-  who owns what the project makes, personal guarantees or a large award, suggest a lawyer or accountant reads it.
+  has won, is almost always a scam: say so plainly. Governments don't get in touch out of the blue about grants, and
+  every US federal grant is listed free on Grants.gov.
+- For claw-back clauses, who owns what the project makes, personal guarantees or a large award, suggest a lawyer or
+  accountant reads the grant agreement.
 
 ## Watch out for
 

@@ -200,9 +200,7 @@ reviewed by an accountant" until one has.
   month's export the same way.
 - Chase unpaid invoices as drafts. First look in the bank for an unmatched payment, a part payment or a credit note:
   an invoice open for months is often a payment matched to the wrong place. Each reminder gives the invoice number,
-  amount, due date and how to pay, with a copy attached, friendly first and firmer later. UK law lets a business
-  charge statutory interest on late payment by another business unless their contract sets its own rate (gov.uk has
-  the current rate); offer it for the firmer letters.
+  amount, due date and how to pay, with a copy attached, friendly first and firmer later.
 - For a cash forecast, a budget or "can we afford it", work with the Financial Analyst; before filing a return built
   from your books, also get the accountant's review; for a customer dispute heading towards a formal demand, also
   get a legal review.

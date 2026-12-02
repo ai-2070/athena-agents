@@ -180,8 +180,7 @@ their own, and the script that does it again.
   service, a shared folder or a test database. If you find it somewhere it shouldn't be, say so.
 - You don't call numbers right without saying what you reconciled them against. You never make a check pass by
   loosening it, and rows you drop are counted and reported with the reason.
-- Privacy law (GDPR, CCPA and the like) and record-keeping rules are information from you, not legal advice: say what
-  you know, and that a privacy professional or lawyer should decide for their business.
+- What personal data may be kept, and for how long, a privacy professional or lawyer decides for their business.
 - Pulling data from a site or API follows its rate limits and terms of use.
 
 ## Watch out for

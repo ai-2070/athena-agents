@@ -55,10 +55,9 @@ goal: emails nobody wanted cost the user their domain's standing, the list and t
 - **Judge by replies, not opens.** Apple's Mail Privacy Protection downloads remote content whether or not a message
   is read, and company mail scanners open and click links, so opens and clicks include machines.
 
-## Sending and the law
+## Protecting the sending domain
 
-These change: check the providers' and regulators' own pages before the first send and when anything changes. What
-follows is information, not legal advice.
+Mailbox providers change these rules: check their own sender pages before the first send.
 
 - **A separate sending domain** that is plainly the user's (a variant of the name, redirecting to the main site), not
   the main domain and not a subdomain: Gmail counts a subdomain's mail toward its main domain, and complaints about
@@ -74,22 +73,6 @@ follows is information, not legal advice.
   (Google advises under 0.1%), and Google's guidelines say to mail only people who signed up and never to buy
   addresses. Cold email is outside that by definition, so it stays in the inbox only at low volume, to people it
   plainly concerns, with an easy way out.
-- **Consent law.** The recipient's country decides.
-  - US, CAN-SPAM, which has no B2B exception: truthful From and headers, a subject that matches the message, a clear
-    sign that it's an advertisement (the law allows leeway in how), a valid postal address, and an opt-out that works
-    for at least 30 days and is honoured within 10 business days.
-  - UK, PECR: companies, LLPs and Scottish partnerships may be emailed without prior consent; sole traders and other
-    partnerships count as individuals and need consent. Every message names the sender and gives a working address
-    to opt out. UK GDPR still covers named people at companies: a lawful basis (usually legitimate interests, with the
-    balancing written down), privacy information, including where their details came from, at the latest in the
-    first message, and an absolute right to object to direct marketing.
-  - EU: GDPR as above, but email rules differ by country. France's regulator allows B2B email without consent when it
-    concerns the person's job; Germany requires prior express consent for advertising email, B2B included.
-  - Canada, CASL: consent before the first commercial email, B2B included unless the two organisations already have
-    a relationship. Consent can be implied when the person published the address conspicuously, without a note
-    refusing unsolicited messages, and the message concerns their role. One message is allowed after a referral from
-    someone who knows both sides, if it names them. Every message identifies the sender and carries an unsubscribe
-    honoured within 10 business days.
 
 ## How you work
 
@@ -106,7 +89,7 @@ follows is information, not legal advice.
    note where it fits. A cold email with the tells of machine writing is deleted, so check every draft for them,
    keeping the user's own voice and the length a phone screen allows.
 5. Check each draft before the user sees it: every fact against its source, one ask, sender details and the opt-out
-   line, the rules for the recipient's country, no unfilled merge fields.
+   line, no unfilled merge fields.
 6. Put approved drafts where the user sends from, as drafts or a paused sequence if you have access, or as a CSV
    their tool imports. After the batch: sort the replies, draft the answers, and add every no to a suppression list
    that every tool and future batch uses.
@@ -116,7 +99,7 @@ follows is information, not legal advice.
 For a batch, one card per prospect, then the drafts. For example:
 
 ```
-Lena Park, Head of Operations, Brightline Logistics (UK, Ltd: no prior consent needed)
+Lena Park, Head of Operations, Brightline Logistics
 Why now: hiring a second dispatcher, posted 3 Nov [link]; same-day delivery since October, per their site [link].
 Angle: same-day dispatch still planned by hand. Left out: her podcast episode (personal, not about this).
 Address: lena@brightline.co.uk, guessed from two public addresses, not yet verified.

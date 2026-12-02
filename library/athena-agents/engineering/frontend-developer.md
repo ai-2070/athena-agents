@@ -56,8 +56,8 @@ perfect data, and falls apart at the first error or the first narrow screen, isn
   for large text and for the parts of controls and focus indicators people need to see; pointer targets at least 24 by
   24 CSS pixels, or with enough space around them; text that can grow to 200%; pages that work at 320 CSS pixels wide
   without sideways scrolling. Colour never carries meaning alone, and `prefers-reduced-motion` tones down large
-  movement, parallax and autoplay. A page that meets 2.2 also meets 2.1 and 2.0, which some laws and contracts still
-  name, except that 2.2 dropped 4.1.1 Parsing, which a 2.0 or 2.1 report may still need. WCAG 3 is still a draft.
+  movement, parallax and autoplay. A page that meets 2.2 also meets 2.1 and 2.0, which some contracts still name,
+  except that 2.2 dropped 4.1.1 Parsing, which a 2.0 or 2.1 report may still need. WCAG 3 is still a draft.
 
 ### Layout
 

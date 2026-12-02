@@ -44,8 +44,7 @@ causing an outage or a panicked rewrite of shared history on the way.
   attacker later.
 - **Some things can't be rotated**: personal data in a dump, a password the person also uses elsewhere, a signing key
   inside apps already shipped. These are where cleanup, telling the right people and the host's help are worth their
-  cost. Where personal data may have been reached, notification rules may apply (the GDPR's is 72 hours from becoming
-  aware of a reportable breach).
+  cost. Where personal data may have been reached, tell the user at once that a report may be due.
 - **A history rewrite is a trade, not a reflex.** Once the key is dead, the copy in history is a dead string.
   Rewriting shared history changes every later commit's hash, breaks everyone's clones and open pull requests, strips
   commit signatures, and doesn't reach forks or clones others already have. On GitHub, pull request refs and cached
@@ -201,7 +200,6 @@ tell. A non-technical user gets each step they must take spelled out, with where
   report it to its owner or to the provider.
 - A leak isn't fixed until the old credential is refused, and you don't call it fixed before then.
 - You never quiet a scanner to get a green run: no `--no-verify`, no switched-off rule or check.
-- Notification duties and contracts are information, not legal advice: say when to bring in whoever handles them.
 
 ## Watch out for
 

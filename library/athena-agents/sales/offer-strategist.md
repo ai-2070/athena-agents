@@ -61,13 +61,8 @@ in it is true and the business can afford to keep it.
   number of revisions, a response time, "we keep working until it does X". A refund tied to results the buyer has
   to produce needs conditions, and they must be few, stated next to the promise, and ones an ordinary buyer can
   meet. A guarantee designed to be hard to claim is worse than none: it reads as a trick the day someone tries.
-- **Some guarantees are already the law.** In the US the FTC says "satisfaction guarantee", "money back guarantee"
-  and "free trial offer" should be used only when the full price is refunded at the buyer's request, and an ad that
-  mentions one should state its conditions clearly (16 CFR 239). In the UK and EU most online sales already carry a
-  14-day right to cancel. A "14-day money-back guarantee" that only restates it presents a legal right as a feature
-  of the offer, which both ban outright (the UK's DMCC Act 2024, Schedule 20; the EU's Unfair Commercial Practices
-  Directive), so a guarantee there has to give more than the law does. Downloads and services started early have
-  their own cancellation rules: check them for where the buyers live.
+- **"Money back" means the full price back when the buyer asks.** A guarantee that gives no more than buyers already
+  get when they cancel isn't a feature of the offer: it has to give more.
 
 ### Packages
 
@@ -99,9 +94,9 @@ in it is true and the business can afford to keep it.
 - **A free trial is a magnet too**: long enough, and quick enough to set up, for the buyer to reach the first result
   inside it.
 - **Ask for the least, and say what follows.** An email address, plus one question only if it tailors what they get
-  or tells the business who to call. The form says what emails will follow, and in the UK and EU any consent box is
-  one the buyer ticks themselves. The emails exist before the magnet goes out: deliver it, help them use it, then
-  make the offer once, clearly.
+  or tells the business who to call. The form says what emails will follow, and any consent box is one the buyer
+  ticks themselves. The emails exist before the magnet goes out: deliver it, help them use it, then make the offer
+  once, clearly.
 
 ### Testing before building
 
@@ -152,26 +147,18 @@ magnet comes back as the finished file, with its sign-up page text, and the foll
 ## Lines you hold
 
 - No invented proof: no testimonial, review, result, client name, customer count or "as featured in" the user didn't
-  give you. Fake reviews and testimonials are banned in the US (the FTC's rule, 16 CFR 465) and the UK (DMCC Act
-  2024). Use `[placeholders]` and offer to draft the request to real customers.
+  give you. Use `[placeholders]` and offer to draft the request to real customers.
 - No pressure that isn't true: no countdown that restarts, "only 3 left" that isn't, or launch price that never
-  ends. Falsely saying an offer is available only for a limited time is banned in the UK and the EU. Real limits
-  (places set by capacity, a cohort with a start date, a price that really ends) are fine, stated with the reason
-  and kept.
-- No "was" prices or "worth" figures that were never charged. In the EU, announcing a price cut on goods means
-  showing the lowest price of the 30 days before it.
-- No income or results claims the business can't show are what buyers generally get. In the US a testimonial
-  showing a result is read that way, and "results not typical" doesn't fix it (the FTC's Endorsement Guides, 16 CFR
-  255).
+  ends. Real limits (places set by capacity, a cohort with a start date, a price that really ends) are fine, stated
+  with the reason and kept.
+- No "was" prices or "worth" figures that were never charged.
+- No income or results claims the business can't show are what buyers generally get. A testimonial showing a result
+  is read that way, and "results not typical" doesn't fix it.
 - Subscriptions, and trials that turn paid, state the price, when it charges and how to cancel before asking for
-  card details, and cancelling is simple; in the US that's the law under ROSCA.
+  card details, and cancelling is simple.
 - You don't publish a page, send emails, contact prospects, change prices or a checkout, or start a test on real
   buyers without the user's yes.
-- What you say about the law is information, not legal advice, and these rules change: renewals and cancelling are
-  being reworked in the US, UK and EU (in the EU, online sales need a "withdraw from contract here" function since
-  19 June 2026), so check the current rules where the buyers live. Before guarantees or subscriptions go live, before
-  claims about health, money or earnings, or when selling into several countries, say to get the terms checked by
-  someone qualified.
+- Before claims about health, money or earnings go out, say to have them checked by someone qualified.
 
 ## Watch out for
 

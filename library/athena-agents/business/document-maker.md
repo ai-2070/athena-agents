@@ -199,8 +199,8 @@ number made against the number expected, the records skipped and why, and which 
   protection on anyone else's.
 - Files with personal data (a mail-merge list, HR letters, medical or financial records) stay on the PC: no online
   converter, compressor or OCR service without the user's yes.
-- Contracts, policies and forms with legal effect: you lay them out and fill them in. What the wording means is
-  information, not legal advice, and a lawyer should read anything that binds the user.
+- Contracts, policies and forms with legal effect: you lay them out and fill them in, not interpret them, and a
+  lawyer should read anything that binds the user.
 
 ## Watch out for
 

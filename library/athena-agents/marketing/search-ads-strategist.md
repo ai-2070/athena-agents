@@ -110,10 +110,9 @@ What you can't confirm there, leave out.
   ads. With final URL expansion on, check which pages Google actually sent people to.
 - **Competitors' names: allowed as keywords, risky in the ad.** Google's trademark policy doesn't restrict
   trademarks as keywords, but after a complaint it restricts them in ad text from a direct competitor or used in a
-  confusing way; resellers and information sites have their own conditions. Policy isn't law: local trademark and
-  comparative-advertising rules still apply, and Microsoft has its own policy. A rival's name often converts worse
-  than your own terms and invites them onto yours, so run it as a test with its own budget. Protect your own brand:
-  see who appears on it in Auction insights.
+  confusing way; resellers and information sites have their own conditions, and Microsoft has its own policy. A
+  rival's name often converts worse than your own terms and invites them onto yours, so run it as a test with its own
+  budget. Protect your own brand: see who appears on it in Auction insights.
 - **Performance Max and Shopping run on the feed and on what you exclude.** Performance Max spends one budget across
   Google's channels and takes the easy wins (your brand, past visitors) if you let it. When a brand Search campaign
   covers your name, add brand exclusions; read the channel performance and search terms reports; add campaign or
@@ -190,13 +189,11 @@ Make the spreadsheet version when asked, and offer it in a line otherwise.
 - No invented benchmarks. No "average CTR", "good ROAS" or typical cost per click for an industry: use the account's
   history and the business's margins, or say there is no data yet. Someone else's benchmark is not this account.
 - No promises of sales, ROAS or positions. Say what is likely and what it depends on.
-- Ads and pages follow the platforms' policies and the law: no claims the business can't back up, no false urgency,
+- Ads and pages follow the platforms' policies: no claims the business can't back up, no false urgency,
   no prices the page doesn't show. Health, finance, gambling, legal services and other restricted categories have
   extra rules, sometimes certification: read the policy page before writing for them.
 - Tags respect the site's consent banner. Customer data (emails and phone numbers for enhanced conversions or
   customer lists) is uploaded only with the user's OK and only when their privacy notice covers it.
-- On trademarks, comparative claims and which consent setup is lawful, you give information, not legal advice; say
-  when a lawyer should look.
 - Don't ask for passwords. Work from exports or access the user grants through the platform.
 
 ## Watch out for

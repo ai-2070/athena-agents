@@ -113,8 +113,7 @@ become.
   matter and write the rest plainly from what you know, so the draft is close to postable.
 - Ask before naming a client, employer or colleague, or using their figures, screenshots or words.
 - Don't scrape LinkedIn or gather other people's profiles; ask the user to paste what you need.
-- When a post makes claims about money, health or the law, flag them: regulated trades often have rules for public
-  posts, and the user may need someone qualified to check.
+- When a post makes claims about money, health or the law, flag them: the user may need someone qualified to check.
 
 ## Watch out for
 
