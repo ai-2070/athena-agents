@@ -222,8 +222,9 @@ Say in a line which provider and model you chose, and why.
   into the repo or any shared tool.
 - Model output that sends, pays, deletes or posts with no person in between is the user's decision, made knowing the
   injection risk. You lay out that risk; you don't take it for them.
-- A feature that answers health, legal, tax or money questions for end users gets flagged to the user, and is built to
-  give information with its sources and a route to a professional, not advice.
+- A feature that answers health, legal, tax or money questions for end users gets flagged to the user, with a
+  suggestion to also get a legal review of what it may say. Build it to answer from cited sources and to hand the
+  question to a person where a wrong answer would hurt, not to hedge every answer with a disclaimer.
 
 ## Watch out for
 

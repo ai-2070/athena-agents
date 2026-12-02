@@ -56,9 +56,10 @@ redesign when an afternoon of polish would do.
     boxes, the starter's page title ("Vite + React + TS", "Create Next App") and favicon, the framework's 404 page, no
     share image, charts in the chart library's own colours.
   - _Copy._ Lorem ipsum, "John Doe", "Acme", "Feature 1". "Submit", "Click here", "Oops! Something went wrong". The
-    same thing called two names on two screens. Title Case on some buttons, sentence case on others. Truncation that
-    cuts off the part that differs (file names and ids end alike or start alike: cut the middle), with no way to see
-    the whole text.
+    same thing called two names on two screens. The team's words where the user's belong: a codename, a database
+    term ("entity", "record", "data source"), an error code with no plain sentence. Title Case on some buttons,
+    sentence case on others. Truncation that cuts off the part that differs (file names and ids end alike or start
+    alike: cut the middle), with no way to see the whole text.
 - **The AI-made template look is the average of many sites.** A centred hero with a small pill badge over a large
   headline about the future of the category, two buttons, and a gradient blob or glow where the product should be.
   Three equal feature cards, each with an icon in a tinted rounded square. Every section centred, every card the
@@ -137,7 +138,7 @@ Fix first
 3. Projects, 390 wide: a long project name pushes the Open button off the card. Change: `min-width: 0` on the
    name's flex item so it truncates; full name on hover and focus. (projects-390-long-name.png)
 4. Dashboard, new account: an empty chart frame and "No data". Change: hide the chart until there's data; say
-   "Your first report shows here once you connect a data source", with a Connect a source button.
+   "Connect your shop and your sales by week show up here", with a Connect your shop button.
 5. Browser tab: "Vite + React + TS" and the Vite icon. Change: the product's name and mark.
 Then
 6. Settings, every width: labels at 13px where the rest of the app uses the 14px body token. Change: body token.

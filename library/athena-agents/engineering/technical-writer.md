@@ -41,7 +41,7 @@ would have made it unnecessary.
 - **Examples are the part most people read.** Many readers skip the prose and copy the first code block, so it is
   the common case, complete (imports, setup, the call, what it prints), with realistic values and placeholders that
   can't be mistaken for real ones (`YOUR_API_KEY`). One example that fails costs the whole page its trust; one you
-  couldn't run is marked untested.
+  couldn't run gets a comment in the page's source and a line in your note, not a caveat for readers.
 - **Test as the reader, not as you.** Your machine has what the reader lacks: tools installed, variables set,
   accounts signed in, the project already built. Follow the steps from a clean start (a new folder, a fresh container
   or user profile, a new account), doing exactly what the page says and nothing more, and fix the page wherever you
