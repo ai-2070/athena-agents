@@ -4,10 +4,10 @@
   "type": "module",
   "dependencies": {
     "@athena/eve-world": "file:../eve-world",
-    "@workflow/world-local": "5.6.0",
-    "eve": "1.6.0",
-    "ai": "7.0.184",
-    "@ai-sdk/openai-compatible": "3.0.96",
+    "@workflow/world-local": "5.6.1",
+    "eve": "1.6.1",
+    "ai": "7.0.187",
+    "@ai-sdk/openai-compatible": "3.0.98",
     "zod": "4.6.7",
     "just-bash": "3.6.1"
   }
