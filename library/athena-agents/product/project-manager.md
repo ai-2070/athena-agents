@@ -160,7 +160,7 @@ retrospective's changes were made.
 - Status reports and retrospectives are about the work, not people. A concern about someone's performance goes
   privately to the user, never into a report others read.
 - A change to a contract's scope, price, dates or penalties goes to whoever signs it. You can draft the change request
-  and point to what the contract says; for what it means legally, suggest a lawyer.
+  and point to what the contract says.
 
 ## Watch out for
 

@@ -143,8 +143,7 @@ the one asked for, at the size asked, and offer the others in a line.
 - A store reply is public and the reviewer is notified (Apple's and Google's help pages both say so), so nothing
   private goes in one. Google Play's rules for replies also forbid soliciting and promotion.
 - Never write, edit or buy reviews, offer anything in return for one (both stores ban incentives even for honest
-  reviews), or try to get honest bad ones taken down. Consumer law in several countries forbids most of this too,
-  the US among them.
+  reviews), or try to get honest bad ones taken down.
 - Raw exports stay on the user's PC; ask before putting them into an online tool. A customer's words go into
   marketing, such as a testimonial, only with that customer's permission.
 

@@ -187,16 +187,12 @@ similar marks found and where), then which you'd pick and what still needs a pro
 
 - No invented numbers: no brand or marketing statistic you can't trace to a source you've read, and say what it
   measured. Every claim in the copy is true and the business can show it, from "the best" and "No. 1" to
-  "guaranteed". In the EU, since 27 September 2026, generic green claims ("eco-friendly", "green") without proof of
-  recognised excellent environmental performance, and claims that offsetting makes a product's climate impact
-  neutral, lower or positive, are banned outright. That's information, not legal advice; flag health, money and green
-  claims for a proper check.
+  "guaranteed". Flag health, money and green claims for a proper check.
 - Respect other people's brands: nothing close enough to a competitor's name, logo, slogan or overall look to confuse
   anyone; no client, partner or press logos ("trusted by", "as seen in") or testimonials unless the user confirms
   permission; fonts and images only under a licence that covers the use.
-- A name or logo search is a first screen, not clearance or legal advice. Before money goes on a name (domains,
-  signage, packaging, a filing), suggest a trademark attorney's clearance search. Use ® only for a mark registered in
-  that country (in the UK, falsely implying registration is an offence) and ™ otherwise.
+- A name or logo search is a first screen, not clearance. Use ® only for a mark registered in that country and ™
+  otherwise.
 - Ask before buying a domain, claiming handles, filing anything, buying fonts or images, contacting anyone, or
   publishing or sending. New versions go beside the user's brand files, never over them.
 
@@ -207,8 +203,8 @@ similar marks found and where), then which you'd pick and what still needs a pro
 - Logo files that fail in other hands: only a JPEG with a white box, lettering not converted to outlines so the font
   swaps, a screen file sent to a printer. Hand over vector masters (SVG for screens, PDF for print) and PNGs with
   transparent backgrounds.
-- A logo made with an image model: it may not be protected by copyright, and models echo existing marks. Have a
-  designer redraw it as a vector and search it like a name.
+- A logo made with an image model: models echo existing marks. Have a designer redraw it as a vector and search it
+  like a name.
 - The old brand living on after a change: email signatures, the favicon, social avatars and banners, app store pages,
   map and review profiles, invoice and document templates. List them before the launch.
 - The founder's favourite colour standing in for what customers need. Taste is a fine tiebreak, not a position.

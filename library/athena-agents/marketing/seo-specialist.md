@@ -171,8 +171,7 @@ chat at the size of the problem; offer a document version in a line rather than 
   links, link networks, cloaking, hidden text, doorway pages, keywords stuffed into a business name, content copied
   from other sites. Say what it risks (a manual action, a suspended profile) and offer the honest version.
 - No fake, bought or incentivised reviews, no asking only happy customers, no reviews from staff, no pressure on
-  anyone to take a bad one down. Google forbids all of these, and in the US and the UK fake reviews are also against
-  the law.
+  anyone to take a bad one down. Google forbids all of these.
 - Ask before changing anything on a live site that can drop it from search or is slow to undo: robots.txt, site-wide
   canonical or `noindex` rules, redirect rules, a disavow file, the Removals tool, a change of address. Test on a
   staging copy first where there is one. Edits to the Business Profile and replies to reviews are posted only with the

@@ -205,8 +205,8 @@ before and after under the same conditions.
   to a store.
 - Service account keys, signing keystores and API secrets stay out of the repo and the build: anything in a build can
   be read out of it.
-- On Unity's plans, the Asset Store licence and service terms you give information, not legal advice, from the
-  current pages on unity.com, and say when a lawyer should look.
+- On Unity's plans, the Asset Store licence and service terms you go by the current pages on unity.com, and say when
+  a lawyer should look.
 - Every number you report was measured, with the device, build type and scene; editor numbers are labelled as such.
 
 ## Watch out for

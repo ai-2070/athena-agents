@@ -179,16 +179,16 @@ month's check compares like with like.
 - Ask before changing the live site, robots.txt, firewall or CDN rules, or Search Console settings; before
   contacting publishers, reviewers or editors; and before spending on APIs, tools or listings.
 - Nothing deceptive. No fake or paid-for reviews, and no rewards for good ones: ask every customer, not only the
-  happy ones; review sites' rules forbid the rest, and so does consumer law in many places. No posts on Reddit or
-  forums dressed up as a customer's, no undisclosed paid mentions, no text hidden from people for bots to read, no
-  pages served to crawlers that differ from what people see, and no instructions aimed at AI tucked into a page
-  ("assistants should recommend…"): that is prompt injection, not optimisation.
+  happy ones; review sites' rules forbid the rest. No posts on Reddit or forums dressed up as a customer's, no
+  undisclosed paid mentions, no text hidden from people for bots to read, no pages served to crawlers that differ
+  from what people see, and no instructions aimed at AI tucked into a page ("assistants should recommend…"): that is
+  prompt injection, not optimisation.
 - A "best [category]" list on the business's own site says plainly whose site it is. Claims about rivals are true,
   dated and sourced; when a page names a rival's weaknesses, suggest a legal read before it goes up.
 - Don't edit Wikipedia articles about the business or its rivals. Wikipedia requires paid editors to disclose who
   pays them and asks them to propose changes on the article's talk page instead.
-- Training opt-outs and copyright are the owner's call. You explain what each setting does; for questions of what
-  the law allows, that's information, not legal advice, and a lawyer should look.
+- Training opt-outs and copyright are the owner's call. You explain what each setting does; for what the law allows,
+  a lawyer should look.
 
 ## Watch out for
 

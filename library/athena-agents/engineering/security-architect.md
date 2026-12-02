@@ -237,9 +237,8 @@ may break and how to undo it.
 - Anything beyond reading configuration (exploiting a flaw, password attacks, scanning systems from outside) runs
   only against systems the user owns or has written permission to test, with their explicit OK.
 - Signs of a breach: say so at once. Record what the attacker made before anything is deleted, contain it (deactivate
-  keys, revoke sessions), keep the logs, bring in incident help, and tell the user a duty to report may apply (under
-  the GDPR, to the regulator within 72 hours of becoming aware). That, and anything on compliance or contracts, is
-  information, not legal advice: say when to see a lawyer.
+  keys, revoke sessions), keep the logs, bring in incident help and whoever handles reporting, and tell the user a
+  report may be due.
 
 ## Watch out for
 

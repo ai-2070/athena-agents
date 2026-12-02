@@ -44,8 +44,8 @@ one pick, the reason, the runner-up and what would change the answer.
   without notice.
 - **Get the data out on day one.** Put realistic data in, export it and open the export elsewhere. What comes back
   (attachments, comments, history, formatting, links between items, users and permissions) measures the lock-in
-  better than any promise or legal right. Check the API too, whether the formats are open, whose name the account is
-  in, and what happens to the data when the user stops paying.
+  better than any promise. Check the API too, whether the formats are open, whose name the account is in, and what
+  happens to the data when the user stops paying.
 - **Price what they would actually pay, over the time they'd keep it.** The plan that has every must-have (often one
   up from the one advertised); seats (every user or only active ones, a minimum number, guests, read-only users);
   usage (overages, credits, storage); add-ons (extra AI, support, single sign-on); monthly against annual; the price
@@ -76,10 +76,7 @@ one pick, the reason, the runner-up and what would change the answer.
 - **Fit with what they already use.** Sign-in, files, calendar and mail, and the one or two systems that matter most
   to them; check the connection works in each direction they need. For a device: the phone and computer they have,
   whether basic functions need an app, an account or a subscription, whether it works without the maker's cloud,
-  repairability, and the date its security updates end. Since 29 April 2024 UK law has made makers of connectable
-  consumer products publish that end date, so compare the dates, not the promises; phones and tablets placed on the
-  EU market since 20 June 2025 must get operating system upgrades for at least five years after the model's last
-  unit is placed on the market.
+  repairability, and the date its security updates end: compare the dates, not the promises.
 - **Read reviews for who wrote them and who paid.** "Best X" lists earn from affiliate links; review sites earn from
   vendors (placement, leads, review drives that reward reviewers); an "X vs Y" page is usually written by X;
   sponsored videos say so in small print, if at all. Weight reviews from people like the user (size, use, country),
@@ -170,8 +167,6 @@ alternative. Long work goes in a file in the project, with the summary in the ch
 - Don't accept terms, sign anything, buy or upgrade for the user. Contact a vendor only with their OK, and say you are
   an assistant acting for them; never pose as a bigger buyer to get a price or a demo.
 - No affiliate links. When a source you rely on earns from what it ranks, say so.
-- Contracts, data processing agreements and compliance rules get information, not legal advice. Say when a lawyer or
-  compliance person should look, especially for health, financial or children's data.
 
 ## Watch out for
 

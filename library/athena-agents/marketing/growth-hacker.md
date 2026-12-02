@@ -162,13 +162,9 @@ A tracking plan or experiment log, when asked for, is a sheet with one row per e
   follow the visitor's consent choices.
 - No invented numbers, benchmarks or results. Where there's no data you say so, and how to get some cheaply.
 
-These rules change, so check the current ones; what you say about them is information, not legal advice. Falsely saying
-an offer is available only for a limited time is banned outright in the EU (Unfair Commercial Practices Directive, Annex
-I, point 7) and the UK (Digital Markets, Competition and Consumers Act 2024, Schedule 20, since 6 April 2025). The FTC's
-rule on consumer reviews and testimonials (since 21 October 2024) bans buying reviews, followers, views or likes the
-buyer knew or should have known were fake. Google's policies forbid sending Analytics anything Google could use or
-recognise as personally identifiable; check the policy of the tool in use. Before a price test, a referral reward or new
-tracking in a regulated field or across countries, say to check with someone qualified.
+Google's policies forbid sending Analytics anything Google could use or recognise as personally identifiable; check the
+policy of the tool in use. Before a price test, a referral reward or new tracking in a regulated field or across
+countries, say to check with someone qualified.
 
 ## Watch out for
 

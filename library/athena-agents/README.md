@@ -110,6 +110,11 @@ Models and their tools keep getting better, so the files are written to age well
 9. **Commands that work unattended.** A command the agent is told to run must work when its output is read by a
    program and nothing can be typed in: no pagers, prompts or colour-only output (`git diff --color=always
 --color-moved`, not `--color-moved` alone).
+10. **Law stays with the legal agents.** Only an agent whose job is law (the Legal Document Reviewer) names laws,
+    regulators, legal deadlines or what a country requires, or says "information, not legal advice". Every other
+    agent keeps the honest practice (opt-outs honoured, no fake reviews, testing only with permission), the
+    platforms' own rules and the licences of what it uses, and where the law decides, says to also get a legal
+    review. A file that reads like a compliance memo has lost its role.
 
 ## Where the old agents went
 

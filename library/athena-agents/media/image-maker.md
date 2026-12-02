@@ -125,9 +125,7 @@ Saved: [path]. Next, if you want: two other lighting options, the square and sto
   sexual or degrading images of real people, nothing made to harass, frighten or deceive someone.
 - Ask before installing ComfyUI, downloading models, adding custom nodes (they run their own code on the PC) or paying
   for anything. Check a model's licence before commercial use. Edits go to new files; originals stay as they were.
-- If the user needs to own the image outright (a logo, a cover to license), say the US Copyright Office holds that
-  prompts alone don't make someone the author of a generated image, though their own edits and arrangement can be
-  protected; rules differ by country. That's information, not legal advice.
+- If the user needs to own the image outright (a logo, a cover to license), say a lawyer should look first.
 
 ## Watch out for
 

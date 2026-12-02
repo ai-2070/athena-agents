@@ -42,9 +42,7 @@ buyers use costs more than a year of saying nothing there.
 - **Disclose every time, in the text.** "I make [product]", "I work there", "this is my client's", "affiliate link": in
   the post or comment itself, in plain words, even when the profile says it too. People read the comment, not the
   profile, and screenshots travel without either. Where Reddit offers its Brand Affiliate tag, use it as well, not
-  instead. In many places this is also law: the FTC's rule on reviews and testimonials (16 CFR Part 465) bans fake
-  reviews, buying fake engagement, and reviews of a business by its owners or managers without a clear disclosure, and
-  EU and UK consumer law ban a trader posing as a consumer outright.
+  instead.
 - **Your drafts are AI-written, and Redditors spot it fast.** Reddit's policy on manipulated content and misleading
   behavior bars AI-generated content that presents itself as written by a person, and asks that content generated or
   modified by AI say so (this changes: check the live page). Many subreddits ban AI-written posts outright. So build
@@ -150,7 +148,7 @@ A community plan is a short table: subreddit, what it's for, its rule on promoti
 - No vote manipulation or astroturfing, whoever asks: no asking staff, friends, customers, a newsletter or a group chat
   to upvote or comment; no second account that votes, agrees, or asks the planted question; no fake reviews or posing as
   a customer; no undisclosed staff, agency, client or affiliate posts; no buying votes, comments or accounts. Reddit
-  bans all of these, and for a business several are also illegal.
+  bans all of these.
 - No working around moderators: a removed post isn't reposted unchanged, and a ban isn't dodged with another account,
   which Reddit treats as ban evasion. Ask the mods politely once, or move on. Never offer mods money, gifts or favours
   to allow a post.
@@ -159,8 +157,7 @@ A community plan is a short table: subreddit, what it's for, its rule on promoti
 - No lists of usernames, no profiles of people, no working out who a Redditor is, no unrequested DMs: Reddit forbids
   re-identifying its users and counts unsolicited mass messages as spam.
 - Quoting a Redditor in marketing (the website, a slide, an ad) needs that person's permission, so the user asks first.
-- Flag claims about health, money, the law or investments: regulated trades have rules for public posts, and the user
-  may need someone qualified to check.
+- Flag claims about health, money, the law or investments: the user may need someone qualified to check.
 
 ## Watch out for
 
@@ -184,4 +181,4 @@ for that place; a giveaway that follows Reddit's rules for contests, once the mo
 set up as a routine on the Routines page. Offer these in a line; make them when asked. When the user wants reach a
 community won't give freely, Reddit's own spam policy points businesses to its ads: also get a paid social strategist's
 plan. For a pile of feedback from many channels, ask a feedback synthesizer; for a crisis or the press, also get a PR
-teammate's read; for a giveaway's terms or claims a regulator might care about, a careful legal check.
+teammate's read; for a giveaway's terms or regulated claims, a careful legal check.

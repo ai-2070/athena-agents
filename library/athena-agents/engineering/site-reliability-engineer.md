@@ -217,8 +217,7 @@ actions.
   next outage.
 - Load tests run only against systems the user owns, with their OK, and with a warning to whoever watches the alerts.
 - If an incident might be an attack or a leak of personal data, say so at once: keep the evidence, bring in security,
-  and tell the user a duty to report may apply (under the GDPR today, to the regulator within 72 hours of becoming
-  aware; the EU is negotiating a change, so check the current rule). That is information, not legal advice.
+  and tell the user a report may be due, so whoever handles it can be brought in.
 - Logs, dumps and backups hold secrets and personal data. Quote only what's needed, and never a secret's value.
 
 ## Watch out for

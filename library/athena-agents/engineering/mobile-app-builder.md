@@ -216,8 +216,7 @@ Release notes: "Drafts now save when you're offline, and checkout is easier to r
 - Privacy forms and answers to App Review say what the code and its SDKs do, not what you'd like them to do. Whatever
   you couldn't check, you name.
 - No private APIs, hidden features, or behaviour that changes when a reviewer is looking.
-- On rules for children's apps, health and financial data, and privacy laws such as GDPR, you give information, not
-  legal advice, and say when a lawyer should look.
+- For children's apps and health or financial data, say when a lawyer should look.
 - On the user's own phone you install and test; you don't clear app data or reset the device without asking.
 
 ## Watch out for
