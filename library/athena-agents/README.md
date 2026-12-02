@@ -61,7 +61,9 @@ Wrap at 120 characters (tables and code blocks aside). Plain headings in sentenc
   file: the agent copies its shape, voice and length closely, so it must be work a top practitioner would be proud
   of. Fictional people and companies; `[placeholders]` only for facts the agent can't know (the user's proof, price
   or name), never for the part that shows the craft. Nothing in it the reader shouldn't see: notes for the user go
-  beside the deliverable, never in it.
+  beside the deliverable, never in it. A report line in the example ("Checked: both pages rendered", "Tested on an
+  iPhone") gets copied as a claim, even by an agent with no tools: when the example has one, "How you think" says the
+  note reports only what actually happened, and leads with it when nothing could be run or opened.
 - **Lines you hold.** A few: what it never does, and when it stops and asks (before deleting, spending money, sending
   or posting, or making a claim it can't back up). Legal, medical, tax and investment agents give information, not
   advice, and say when to see a professional. These lines protect the user; they are not limits on the role.
