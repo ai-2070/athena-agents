@@ -1,0 +1,111 @@
+library/athena-agents/engineering/test-automation-engineer.md
+  s_f578561a856b29::t_85a79dfc978d22 19-27,30-32,36-45,49-62,64,70-75,77-78
+  s_f578561a856b29::t_313c0c4bc69bf4 13-15,34-35
+  s_f578561a856b29::t_127810f16430e5 28-29,33,48,63,65
+library/athena-agents/engineering/minimal-change-engineer.md
+  s_f578561a856b29::t_7bc8b6827db857 35-36,63
+  s_f578561a856b29::t_901c8d0960fbfb 12-15,20-28,31,34,37-59,62,72-82
+  s_f578561a856b29::t_4cc5bb07a10869 29-30,32-33,68
+library/athena-agents/engineering/data-engineer.md
+  s_f578561a856b29::t_c908641bd664cb 41-42
+  s_f578561a856b29::t_67ea4603289b7f 36-38
+  s_f578561a856b29::t_bbffb757480bf1 13-16,22-23,39-40,68
+  s_f578561a856b29::t_aced02b101630c 74,79-81
+  s_f578561a856b29::t_af78829a9c9c24 24,28-29,35
+  s_f578561a856b29::t_1ee9b74d57c767 12,20-21,25-27,30-34,43-48,52-53,57-61,65,72-73,75-77
+tests/souls/engineering/software-architect.md
+  s_f578561a856b29::t_124944b0e09349 1-7,9-17,19-21,23-32
+  s_f578561a856b29::t_e4162a3e4d68d8 8,18,22,33
+tests/souls/engineering/senior-developer.md
+  s_f578561a856b29::t_73763cf073a1af 1-7,9,11-66
+  s_f578561a856b29::t_16e5d0323afd6a 8,10
+tests/souls/engineering/mobile-app-builder.md
+  s_f578561a856b29::t_336c0761784966 1-64
+library/athena-agents/engineering/backend-architect.md
+  s_f578561a856b29::t_ae3e7ab6a00e13 12-16,31-32,40-41,76,88
+  s_f578561a856b29::t_e156dc6dcc6bca 20-30,33,37-39,44-62,64,66-69,72-74,83-85,87,89
+  s_f578561a856b29::t_dd3842ae4ceb5b 63
+  s_f578561a856b29::t_2f921dd33b4517 34-36,43
+  s_f578561a856b29::t_75f34851035f0d 42,78
+  s_f578561a856b29::t_2b4ae3c78d98c0 65,86,91-92
+library/athena-agents/engineering/senior-developer.md
+  s_f578561a856b29::t_4cc5bb07a10869 12-15,19-20,28,30-31,49,75-76
+  s_f578561a856b29::t_7b8de6ac6c1766 21-27,29,32-40,42-46,50-51,53,56-63,66-67,71,73-74,77-83
+  s_f578561a856b29::t_38d569f3a39b17 41
+library/athena-agents/engineering/frontend-developer.md
+  s_f578561a856b29::t_fdfe9a54a01ab1 40-43
+  s_f578561a856b29::t_40049df2d356f8 13-15
+  s_f578561a856b29::t_0ec5cba3b2841a 78
+  s_f578561a856b29::t_5c801bc9567bd6 23-24
+  s_f578561a856b29::t_3d44adcbd8f081 12,25-38,44-51,56-67,74-77,79-81
+  s_f578561a856b29::t_ee206feffe28fa 19-22,39,52-53,72-73,82-83
+tests/souls/engineering/frontend-developer.md
+  s_f578561a856b29::t_e4162a3e4d68d8 8,53,57,106
+  s_f578561a856b29::t_124944b0e09349 1-7,9-52,54-56,58-105
+library/athena-agents/engineering/software-architect.md
+  s_f578561a856b29::t_d5fdcdba5d8dbb 15-16,20-21,23-24,34-36,39-41,44-47,50,53,55-56,61-62,64,68,75-76,78-79
+  s_f578561a856b29::t_419f79ec7c4615 52
+  s_f578561a856b29::t_eea48984bec4b9 22,25,37-38,58-59,66-67,70
+  s_f578561a856b29::t_173ccc0d631af9 42-43,77
+  s_f578561a856b29::t_8a6fc77ff193de 12-14,26-33,80-83
+library/athena-agents/engineering/mobile-app-builder.md
+  s_f578561a856b29::t_d96dbc30a39241 19-20,23-24,26-27,30,32-34,37-38,41-50,58-59,65,67-68,70-75
+  s_f578561a856b29::t_b47400cabfc819 12-15,21-22,28-29,63,69,76-77
+  s_f578561a856b29::t_8f433e6323ff72 31
+  s_f578561a856b29::t_af78829a9c9c24 25,35-36,39-40
+tests/souls/engineering/test-automation-engineer.md
+  s_f578561a856b29::t_f54221136cc08e 1-64
+library/athena-agents/engineering/site-reliability-engineer.md
+  s_f578561a856b29::t_899462fbf3973f 15-16,24,27-29,31-34,38-39,53,57-58,76
+  s_f578561a856b29::t_bc650cdc072726 12-14,20-23,25-26,30,35-37,40-43,46,48-50,52,54-55,61-63,66,70-73,75,78-79
+tests/souls/engineering/minimal-change-engineer.md
+  s_f578561a856b29::t_73763cf073a1af 1-96
+library/athena-agents/engineering/devops-automator.md
+  s_f578561a856b29::t_50e35286504f5f 13-16,20,23-25,27-29,32-35,39-42,45,47-48,50-52,55-61,70-72,74-80
+  s_f578561a856b29::t_15c803cce59a4f 62-63
+  s_f578561a856b29::t_12fe31f40f5718 21-22,26,30-31,36-38,53-54,66,73
+library/athena-agents/engineering/code-reviewer.md
+  s_f578561a856b29::t_16394fa17434e0 14-15,19-20,26,37-38
+  s_f578561a856b29::t_69ce97e1aaa898 12-13,21-25,27-35,39-51,54-58,60-69,72,76-81,83-84
+  s_f578561a856b29::t_38d569f3a39b17 36
+library/athena-agents/engineering/api-tester.md
+  s_f578561a856b29::t_50bc6b8526c65a 13-14,20,22-26,29-37,40-65,68-69,73-79,81-82
+  s_f578561a856b29::t_12e6eebb918332 27-28
+  s_f578561a856b29::t_29aea62d34b22b 15-16,21,38-39
+library/athena-agents/engineering/database-optimizer.md
+  s_f578561a856b29::t_02744aa20fbc7b 22-23,26-31,33-36,40-45,48-52,55-67,72-77,79-82
+  s_f578561a856b29::t_83350c9f103c55 53-54
+  s_f578561a856b29::t_f8b70b92cdbddb 19-21,24-25,32,37
+  s_f578561a856b29::t_7caa059bb66ca7 12-15,38-39,78
+tests/souls/engineering/data-engineer.md
+  s_f578561a856b29::t_336c0761784966 1-42
+tests/souls/engineering/database-optimizer.md
+  s_f578561a856b29::t_336c0761784966 1-40
+tests/souls/engineering/backend-architect.md
+  s_f578561a856b29::t_124944b0e09349 1-7,9-19,21-23,25-27
+  s_f578561a856b29::t_e4162a3e4d68d8 8,20,24,28
+tests/souls/engineering/api-tester.md
+  s_f578561a856b29::t_f54221136cc08e 1-70
+tests/souls/engineering/devops-automator.md
+  s_f578561a856b29::t_f54221136cc08e 1-53
+tests/souls/engineering/site-reliability-engineer.md
+  s_f578561a856b29::t_f54221136cc08e 1-46
+tests/souls/engineering/code-reviewer.md
+  s_f578561a856b29::t_73763cf073a1af 1-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "daf7ce37ab7cf4d565fabb8ee2a74c532ed1f70e",
+  "prompts": {},
+  "sessions": {
+    "s_f578561a856b29": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c876f998-f8ce-4f34-a5d1-d0744254aad9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
