@@ -67,7 +67,7 @@ export function taskTools(): ToolDef[] {
       group: 'core',
       risk: 'none',
       description:
-        'Create saved tasks: one (subject, description, optional activeForm, metadata, scope, owner), or several as {tasks:[...]} without the single-task fields. A batch runs in order with no size cap and returns an indexed result per item (taskId/status/updatedAt, or an error); successes stay saved, so retry only the failures. TaskGet reads full details. Default list: your current team or your own. owner is empty, brain, agent:<id> or team:<id>. Put acceptance criteria in the description. Records work; does not start a run.',
+        "Plan long or multi-step work as saved tasks the user and your team can see, not a list of your own. One task (subject, description: include how to check it is done), or several as tasks: [...]. In a team chat they go on the team's list, else yours. owner: empty, brain, agent:<id> or team:<id>. A batch answers per item: retry only the ones that failed. Saving a task starts no work.",
       parameters: bulkSchema(create, ['subject', 'description']),
       run: async (args, ctx) => ({
         text: JSON.stringify(
@@ -86,7 +86,7 @@ export function taskTools(): ToolDef[] {
       group: 'core',
       risk: 'none',
       description:
-        'Read one saved task, including its full description, owner, metadata and dependency links. Read before claiming work.',
+        'Read one task in full (description, owner, metadata, what it waits on). Read it before you claim it.',
       parameters: { type: 'object', properties: { taskId: string }, required: ['taskId'] },
       run: async (args, ctx) => ({
         text: JSON.stringify(await inContext(ctx, (a) => ({ task: getTask(args.taskId, a) }))),
@@ -97,7 +97,7 @@ export function taskTools(): ToolDef[] {
       group: 'core',
       risk: 'none',
       description:
-        'List saved tasks you can access. Default: your current team or own list, plus project tasks assigned to you or this team. Use nextOffset for further pages. blockedBy lists unfinished prerequisites; a blocked task cannot be started. Claim ready tasks with TaskUpdate before doing them.',
+        "List the tasks you can see: your team's or your own, plus project tasks given to you or your team. Read it when you pick up multi-step work already under way, or in a team chat, where tasks are shared. More pages: offset = nextOffset. A task whose blockedBy tasks aren't finished can't start; claim a ready one with TaskUpdate before working on it.",
       parameters: {
         type: 'object',
         properties: {
@@ -122,7 +122,7 @@ export function taskTools(): ToolDef[] {
           ? 'high'
           : 'none',
       description:
-        'Update one task by taskId, or several as {tasks:[...]} without the single-task fields. A batch runs in order with no size cap and returns an indexed taskId/status/updatedAt or error per item; successes stay saved, so retry only the failures, and finish prerequisites before the tasks that depend on them. Claim with owner agent:<your id> and status in_progress; set completed only after checking the result. States: pending, in_progress, completed, deleted. addBlockedBy/addBlocks and removeBlockedBy/removeBlocks change links; metadata merges (null removes a key). Claims are exclusive. Any deletion asks for approval of the whole call.',
+        'Change one task (taskId), or several as tasks: [...], in order (a batch answers per item: retry only the ones that failed). Claim one with owner agent:<your id> and status in_progress; then only you can finish or release it. Set completed only after checking the result. addBlockedBy/addBlocks and removeBlockedBy/removeBlocks change what waits on what; metadata merges (null removes a key). Deleting a task needs approval for the whole call.',
       parameters: bulkSchema(update, ['taskId']),
       run: async (args, ctx) => ({
         text: JSON.stringify(

@@ -309,9 +309,12 @@ describe('the social tools', () => {
   });
 
   it('tell an agent with the X tools that auto-post skips the Outbox, but replies and DMs never do', () => {
-    const prompt = buildSystemPrompt(newAgent({ name: 'Social', toolGroups: ['social'] }));
-    expect(prompt).toContain('unless that account has auto-post on');
-    expect(prompt).toContain('replies and DMs always wait');
+    // said once, in the tools' own descriptions, not again in the instructions
+    expect(def('x_draft_post').description).toContain('unless that account has auto-post on');
+    expect(def('x_draft_post').description).toMatch(/a reply always waits/);
+    expect(def('x_draft_post').description).toMatch(/Tell the user which happened/);
+    expect(def('x_draft_dm').description).toMatch(/always waits in the Outbox/);
+    expect(buildSystemPrompt(newAgent({ name: 'Social', toolGroups: ['social'] }))).not.toContain('Outbox');
   });
 });
 
