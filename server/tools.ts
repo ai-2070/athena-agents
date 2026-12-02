@@ -334,17 +334,17 @@ const TOOLS: ToolDef[] = [
     group: 'core',
     risk: 'none',
     description:
-      'Open one of your skills (listed under "Your skills" in your instructions) and get its full instructions. Pass file to read one of the extra files that come with the skill (long ones in parts, with from), or find to search the skill\'s files (like grep). Any other name lists the library\'s skills matching its words.',
+      "Open one of your skills (listed in your instructions) and get its instructions. file reads one of its extra files; find searches its files like grep. A name that isn't a skill lists the library's skills that match its words.",
     parameters: obj(
       {
         name: str('The skill id as listed (or its name)'),
         file: str('Optional: a file that belongs to the skill, e.g. references/commands.md'),
         find: str(
-          "Optional: search for lines that match (words or a regular expression, any case), in file or else in all the skill's files. Use it for long reference files instead of reading them whole.",
+          "Optional: lines matching words or a regular expression (any case), in file or else in all the skill's files. Better than reading a long file whole.",
         ),
         from: {
           type: 'number',
-          description: 'Optional: with file, the line to start reading from (for a file too long to read in one go)',
+          description: 'Optional: with file, the line to start from (for a long file)',
         },
       },
       ['name'],
@@ -387,7 +387,7 @@ const TOOLS: ToolDef[] = [
     // a write the user can undo: the old version stays in the skill's History
     risk: 'low',
     description:
-      'Save a skill to the library: new (then given to you) or an update (skill: its id). body is all of SKILL.md below the name and description, so read_skill it first. files adds or replaces text files in references/, scripts/ or templates/; remove deletes some. History keeps the old one.',
+      'Save a skill to the library: a new one (it becomes yours) or an update (skill: its id; read_skill it first, since body replaces all of SKILL.md below the name and description). files adds or replaces text files in references/, scripts/ or templates/; remove deletes some. History keeps the old version.',
     parameters: obj(
       {
         skill: str('Optional: the id to update'),
@@ -445,14 +445,14 @@ const TOOLS: ToolDef[] = [
     group: 'core',
     risk: 'none',
     description:
-      'Search saved original messages and tool results across your own past chats and the shared conversations of teams you belong to (their past conversations too), in this project only. All search words must match the same entry, ignoring case. Returns message references and excerpts; use read_conversation for the original text. Cleared or deleted chats are not searched.',
+      "Search your past chats and your teams' conversations in this project (messages and tool results). Use it before guessing about earlier work. Every word must match the same message, any case. Returns excerpts with ids: read one whole with read_conversation.",
     parameters: obj(
       {
         query: str('Words to find'),
         scope: {
           type: 'string',
           enum: ['own', 'team', 'all'],
-          description: 'Default all: your own chats and teams you belong to',
+          description: "Default all: your own chats and your teams'",
         },
         teamId: str('Optional: limit team searches to this team id'),
         offset: { type: 'number', description: 'Next result offset from a previous page' },
@@ -483,7 +483,7 @@ const TOOLS: ToolDef[] = [
     group: 'core',
     risk: 'none',
     description:
-      'Read an original message found by search_conversations, including text left out by compaction. Pass its source, conversationId and messageId. A long message has explicit character pages: keep reading with nextOffset until it is null. Only your own chats and teams you belong to in this project are available.',
+      'Read a message found by search_conversations in full, including what compaction left out of your context. A long message comes in pages: continue with offset = nextOffset until it is null.',
     parameters: obj(
       {
         source: { type: 'string', enum: ['own', 'team'] },
@@ -519,7 +519,7 @@ const TOOLS: ToolDef[] = [
     risk: 'none',
     when: (scope) => sessionSearchFor(scope.conversationId),
     description:
-      "Search every saved session in this project, not only your own: every agent's chats (messages and tool results), every team's current and past threads, and the Brain's conversations. All search words must match the same message, ignoring case. Narrow it with source (agent, team or brain) and owner (an agent id or team id). Returns excerpts and references; use read_session for the original text.",
+      "Search every saved session in this project, not only yours: every agent's chats (messages and tool results), every team's threads and the Brain's conversations. Every word must match the same message, any case. Returns excerpts with ids: read one whole with read_session.",
     parameters: obj(
       {
         query: str('Words to find'),
@@ -545,7 +545,7 @@ const TOOLS: ToolDef[] = [
     risk: 'none',
     when: (scope) => sessionSearchFor(scope.conversationId),
     description:
-      'Read an original message found by search_sessions. Pass its source, owner, sessionId and messageId. A long message has explicit character pages: keep reading with nextOffset until it is null.',
+      'Read a message found by search_sessions in full. A long message comes in pages: continue with offset = nextOffset until it is null.',
     parameters: obj(
       {
         source: { type: 'string', enum: ['agent', 'team', 'brain'] },
@@ -567,7 +567,7 @@ const TOOLS: ToolDef[] = [
     group: 'core',
     risk: 'none',
     description:
-      'Hand in a finished result that is not an outgoing post or email: a written answer, a file or a folder (a render, a report, a cut video). It appears on the Artifacts page with who made it, which team it was for and when. Give either path (full path of a file or folder inside the project) or text (the result, in Markdown). Posts and emails go to the Outbox instead.',
+      'Hand in a finished result (a written answer, or a file or folder: a render, a report, a cut video) so it shows on the Artifacts page. Give path (a file or folder inside the project) or text (Markdown). Not for posts or emails: those go to the Outbox.',
     parameters: obj(
       {
         title: str('Short name for the result'),
@@ -690,7 +690,7 @@ const TOOLS: ToolDef[] = [
     group: 'core',
     risk: 'none',
     description:
-      'Ask the user when you need them: a decision or a choice between options, something only they know or can do (a login, a key, a file, an OK), or when you are stuck. It goes to their Outbox with your choices as buttons and a box for an answer in their own words, and you get their answer back. Use this instead of asking in your reply (they may not be watching this chat). Give 2-6 short choices whenever there are options; leave choices out only for an open question. One question per call. If no answer comes in time, end your turn and say you are waiting: the answer comes to you later as a new message.',
+      'Ask the user when you need them (a decision, a choice, something only they know or can do: a login, a key, a file, an OK) or when you are stuck. Use this, not a question in your reply: they may not be watching this chat. It goes to their Outbox with your choices as buttons, and their answer comes back to you. One question per call; give 2-6 short choices unless it is an open question.',
     parameters: obj(
       {
         question: str('The question, short and plain, e.g. "Which style should the logo use?"'),
@@ -698,10 +698,10 @@ const TOOLS: ToolDef[] = [
           type: 'array',
           items: { type: 'string' },
           description:
-            'The answers the user can click, each a few words, e.g. ["Flat", "3D", "Hand-drawn"]. They can always write their own answer instead.',
+            'Answers to click, a few words each, e.g. ["Flat", "3D", "Hand-drawn"]. They can always write their own.',
         },
         detail: str(
-          'Optional: what they need to know to decide (what you tried, what each choice means). Markdown, a few lines.',
+          'Optional: what they need to decide (what you tried, what each choice means). Markdown, a few lines.',
         ),
       },
       ['question'],
@@ -735,11 +735,11 @@ const TOOLS: ToolDef[] = [
     group: 'core',
     risk: 'none',
     // (each set's long description goes to whoever decides, in the approval; the model only needs to pick one)
-    description: `Ask for a set of tools you don't have yet, when your task needs them. The Brain (the project's overseer) checks the request and may pass it to the user. If it is given, you keep those tools and can use them right away. Say plainly what you need them for. For things that aren't tools (a login, a key, an account, a program to install), ask the user with ask_user instead. The sets: ${TOOL_GROUPS.map((g) => (g.label.toLowerCase() === g.id ? g.id : `${g.id} (${g.label})`)).join(', ')}.`,
+    description: `Ask for a set of tools you don't have when your task needs them, saying plainly what for. The Brain checks the request and may ask the user; once given, you keep them and can use them at once. For anything that isn't a tool (a login, a key, an account, a program to install), use ask_user. The sets: ${TOOL_GROUPS.map((g) => (g.label.toLowerCase() === g.id ? g.id : `${g.id} (${g.label})`)).join(', ')}.`,
     parameters: obj(
       {
-        tools: { type: 'string', enum: TOOL_GROUPS.map((g) => g.id), description: 'Which set of tools, e.g. "files".' },
-        why: str('What you need them for in your task, in a sentence or two.'),
+        tools: { type: 'string', enum: TOOL_GROUPS.map((g) => g.id), description: 'Which set, e.g. "files"' },
+        why: str('What you need them for, in a sentence or two'),
       },
       ['tools', 'why'],
     ),
@@ -825,7 +825,7 @@ const TOOLS: ToolDef[] = [
     name: 'fetch_url',
     group: 'browser',
     risk: 'none',
-    description: `Download a web page or API response and return its readable text, as Markdown (scripts, menus and footers left out). Long pages come in parts: continue with offset (the page is kept for ten minutes, so that is quick). For interactive browsing add the Playwright MCP server.`,
+    description: `Download a web page or API response as readable Markdown (no scripts, menus or footers). Long pages come in parts: continue with offset (the page is kept ten minutes, so that is quick). For clicking and forms, add the Playwright MCP server.`,
     parameters: obj(
       {
         url: str('http(s) URL'),
@@ -1571,7 +1571,7 @@ const TOOLS: ToolDef[] = [
     name: 'social_accounts',
     group: 'social',
     risk: 'none',
-    description: 'List connected social accounts.',
+    description: 'List the connected social accounts, and which X accounts auto-post.',
     parameters: obj({}),
     run: async () => {
       const a = social.listAccounts();
@@ -1585,7 +1585,7 @@ const TOOLS: ToolDef[] = [
     group: 'social',
     risk: 'none',
     description:
-      "Write a post (or thread) for X. It waits in the Outbox for the user to approve, edit or reject, unless the account has auto-post on; a reply (reply_to) always waits. Each part max 280 characters as X counts them: emoji and Chinese, Japanese or Korean letters count 2, a link 23. Up to 4 images go on the first post; give each alt text. X only lets you reply where the author mentioned or quoted this account, and quote posts aren't possible.",
+      "Write a post or thread for X. It waits in the Outbox for the user to approve, unless that account has auto-post on (then it goes out at once); a reply always waits. Tell the user which happened. Each part: 280 characters as X counts them (emoji and Chinese, Japanese or Korean letters count 2, a link 23). Up to 4 images go on the first post, each with alt text. X only lets you reply where the author mentioned or quoted this account, and quote posts aren't possible.",
     parameters: obj({
       text: str('The post'),
       thread: {
@@ -1601,8 +1601,7 @@ const TOOLS: ToolDef[] = [
       image_alt: {
         type: 'array',
         items: { type: 'string' },
-        description:
-          "Each image's alt text (a short description for people who can't see it), in order; up to 1,000 characters",
+        description: 'Alt text for each image, in order (up to 1,000 characters each)',
       },
       account: str('Handle to post as (default: first connected)'),
       reply_to: str('ID of the post to reply to'),
@@ -1658,7 +1657,7 @@ const TOOLS: ToolDef[] = [
     group: 'social',
     risk: 'none',
     description:
-      'Write a direct message on X to someone. It always waits in the Outbox for the user to approve, edit or reject; it is never sent on its own.',
+      'Write a direct message on X. It always waits in the Outbox for the user to approve; it is never sent on its own.',
     parameters: obj(
       {
         to: str('Their X handle, e.g. @someone'),
@@ -1754,7 +1753,7 @@ const TOOLS: ToolDef[] = [
     group: 'social',
     risk: 'none',
     description:
-      'Write a Reddit post. It waits in the Outbox for the user to approve or edit, unless that account has auto-post on (then it is published at once). Follow the subreddit rules (reddit_rules); no spam or self-promotion where not allowed. Give flair_id and/or flair_text if the subreddit wants a flair.',
+      "Write a Reddit post. It waits in the Outbox for the user to approve, unless that account has auto-post on (then it is published at once): tell the user which. Follow the subreddit's rules (reddit_rules): no spam, and no self-promotion where it isn't allowed. Give a flair if the subreddit wants one.",
     parameters: obj(
       {
         subreddit: str('Subreddit, e.g. LocalLLaMA'),
@@ -1819,7 +1818,7 @@ const TOOLS: ToolDef[] = [
     group: 'social',
     risk: 'none',
     description:
-      'Write a Reddit comment replying to a post or comment (give its URL or id). It waits in the Outbox for the user to approve, unless that account has auto-post on, in which case it is published straight away.',
+      'Reply to a Reddit post or comment. It waits in the Outbox for the user to approve, unless that account has auto-post on (then it is published at once): tell the user which.',
     parameters: obj(
       {
         reply_to: str('Post or comment URL, or id like t3_abc / t1_abc'),
@@ -1846,7 +1845,7 @@ const TOOLS: ToolDef[] = [
     group: 'social',
     risk: 'none',
     description:
-      'Draft a Telegram, Slack or Discord message in the Outbox. The user chooses the chat it goes to (one the gateway has talked in), checks the text and approves. Never sends by itself.',
+      'Draft a Telegram, Slack or Discord message in the Outbox. The user picks the chat it goes to and approves it; it never sends by itself.',
     parameters: obj(
       {
         platform: { type: 'string', enum: ['telegram', 'slack', 'discord'] },
@@ -1889,7 +1888,7 @@ const TOOLS: ToolDef[] = [
     group: 'agents',
     risk: 'none',
     description:
-      "Give a task to another agent. It starts at once and you get a handle back right away: keep working, then get the answer with await_agent. To run several tasks in parallel, send them all first, then await them together. For a quick question, set wait_seconds to get the answer in this same call. Say exactly what you need back. A task you hand off is theirs: don't also do it yourself.",
+      "Give a task to another agent (see list_agents). It starts at once and returns a handle: keep working, and get the answer with await_agent. Send independent tasks together so they run in parallel. Say exactly what you need back, and don't also do it yourself. wait_seconds gets a quick answer in this call. When the user writes @Name, give that agent its part here.",
     parameters: obj(
       {
         agent: str('Agent name, id, or "Name [id]" as list_agents shows it'),
@@ -1927,12 +1926,15 @@ const TOOLS: ToolDef[] = [
     name: 'await_agent',
     group: 'agents',
     risk: 'none',
-    description: `Get the answer to a task you gave with ask_agent. Waits up to wait_seconds (default ${DEFAULT_WAIT_S}, at most ${MAX_WAIT_S}); if they are still working, call it again until they finish. With handles it waits for several at once: until the first is done, or every one with all. When their answer is a question, a blocker or something only the user can decide, that is the outcome: pass it on instead of waiting for more. Without a handle: lists your handoffs.`,
+    description: `Get the answer to a task you gave with ask_agent; collect every answer before you finish. If they are still working when the wait ends, call it again. handles waits for several: until the first is done, or all of them with all. An answer that is a question, a blocker or something only the user can decide is the outcome: pass it on. With no handle: lists your handoffs.`,
     parameters: obj({
       handle: str('The handle ask_agent gave you'),
       handles: { type: 'array', items: { type: 'string' }, description: 'Several handles, instead of handle' },
       all: { type: 'boolean', description: 'With handles: wait for every one, not just the first' },
-      wait_seconds: { type: 'number', description: `How long to wait for the answer this time (1-${MAX_WAIT_S})` },
+      wait_seconds: {
+        type: 'number',
+        description: `How long to wait this time, 1-${MAX_WAIT_S} (default ${DEFAULT_WAIT_S})`,
+      },
     }),
     run: async (
       {
@@ -2013,8 +2015,7 @@ const TOOLS: ToolDef[] = [
     group: 'memory',
     // (it only adds to the agent's own notes, and every change can be undone in its History)
     risk: 'low',
-    description:
-      'Add one short note to your MEMORY.md, so you still know it in later chats: how the user likes things done, a decision, a fact about the project, a pitfall. Never secrets.',
+    description: 'Add one short line to your MEMORY.md, to know it in later chats. Never secrets.',
     parameters: obj({ note: str('The note, one line') }, ['note']),
     run: async ({ note }: { note: string }, ctx) => {
       const m = withActor('agent', () => memory.addToMemory(ctx.agent.id, note));
@@ -2026,7 +2027,7 @@ const TOOLS: ToolDef[] = [
     group: 'memory',
     risk: 'low',
     description:
-      'Replace your whole MEMORY.md (markdown), to correct notes, drop outdated ones or tidy it up. Read it first with memory_read so nothing is lost. The earlier version is kept.',
+      'Replace your whole MEMORY.md (Markdown) to fix, drop or tidy notes. Read it first with memory_read so nothing is lost; the old version is kept.',
     parameters: obj({ content: str('The whole new MEMORY.md') }, ['content']),
     run: async ({ content }: { content: string }, ctx) => {
       const m = withActor('agent', () => memory.writeMemory(ctx.agent.id, content));
@@ -2059,7 +2060,7 @@ const TOOLS: ToolDef[] = [
     name: 'read_file',
     group: 'files',
     risk: 'none',
-    description: `Read a text file, or a PDF or Office file's text (workspace, knowledge, outputs or allowed folders). A long file comes in parts of up to ${files.READ_LINES} lines: continue with offset. paths reads up to 10 files in one call.`,
+    description: `Read a text file, or a PDF or Office file's text. A long file comes in parts of up to ${files.READ_LINES} lines: continue with offset. paths reads up to 10 files in one call.`,
     parameters: obj({
       path: str('File path'),
       paths: {
@@ -2129,7 +2130,7 @@ const TOOLS: ToolDef[] = [
     name: 'view_image',
     group: 'files',
     risk: 'none',
-    description: `See a picture file (a render, an FFmpeg or ImageMagick result, a video frame, a screenshot): PNG, JPEG, WebP or GIF up to ${MODEL_MAX_BYTES / 1024 / 1024} MB, in a folder you may read. Convert other formats to PNG and shrink bigger ones first.`,
+    description: `See a picture (a render, a video frame, a screenshot): PNG, JPEG, WebP or GIF up to ${MODEL_MAX_BYTES / 1024 / 1024} MB. Convert other formats to PNG and shrink bigger ones first.`,
     parameters: obj({ path: str('Image file path') }, ['path']),
     run: async ({ path: p }: { path: string }, ctx) => {
       const { abs, real, ok } = resolveInside(ctx.agent, p);
@@ -2176,7 +2177,7 @@ const TOOLS: ToolDef[] = [
     // like write_file: it changes a file in the folders the agent may write to (never asks in the scene folder)
     risk: (args) => (inSceneFolder(String(args.path || '')) ? 'none' : 'low'),
     description:
-      'Change part of a text file, without sending all of it again: each edit replaces old (the exact text, there exactly once; set all to replace every one) with new. Edits apply in order, and if one does not fit nothing is changed. Read the file first.',
+      'Change part of a text file: each edit replaces old (exact text found once; all: every match) with new. Edits apply in order; if one does not match, nothing changes. Read the file first.',
     parameters: obj(
       {
         path: str('File path (relative = workspace)'),

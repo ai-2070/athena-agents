@@ -190,7 +190,7 @@ Notes you keep across all your chats in this project, written by you or the user
 <memory>
 ${shown(readMemory(agent.id, pid), 'Read all of it with memory_read, and tidy it with memory_write so it fits.')}
 </memory>
-Keep it useful. When you learn something that will matter in later chats (how the user likes things done, decisions they made, facts about this project or its tools, what worked and what to avoid), add it with memory_add as one short line. Correct or drop notes that are wrong or outdated with memory_write (the whole new file). Don't save secrets (keys, passwords, tokens, personal data), details only this task needs, or what your instructions, knowledge or PROJECT.md already say.`;
+When you learn something later chats will need (how the user likes things done, their decisions, facts about this project or its tools, what worked and what to avoid), add it with memory_add as one short line; fix or drop wrong or outdated notes with memory_write. Never save secrets (keys, passwords, tokens, personal data), details only this task needs, or what your instructions, knowledge or PROJECT.md already say.`;
 }
 
 /** The Brain's own memory, for its instructions. */

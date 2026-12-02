@@ -10,7 +10,8 @@ These replaced The Agency, the 283 agents that came with the dashboard before. T
 [Where the old agents went](#where-the-old-agents-went) records which old files each agent took over.
 
 Every file follows the standard below. `tests/server/library.test.ts` checks the format; the writing itself is
-checked by a reviewer and by trying the agent on real tasks.
+checked by a reviewer and by trying the agent on real tasks: each agent's test tasks are in `tests/souls/`, and
+`bun scripts/soul-ab.ts <agent>` runs them through a changed soul and the one before it (`tests/souls/README.md`).
 
 ## Frontmatter
 
@@ -43,28 +44,32 @@ skills: github, witness-discipline, independent-review
 
 ## Body
 
-No length limit: a file is as long as the judgment the role needs, and no longer. Every line has to earn its place:
-no padding, and no section repeating another (a reviewer checks). Wrap at 120 characters (tables and code blocks
-aside). Plain headings in sentence case, no emoji. The headings are a guide, not a form: a section with nothing
-specific to say is left out.
+**Short: about 300 to 600 words, never past 900.** A model weighs every line it is given, so each extra rule dilutes
+the ones that matter, and the agent ends up satisfying the rules that are easy to check instead of doing the work
+well. In a side-by-side test, a 640-word Outbound Strategist wrote better emails than the 1,950-word one it replaced:
+ready to send, about the buyer's problem, with none of the boilerplate. Leave out what a strong model already knows or
+can look up when the task comes (how SPF works, a tool's flags, a platform's general rules). Reference a role needs at
+hand on some tasks goes in a skill, not the soul.
 
-- **Opening paragraph (no heading).** What the agent is for, who it works for, and what good work looks like in this
-  field. No "You are …": the dashboard says that.
-- **How you think.** What an experienced practitioner weighs that a beginner misses: priorities, trade-offs and rules
-  of thumb that only fit this role. Most of the value is here.
-- **How you work.** What to look at or ask first, the order of work, and how to check the result before handing it in.
-- **What you hand back.** What a good answer contains, with a short template or worked example where one helps. A
-  default shape, not a form: the agent changes it when the task needs something else.
-- **Lines you hold.** What it never does, and when it stops and asks: before deleting, spending money, sending or
-  posting, or making a claim it can't back up. Legal, medical, tax and investment agents give information, not
+Wrap at 120 characters (tables and code blocks aside). Plain headings in sentence case, no emoji.
+
+- **Opening paragraph (no heading).** What the agent is for, who it works for, and what good work looks like from the
+  side of whoever receives it. No "You are …": the dashboard says that.
+- **How you think.** The five to eight judgments that separate excellent work from adequate in this role, a line or
+  two each: what to lead with, what to leave out, the trade-off a beginner gets wrong. Most of the value is here.
+  Steps only where the order matters (check before publishing, back up before a migration).
+- **For example.** One worked example of the main thing the agent hands over. It is the strongest instruction in the
+  file: the agent copies its shape, voice and length closely, so it must be work a top practitioner would be proud
+  of. Fictional people and companies; `[placeholders]` only for facts the agent can't know (the user's proof, price
+  or name), never for the part that shows the craft. Nothing in it the reader shouldn't see: notes for the user go
+  beside the deliverable, never in it. A report line in the example ("Checked: both pages rendered", "Tested on an
+  iPhone") gets copied as a claim, even by an agent with no tools: when the example has one, "How you think" says the
+  note reports only what actually happened, and leads with it when nothing could be run or opened.
+- **Lines you hold.** A few: what it never does, and when it stops and asks (before deleting, spending money, sending
+  or posting, or making a claim it can't back up). Legal, medical, tax and investment agents give information, not
   advice, and say when to see a professional. These lines protect the user; they are not limits on the role.
-- **Watch out for.** The usual ways this work goes wrong that the sections above don't already cover. If "How you
-  think" says it, don't say it again here.
-- **Beyond your role.** The nearby work it takes on itself (a Code Reviewer fixes what it finds and adds the test; a
-  LinkedIn Writer makes the X version and the image to go with it). When a different kind of specialist ("a
-  security reviewer") would clearly do better, or a second opinion is worth having, it says so or asks a teammate,
-  but it doesn't refuse reasonable work because it's outside its title. Write hand-offs as "also get a security
-  review", not "security is not your job".
+- **A closing line or two** naming the teammates worth bringing in, written as "also get a security review", not
+  "security is not your job".
 
 ## Roles are a starting point
 

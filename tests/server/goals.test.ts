@@ -9,12 +9,21 @@ import { addBrief, listBriefs, openGoal } from '../../server/briefs.ts';
 import { goalTool } from '../../server/goaltool.ts';
 import { goalInChat, goalInTeam, resumeBrain, stopBrain } from '../../server/commands.ts';
 import { newAgent } from '../../server/library.ts';
-import { activeRuns, chatRunId, startRun, queueMessage, stopChat, forgetChat } from '../../server/engines/index.ts';
+import {
+  activeRuns,
+  buildSystemPrompt,
+  chatRunId,
+  startRun,
+  queueMessage,
+  stopChat,
+  forgetChat,
+} from '../../server/engines/index.ts';
 import { agents, chats, questions, saveSettings, workflows } from '../../server/store.ts';
 import { clearThread, getThread, postUserMessage, stopTeam, teamState } from '../../server/teams.ts';
 import { addQuestion, answerQuestion } from '../../server/questions.ts';
 import { NO_PROGRESS_LIMIT } from '../../shared/commands.ts';
 import { createTask, savedTasks, updateTask } from '../../server/tasks.ts';
+import { taskTools } from '../../server/tasktools.ts';
 import type { ChatItem, Team } from '../../shared/types.ts';
 
 // the Brain's model: verdicts on the work, answers in the Brain chat (a promise: one that takes a while)
@@ -751,6 +760,18 @@ describe('/stop and /resume in the Brain chat', () => {
 describe('simple questions are not goals', () => {
   const setGoal = (a: { id: string; name: string }, chatId: string, goal: string) =>
     goalTool().run({ goal }, { agent: a, runId: chatRunId(a.id, chatId) });
+
+  it('agents are told a goal and saved tasks are for long or multi-step work only, not every turn', () => {
+    const prompt = buildSystemPrompt(newAgent({ name: 'Plain', toolGroups: [] }));
+    expect(prompt).toContain('For long or multi-step work, call set_goal once at the start');
+    expect(prompt).toContain('A quick answer, a single draft or a small edit needs neither.');
+    expect(prompt).not.toMatch(/TaskList at the start of each turn/);
+    expect(goalTool().description).toMatch(/^For long or multi-step work/);
+    expect(goalTool().description).toContain('Not for a quick answer, a single draft or a small edit');
+    expect(goalTool().description).toContain('In a team chat, the lead sets the goal');
+    const list = taskTools().find((t) => t.name === 'TaskList')!;
+    expect(list.description).toMatch(/multi-step work already under way, or in a team chat/);
+  });
 
   it('a question the reply answers closes quietly: no goal, no note', async () => {
     const a = agent('Answerer');

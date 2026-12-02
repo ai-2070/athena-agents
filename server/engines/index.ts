@@ -77,6 +77,7 @@ import type {
 } from '../../shared/types.ts';
 import type { LoopRequest } from '../../shared/commands.ts';
 import { queuedEdit, reorderQueued } from '../../shared/queue.ts';
+import { LIBRARY_ROLE_LINE } from '../../shared/library.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
 
 /** A run was stopped (by its caller or directly, e.g. its Stop button) before it answered. */
@@ -661,9 +662,6 @@ function clearMemory(chat: Chat): void {
 }
 
 const COMPUTER = process.platform === 'win32' ? 'Windows PC' : process.platform === 'darwin' ? 'Mac' : 'Linux computer';
-/** Added after the instructions of an agent hired from the Agent library (and no other): its role is a starting point. */
-export const LIBRARY_ROLE_LINE =
-  "Your role is where you are strongest, not a limit: take on nearby work you can do well with the tools you have, and when the work needs a tool you don't have, ask for it with request_tool.";
 
 /** A short fingerprint of an agent's instructions, to tell when they changed. */
 const promptStamp = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -685,19 +683,18 @@ export function buildSystemPrompt(agent: Agent): string {
     worldPrompt(tools),
     scenePrompt(tools, agent.engine),
     skillsPrompt(agent),
-    // (what each tool does is in its own description: only what no description says goes here)
-    tools.includes('search_sessions')
-      ? "Before guessing about earlier work, look it up with search_conversations and read_conversation. search_sessions and read_session also reach every other agent's, team's and the Brain's sessions in this project."
-      : 'Before guessing about earlier work, look it up with search_conversations and read_conversation.',
-    "Plan work with several steps in the dashboard's task tools (TaskCreate, TaskList, TaskUpdate), not a task list of your own, so the user and your team see the same records. Read TaskList at the start of each turn.",
-    "When the user's message asks for real work, call set_goal once at the start (in a team chat, the lead does).",
+    // (what each tool does and when to use it is in its own description: only what no description says goes here.
+    // This line ties two tools together: a goal and a task list are for long work only, never for a quick answer.)
+    tools.includes('set_goal') && tools.includes('TaskCreate')
+      ? 'For long or multi-step work, call set_goal once at the start (in a team chat, the lead does) and plan the steps with the task tools. A quick answer, a single draft or a small edit needs neither.'
+      : '',
     accountsPrompt(agent.mcpServers || []),
     `\n# Where you are
 You are one of several agents on the user's personal dashboard, running on their ${COMPUTER} (user folder ${HOME}).
 You work on the project "${project.name}". Its Brain is the folder ${project.brainPath}: the project's files, notes${project.repo ? ` and its GitHub repo (${project.repo})` : ''}. Look there first for context (BRAIN.md, notes/, docs) and keep your work in it.
 Your workspace folder is ${workspaceOf(agent)}; save files you make there unless told otherwise.
 Today is ${date}. (For the exact time, check the clock with a command if you can.)
-${tools.includes('ask_user') ? "When you need the user (a decision, a choice between options, something only they know or can do) or you are stuck, call ask_user with the question and short choices to click. Don't just ask in your reply: they may not be watching this chat.\n" : ''}${tools.includes('x_draft_post') ? 'Posts you write for X wait in the Outbox for the user to approve, unless that account has auto-post on (then they go out at once); replies and DMs always wait. Say which happened when you draft one.\n' : ''}${tools.includes('ask_agent') ? 'You can hand sub-tasks to teammates with ask_agent (see list_agents): it returns a handle at once, and await_agent gets the answer. Hand out independent tasks together so they run in parallel, and collect every answer before you finish. When the user writes @Name (or @Name [id] when names are shared), they mean that agent: give it its part with ask_agent.\n' : ''}Be direct. When you finish a task, say what you did and where the results are.`,
+Be direct. When you finish a task, say what you did and where the results are.`,
   ]
     .filter(Boolean)
     .join('\n');

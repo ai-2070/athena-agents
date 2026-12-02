@@ -24,6 +24,7 @@ bun run build        # bundle web/ and its Tailwind CSS into public/dist
 bun run icons        # regenerate web/icons.ts after adding names in scripts/build-icons.ts
 bun server/index.ts --port 4900 --no-open   # a second instance
 bun scripts/try-agent.ts <agentId> "message" [--port 4800] [--approve]
+bun scripts/soul-ab.ts <agent> [--against <ref>]   # a library soul vs. its last version on tests/souls tasks
 bun run desktop:dev  # desktop app (needs Rust); desktop:build makes installers
 bun scripts/build-desktop.ts && bun run desktop:smoke   # run the bundled server like the app does
 ```

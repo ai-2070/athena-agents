@@ -1,6 +1,6 @@
-// set_goal: the agent (or a team's lead) says the user's message is real work, and what done looks like.
-// It shows as the chat's goal at once. A greeting or a simple question needs none: if nobody sets one,
-// the Brain's check after the reply decides whether the message was work at all (irc.ts).
+// set_goal: the agent (or a team's lead) says the user's message is long or multi-step work, and what done looks like.
+// It shows as the chat's goal at once. Anything smaller needs none: if nobody sets one, the Brain's check after the
+// reply decides whether the message was work at all and checks it against the user's own words (irc.ts).
 import { chats, getSettings, withProject } from './store.ts';
 import { listBriefs, updateBrief } from './briefs.ts';
 import type { ToolDef } from './tools.ts';
@@ -11,7 +11,7 @@ export function goalTool(): ToolDef {
     group: 'core',
     risk: 'none',
     description:
-      "Call this once, at the start, when the user's message asks for real work (building, fixing, writing, research, a change: anything with a result to deliver). Say what done looks like in a sentence or two, with how it can be checked. The user sees it as the goal of this chat, and the Brain checks your work against it (and the user's own words) after each turn, following up until it is met. Don't call it for greetings, thanks or a question you answer right away. In a team chat, the lead sets the team's goal.",
+      "For long or multi-step work, call this once at the start: what done looks like and how to check it, in a sentence or two. The user sees it as this chat's goal, and the Brain checks your work against it after each turn until it is met. Not for a quick answer, a single draft or a small edit. In a team chat, the lead sets the goal.",
     parameters: {
       type: 'object',
       properties: {

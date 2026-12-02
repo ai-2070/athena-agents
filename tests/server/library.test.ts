@@ -7,7 +7,8 @@ import { agents, saveSettings } from '../../server/store.ts';
 import { ROOT, parseFrontmatter } from '../../server/util.ts';
 import { TOOL_GROUPS } from '../../server/tools.ts';
 import { saveSkill, shippedSkillSlugs } from '../../server/skills.ts';
-import { LIBRARY_ROLE_LINE, buildSystemPrompt } from '../../server/engines/index.ts';
+import { buildSystemPrompt } from '../../server/engines/index.ts';
+import { LIBRARY_ROLE_LINE } from '../../shared/library.ts';
 import type { EngineId } from '../../shared/types.ts';
 
 // The bundled library test must not wait on an installed Hermes CLI.
