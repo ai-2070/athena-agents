@@ -55,6 +55,14 @@ function systemPrompt(soul: string): string {
 
 const claude = Bun.which('claude');
 if (!claude) throw new Error('This needs the Claude Code CLI (`claude`) on the PATH.');
+// Signed in with an account, the CLI tells the model who you are (name, email), and answers can repeat it. With an API
+// key, --bare leaves that out (and hooks, memory and CLAUDE.md), so the run sees only the soul and the task.
+const bare = Boolean(process.env.ANTHROPIC_API_KEY);
+if (!bare)
+  console.log(
+    'Note: no ANTHROPIC_API_KEY, so this runs on your Claude login and the model can see your account details.\n' +
+      'Answers may repeat your name or email: set ANTHROPIC_API_KEY to leave them out, and check before sharing.',
+  );
 const out =
   flag('--out') ?? path.join(os.tmpdir(), 'soul-ab', `${agent}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
 fs.mkdirSync(out, { recursive: true });
@@ -65,6 +73,7 @@ async function run(which: 'old' | 'new', task: { n: string; text: string }): Pro
     [
       claude as string,
       '-p',
+      ...(bare ? ['--bare'] : []),
       '--tools',
       '',
       '--no-session-persistence',

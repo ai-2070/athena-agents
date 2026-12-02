@@ -14,7 +14,9 @@ bun scripts/soul-ab.ts outbound-strategist --task 2        # one task only
 ```
 
 It needs the Claude Code CLI (`claude`), calls a real model (so it costs money and answers vary from run to run) and
-runs with no tools, so a claim to have opened, run or tested something is invented. Keep it out of CI.
+runs with no tools, so a claim to have opened, run or tested something is invented. Keep it out of CI. With
+`ANTHROPIC_API_KEY` set it runs in the CLI's bare mode; on a Claude login the model can see your name and email, and
+answers may repeat them, so check before sharing an output.
 
 Look for what earlier rounds caught: an answer that doesn't lead with the answer, placeholders where the craft should
 be, made-up facts, reasons or quotes, checks it couldn't have run, boilerplate in the deliverable, and work nobody
