@@ -1,0 +1,32 @@
+server/gateways/store.ts
+  s_9afe71cef9576a::t_b0fe611df93949 52-55
+tests/server/gateway-commands.test.ts
+  s_9afe71cef9576a::t_7739cf1b00f3f9 341-346,348-351
+  s_9afe71cef9576a::t_7ada0a0a8dc7c2 26,91-93,110,272,281,305,312,334-340,352-356,375,380,396
+  s_9afe71cef9576a::t_67c105e084b0b8 22,90,94-109,111-112,300-304,306-311,313-333,357-374,376-379,381-395,397-408
+  s_9afe71cef9576a::t_b656573721cb31 347
+docs/internal/plans/CHAT_GATEWAYS_2026-11-01.md
+  s_9afe71cef9576a::t_0c7863d23883cc 47-49
+server/gateways/supervisor.ts
+  s_9afe71cef9576a::t_fdac8ff2e0cc47 55-57,134,165,379,382,393-399
+server/gateways/needs.ts
+  s_9afe71cef9576a::t_a2b893416bedf4 13,124,155,161-162,170,181-182,195-200,202-204,206-209,211-212,214,217-222,224,234,236,239,241,244,246-247,258-265,267,269,271,277,289,299
+server/gateways/commands.ts
+  s_9afe71cef9576a::t_fdac8ff2e0cc47 6,63,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5513553f9a4c3220162f748a1819d030b1daa8d0",
+  "prompts": {},
+  "sessions": {
+    "s_9afe71cef9576a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1cc9647-1bbe-4c4b-8013-c29e89af7d88",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
