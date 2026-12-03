@@ -489,7 +489,9 @@ easiest way to set it up is to leave the list empty, write to the bot yourself, 
   in Athena and the conversations of every gateway in the same project. `/resume` and an ID goes on in one (the last
   8 characters of the ID are enough); what is said next shows in Athena as it goes. **Copy chat ID** in a chat's menu,
   or the copy button in a list of chats, gives the ID of a chat in Athena. Opening an earlier conversation of the
-  Brain or a team makes it the open one in Athena, as opening it there would.
+  Brain or a team makes it the open one in Athena, as opening it there would; while they still work in the one open
+  now, the bot says to try again later instead of stopping that work. Changing who answers starts every chat of the
+  bot over in its own conversation.
 - `/help`: the commands.
 
 Only people on the bot's user list can use `/resume` and decide what needs you: a Slack or Discord bot can be open to

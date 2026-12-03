@@ -24,7 +24,7 @@ import {
 import { gateways } from '../../server/gateways/supervisor.ts';
 import { parseCommand, runCommand } from '../../server/gateways/commands.ts';
 import { decideByCode, needText, readSent, sendNeeds } from '../../server/gateways/needs.ts';
-import { findResumable, resumables } from '../../server/gateways/sessions.ts';
+import { currentConversation, findResumable, resumables } from '../../server/gateways/sessions.ts';
 import type { GatewayInstance } from '../../shared/types.ts';
 import type { GatewayRunInput } from '../../server/gateways/run.ts';
 
@@ -223,6 +223,61 @@ describe('/new and /resume', () => {
   });
 });
 
+describe('where chats talk, kept', () => {
+  it('lets go of a home chat it no longer has, instead of refusing every change', () => {
+    knowChat();
+    change({ needsYou: true, homeChat: '42' });
+    // (as if the chat dropped out of the ones it keeps)
+    instance = instances.save({ ...instance, homeChat: 'gone' });
+    expect(saveInstance({ ...instance, users: ['42', '43'] }, instance.id)).toMatchObject({
+      users: ['42', '43'],
+      homeChat: null,
+    });
+    // (choosing one it doesn't know is still refused)
+    expect(() => change({ homeChat: 'never' })).toThrow('Choose a chat the bot has talked in');
+  });
+
+  it('keeps the home chat and chats moved by /new or /resume when many others talk', () => {
+    knowChat('home', 'Home');
+    knowChat('moved', 'Moved');
+    setSession(instance.id, 'moved', { kind: 'app' });
+    change({ needsYou: true, homeChat: 'home' });
+    for (let i = 0; i < 120; i++)
+      rememberChat({
+        key: `c${i}`,
+        instanceId: instance.id,
+        chatId: `c${i}`,
+        title: 'Thread',
+        lastAt: Date.now() + i + 1,
+      });
+    const kept = listChats(instance.id);
+    expect(kept.find((c) => c.key === 'home')).toBeTruthy();
+    expect(kept.find((c) => c.key === 'moved')?.session).toEqual({ kind: 'app' });
+    expect(kept.filter((c) => c.key.startsWith('c'))).toHaveLength(100);
+  });
+
+  it('starts every chat over when who answers changes', () => {
+    knowChat();
+    setSession(instance.id, '42', { kind: 'app' });
+    change({ name: 'Phone 2' });
+    expect(listChats(instance.id)[0].session).toEqual({ kind: 'app' });
+    const agent = newAgent({ name: 'Writer', engine: 'eve', toolGroups: [] });
+    change({ target: { kind: 'agent', id: agent.id } });
+    expect(listChats(instance.id)[0].session).toBeUndefined();
+  });
+
+  it("names the Brain's open chat in Athena while nothing was said in it yet", async () => {
+    knowChat();
+    setSession(instance.id, '42', { kind: 'app' });
+    const chat = getChat(instance.id, '42');
+    expect(currentConversation(instance, chat)).toMatchObject({ id: '', title: 'A new conversation', where: 'Athena' });
+    const ctx = { instance, chat, sender: { id: '42', name: 'Ann' } };
+    const status = await runCommand(ctx, { name: 'status', arg: '' });
+    expect(status).toContain('“A new conversation” (Athena)');
+    expect(status).not.toContain('gone');
+  });
+});
+
 describe('what needs you', () => {
   it('sends a permission request to the home chat, and /allow with its code allows it', async () => {
     knowChat();
@@ -369,8 +424,8 @@ describe('what needs you', () => {
     knowChat('42', 'Ann');
     knowChat('43', 'Ann on the laptop');
     const shared = conversationOf(instance.id, '42');
-    setSession(instance.id, '43', { kind: 'private', conversationId: shared });
     change({ target: { kind: 'agent', id: agent.id }, needsYou: true });
+    setSession(instance.id, '43', { kind: 'private', conversationId: shared });
     setEnabled(instance.id, true);
     const runId = runningIn(agent.id, privateAgentChat(shared, agent.id).id);
     const decision = requestApproval({

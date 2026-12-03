@@ -137,6 +137,19 @@ describe('running a gateway message', () => {
     } as Partial<Team>);
     await runGatewayMessage({ ...input({ kind: 'team', id: team.id }, 'gw-z'), session: { kind: 'app' } }, signal);
     expect(getThread(team.id).messages[0]).toMatchObject({ text: 'Hello from the phone' });
+
+    // (where a chat went with who answered before doesn't fit who answers now: never the app's shared chats)
+    const before = getThread(team.id).messages.length;
+    await expect(
+      runGatewayMessage(
+        { ...input({ kind: 'team', id: team.id }, 'gw-z'), session: { kind: 'chat', chatId: own.id }, bang: '!' },
+        signal,
+      ),
+    ).rejects.toThrow('who answered before. Send !new to start afresh.');
+    expect(getThread(team.id).messages).toHaveLength(before);
+    await expect(
+      runGatewayMessage({ ...input({ kind: 'agent', id: agent.id }, 'gw-x'), session: { kind: 'app' } }, signal),
+    ).rejects.toThrow('who answered before');
   });
 
   it('stops waiting when the gateway stops', async () => {

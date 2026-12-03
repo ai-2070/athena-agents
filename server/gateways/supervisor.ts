@@ -8,6 +8,7 @@ import { bus, emit, getGatewaySecrets, log } from '../store.ts';
 import { newBatch, receiveSource } from '../uploads.ts';
 import {
   addMessage,
+  commandPrefix,
   conversationOf,
   getChat,
   getInstance,
@@ -440,6 +441,7 @@ export class GatewaySupervisor {
               projectId: project.id,
               conversationId,
               session,
+              bang: commandPrefix(instance),
               target: getInstance(instance.id).target,
               text: text || '(files only)',
               attachments: files.flatMap((f) => (f.path && !f.error ? [f.path] : [])),

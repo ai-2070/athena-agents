@@ -40,8 +40,12 @@ tasks), the Brain/team/agent entry points that take a conversation ID, and the s
 - `sessions.ts`: what `/resume` offers and Settings › Gateways › Chats shows: every conversation of the gateway's own
   Brain, team or agent in its project, from the app and from every gateway. Ids are the chat or thread ids the app
   uses and the `gw-…` conversation ids; the last 8 characters are enough when only one ends that way. A past Brain or
-  team conversation is opened in the app when resumed (the app has one open conversation each); after that the chat
-  follows whichever is open there, as a message typed in the app would.
+  team conversation is opened in the app when resumed (the app has one open conversation each), never while the
+  Brain or team still works in the open one (that work would stop); after that the chat follows whichever is open
+  there, as a message typed in the app would. Changing an instance's project or who answers clears every chat's
+  session (a chat of the app is an agent's; `run.ts` also refuses a session that doesn't fit the target). The chats
+  list keeps the newest 100, plus the home chat and up to 100 older ones with a session; a home chat that is gone
+  anyway is let go on the next save instead of refusing it.
 - `needs.ts`: with **Send what needs you** on, permission requests and `ask_user` questions go to the gateway chats
   talking in the conversation the work came from (the run's chat, else its owner's, else the team), or else to the
   home chat, each once, with a short code (written `!allow` on Slack). `gateway-runtime/<id>/needs.json` keeps the

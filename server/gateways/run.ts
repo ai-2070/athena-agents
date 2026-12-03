@@ -18,6 +18,8 @@ export interface GatewayRunInput {
   conversationId: string;
   /** Where the chat talks now, when not in conversationId (/resume). */
   session?: GatewaySession;
+  /** What starts a command in the chat (/new, or !new in Slack), for what to tell the person. */
+  bang?: string;
   target: GatewayTarget;
   text: string;
   attachments: string[];
@@ -105,6 +107,10 @@ export async function runGatewayMessage(input: GatewayRunInput, signal: AbortSig
   const session = input.session ?? { kind: 'private', conversationId: input.conversationId };
   // (undefined: the Brain's or team's chat in the app)
   const conversationId = session.kind === 'private' ? session.conversationId : undefined;
+  const fresh = `Send ${input.bang || '/'}new to start afresh.`;
+  // (a chat of the app is an agent's; the Brain's or a team's chat in the app is theirs)
+  if (session.kind !== 'private' && (session.kind === 'chat') !== (target.kind === 'agent'))
+    throw new Error(`This chat was resumed in a conversation of who answered before. ${fresh}`);
   if (target.kind === 'agent') {
     const agent = agents.get(target.id);
     if (!agent) throw new Error('The agent that answers is gone from the project.');
@@ -113,7 +119,7 @@ export async function runGatewayMessage(input: GatewayRunInput, signal: AbortSig
       : session.kind === 'chat'
         ? chats.get(target.id, session.chatId)
         : null;
-    if (!chat) throw new Error('The chat this one was resumed in is gone. Send /new to start afresh.');
+    if (!chat) throw new Error(`The chat this one was resumed in is gone. ${fresh}`);
     // (the last message's background work is still going: this one waits its turn)
     await waitFor(() => (isChatBusy(chat.id, projectId) ? undefined : true), signal);
     const run = startRun(agent, chats.get(target.id, chat.id) || chat, text, {

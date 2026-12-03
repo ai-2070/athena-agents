@@ -937,6 +937,8 @@ function unanswered(pid: string): Asking[] {
     (a) => !a.filed && (a.past || (a.steered ? !a.goal : stopCount(key) === a.stopsAt)),
   );
 }
+/** Whether the Brain is still answering in the Brain chat's open conversation (opening another would cut it off). */
+export const brainAnswering = (pid = activeProject().id): boolean => unanswered(pid).length > 0;
 const NOT_ANSWERED = '(not answered here: another chat was opened while the Brain was thinking)';
 const CUT_OFF = '(stopped before answering: the user sent a new message)';
 // The open conversation goes with the others, with the questions still being answered in it (their answers

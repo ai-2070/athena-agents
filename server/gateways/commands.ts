@@ -126,7 +126,8 @@ export async function runCommand(ctx: CommandContext, cmd: Command): Promise<str
           ? `Give at least ${SHORT_FROM} characters of the ID. ${bang}resume lists them.`
           : `No conversation with ${who} has the ID ${cmd.arg}. ${bang}resume lists them.`;
       if (now && found.id === now.id) return `This chat already talks in “${found.title}”.`;
-      found.reopen?.();
+      const refused = found.reopen?.();
+      if (refused) return refused;
       setSession(instance.id, chat.key, found.session);
       return [
         `Going on in “${found.title}” (${found.where}, ${messages(found.count)}). Your next message goes there.`,

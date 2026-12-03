@@ -2,8 +2,8 @@
 // project, the app's and every gateway's together. Each has an id /resume takes (its last 8 characters do too), and a
 // plain transcript for Settings. Call these in the gateway's project (inInstanceProject).
 import { activeProject, agents, chats } from '../store.ts';
-import { brainThreads, gatewayBrainConversations, history, openBrainThread } from '../overseer.ts';
-import { getThread, openTeamThread, teamThreads } from '../teams.ts';
+import { brainAnswering, brainThreads, gatewayBrainConversations, history, openBrainThread } from '../overseer.ts';
+import { getThread, isTeamBusy, openTeamThread, teamThreads } from '../teams.ts';
 import { existingPrivateTeamId, privateTeamRecord, privateTeams } from '../private-conversations.ts';
 import { threadTitle } from '../pastchats.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
@@ -22,8 +22,9 @@ export interface Resumable extends GatewayConversation {
   session: GatewaySession;
   /** The open one of the Brain's or team's chats in the app. */
   current?: boolean;
-  /** One of their past conversations: opened in the app first (the one open there goes with the others). */
-  reopen?: () => void;
+  /** One of their past conversations: opened in the app first (the one open there goes with the others). Gives why
+   *  it can't be now (work going on in the open one would stop), or null when it is open. */
+  reopen?: () => string | null;
 }
 
 /** The shortest end of an id /resume takes on its own. */
@@ -32,6 +33,8 @@ export const SHORT_FROM = 6;
 export const shortId = (id: string): string => id.slice(-8);
 
 const APP = 'Athena';
+const BUSY = (who: string) =>
+  `${who} is still working in the conversation open in Athena, and opening another one would stop that. Try again when it is done.`;
 const isGateway = (conversationId: string | undefined): conversationId is string => !!conversationId?.startsWith('gw-');
 
 /** Which gateway chat had each private conversation ("Phone · Ann"), across the project's gateways. */
@@ -94,7 +97,15 @@ export function resumables(instance: GatewayInstance): Resumable[] {
           count: th.count,
           session: { kind: 'app' },
           open: { brain: true },
-          ...(th.open ? { current: true } : { reopen: () => void openBrainThread(th.id, pid) }),
+          ...(th.open
+            ? { current: true }
+            : {
+                reopen: () => {
+                  if (brainAnswering(pid)) return BUSY('The Brain');
+                  openBrainThread(th.id, pid);
+                  return null;
+                },
+              }),
         });
     for (const { conversationId, messages } of gatewayBrainConversations(pid))
       if (messages.length)
@@ -117,7 +128,15 @@ export function resumables(instance: GatewayInstance): Resumable[] {
           count: th.count,
           session: { kind: 'app' },
           open: { teamId: t.id },
-          ...(th.open ? { current: true } : { reopen: () => void openTeamThread(t.id, th.id) }),
+          ...(th.open
+            ? { current: true }
+            : {
+                reopen: () => {
+                  if (isTeamBusy(t.id)) return BUSY('The team');
+                  openTeamThread(t.id, th.id);
+                  return null;
+                },
+              }),
         });
     for (const team of privateTeams()) {
       const record = privateTeamRecord(team.id);
@@ -148,9 +167,15 @@ export function findResumable(list: Resumable[], ref: string): Resumable | 'many
   return ends.length > 1 ? 'many' : (ends[0] ?? null);
 }
 
-/** Where a chat talks now, as /resume would name it (a new conversation nothing was said in yet: no id). */
-export function currentConversation(instance: GatewayInstance, chat: GatewayChat, list = resumables(instance)) {
+/** Where a chat talks now, as /resume would name it (a new conversation nothing was said in yet: no id), or null
+ *  when it is gone. */
+export function currentConversation(
+  instance: GatewayInstance,
+  chat: GatewayChat,
+  list = resumables(instance),
+): Resumable | null {
   const session = sessionOf(chat);
+  const t = instance.target;
   if (session.kind === 'private')
     return (
       list.find((r) => r.id === session.conversationId) ?? {
@@ -162,8 +187,36 @@ export function currentConversation(instance: GatewayInstance, chat: GatewayChat
         session,
       }
     );
-  if (session.kind === 'chat') return list.find((r) => r.id === session.chatId) ?? null;
-  return list.find((r) => r.current) ?? null;
+  if (session.kind === 'chat') {
+    const found = list.find((r) => r.id === session.chatId);
+    if (found || t.kind !== 'agent') return found ?? null;
+    // (still there, with nothing said in it now)
+    const c = chats.get(t.id, session.chatId);
+    return c
+      ? {
+          id: c.id,
+          title: agentTitle(c),
+          where: APP,
+          updatedAt: c.updatedAt,
+          count: 0,
+          session,
+          open: { agentId: t.id, chatId: c.id },
+        }
+      : null;
+  }
+  if (t.kind === 'agent') return null;
+  // (the open one is new, as after New chat in Athena: nothing was said in it yet)
+  return (
+    list.find((r) => r.current) ?? {
+      id: '',
+      title: 'A new conversation',
+      where: APP,
+      updatedAt: chat.lastAt,
+      count: 0,
+      session,
+      open: t.kind === 'brain' ? { brain: true } : { teamId: t.id },
+    }
+  );
 }
 
 const MAX_TRANSCRIPT = 200;
