@@ -19,9 +19,11 @@ import {
   rememberChat,
   saveInstance,
   setEnabled,
+  setSession,
 } from '../../server/gateways/store.ts';
 import { gateways } from '../../server/gateways/supervisor.ts';
 import { parseCommand, runCommand } from '../../server/gateways/commands.ts';
+import { decideByCode, needText, readSent, sendNeeds } from '../../server/gateways/needs.ts';
 import { findResumable, resumables } from '../../server/gateways/sessions.ts';
 import type { GatewayInstance } from '../../shared/types.ts';
 import type { GatewayRunInput } from '../../server/gateways/run.ts';
@@ -84,6 +86,29 @@ let instance: GatewayInstance;
 const change = (over: Partial<GatewayInstance>) => (instance = saveInstance({ ...instance, ...over }, instance.id));
 const knowChat = (key = '42', title = 'Ann') =>
   rememberChat({ key, instanceId: instance.id, chatId: key, title, lastAt: Date.now() });
+
+/** A run of the agent going on in this agent chat, as a gateway message starts one. */
+let runN = 0;
+function runningIn(agentId: string, chatId: string): string {
+  const id = `run-from-phone-${++runN}`;
+  admitExecution({
+    id,
+    projectId: activeProject().id,
+    agentId,
+    chatId,
+    engine: 'eve',
+    ownerChatId: chatId,
+    ownerAgentId: agentId,
+    parentRunId: null,
+    depth: 0,
+    text: 'Do it',
+    from: null,
+    attachments: [],
+    startedAt: Date.now(),
+    status: 'running',
+  });
+  return id;
+}
 
 beforeEach(() => {
   calls = [];
@@ -244,22 +269,7 @@ describe('what needs you', () => {
     knowChat();
     change({ target: { kind: 'agent', id: agent.id }, needsYou: true });
     const chat = privateAgentChat(conversationOf(instance.id, '42'), agent.id);
-    admitExecution({
-      id: 'run-from-phone',
-      projectId: activeProject().id,
-      agentId: agent.id,
-      chatId: chat.id,
-      engine: agent.engine,
-      ownerChatId: chat.id,
-      ownerAgentId: agent.id,
-      parentRunId: null,
-      depth: 0,
-      text: 'Do it',
-      from: null,
-      attachments: [],
-      startedAt: Date.now(),
-      status: 'running',
-    });
+    const runId = runningIn(agent.id, chat.id);
     setEnabled(instance.id, true);
     gateways.start();
     const decision = requestApproval({
@@ -268,7 +278,7 @@ describe('what needs you', () => {
       detail: 'rm -rf build',
       agentId: agent.id,
       agentName: 'Writer',
-      data: { runId: 'run-from-phone' },
+      data: { runId },
     });
     await until(() => texts().some((t) => t.startsWith('Needs you: Writer wants to use shell_run')));
     const notice = texts().find((t) => t.startsWith('Needs you'))!;
@@ -286,5 +296,114 @@ describe('what needs you', () => {
     const decision = requestApproval({ kind: 'setting', title: 'Quietly', data: {}, timeoutMs: 400 });
     await expect(decision).resolves.toMatchObject({ timedOut: true });
     expect(texts()).toEqual([]);
+  });
+
+  it('keeps a code working after the chat it went to moves on with /new', async () => {
+    const agent = newAgent({ name: 'Writer', engine: 'eve', toolGroups: [] });
+    knowChat();
+    change({ target: { kind: 'agent', id: agent.id }, needsYou: true });
+    const runId = runningIn(agent.id, privateAgentChat(conversationOf(instance.id, '42'), agent.id).id);
+    setEnabled(instance.id, true);
+    gateways.start();
+    const decision = requestApproval({
+      kind: 'tool',
+      title: 'Writer wants to use shell_run',
+      agentId: agent.id,
+      data: { runId },
+    });
+    await until(() => texts().some((t) => t.startsWith('Needs you')));
+    const code = /\/deny (\w+)/.exec(texts().find((t) => t.startsWith('Needs you'))!)![1];
+    // (the chat talks elsewhere now, and there is no home chat: the request goes nowhere new, but its code stays)
+    say('/new');
+    await until(answered(1));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(Object.values(readSent(instance.id)).map((s) => s.code)).toContain(code);
+    say(`/deny ${code}`);
+    await expect(decision).resolves.toMatchObject({ approved: false });
+  });
+
+  it('writes the commands for Slack with !, in the message and in the answers', async () => {
+    const slack = saveInstance({
+      platform: 'slack',
+      name: 'Work',
+      projectId: activeProject().id,
+      target: { kind: 'brain' },
+      users: ['U1'],
+      channels: [],
+    });
+    const text = needText(
+      {
+        key: 'a:x',
+        kind: 'approval',
+        id: 'x',
+        projectId: activeProject().id,
+        title: 'Run the tests',
+        approval: {
+          id: 'x',
+          kind: 'tool',
+          title: 'Run the tests',
+          detail: '',
+          agentId: null,
+          agentName: '',
+          editable: null,
+          data: {},
+          createdAt: 0,
+        },
+        routes: [],
+      },
+      'ab12',
+      '!',
+    );
+    expect(text).toContain('Reply !allow ab12, !always ab12 or !deny ab12');
+    expect(text).not.toContain('/allow');
+    expect(await decideByCode(slack.id, 'zz99', 'allow', '', '!')).toContain('!needs shows what waits');
+    const ctx = { instance: slack, chat: { key: 'D1', instanceId: slack.id, chatId: 'D1', title: 'Ann', lastAt: 0 } };
+    expect(await runCommand({ ...ctx, sender: { id: 'U1', name: 'Ann' } }, { name: 'help', arg: '' })).toContain(
+      '!resume ID',
+    );
+  });
+
+  it("doesn't write back an item decided while it was being sent, and counts what couldn't be sent", async () => {
+    const agent = newAgent({ name: 'Writer', engine: 'eve', toolGroups: [] });
+    // (two chats of the bot talk in one conversation: the request goes to both)
+    knowChat('42', 'Ann');
+    knowChat('43', 'Ann on the laptop');
+    const shared = conversationOf(instance.id, '42');
+    setSession(instance.id, '43', { kind: 'private', conversationId: shared });
+    change({ target: { kind: 'agent', id: agent.id }, needsYou: true });
+    setEnabled(instance.id, true);
+    const runId = runningIn(agent.id, privateAgentChat(shared, agent.id).id);
+    const decision = requestApproval({
+      kind: 'tool',
+      title: 'Writer wants to use shell_run',
+      agentId: agent.id,
+      data: { runId },
+    });
+    const sentTo: string[] = [];
+    const { failed } = await sendNeeds(async (_i, chatKey) => {
+      sentTo.push(chatKey);
+      // (decided from the first chat while the second one is being sent to)
+      if (sentTo.length === 2) {
+        const code = Object.values(readSent(instance.id))[0].code;
+        expect(await decideByCode(instance.id, code, 'deny', '')).toContain('Denied');
+      }
+    });
+    expect(sentTo.sort()).toEqual(['42', '43']);
+    expect(failed).toBe(0);
+    await expect(decision).resolves.toMatchObject({ approved: false });
+    expect(readSent(instance.id)).toEqual({});
+
+    const next = requestApproval({ kind: 'tool', title: 'Again', agentId: agent.id, data: { runId } });
+    const tried = await sendNeeds(async () => {
+      throw new Error('offline');
+    });
+    expect(tried.failed).toBe(2);
+    // (nothing went: tried again on the next pass)
+    expect(Object.values(readSent(instance.id))[0].chats).toEqual([]);
+    expect((await sendNeeds(async () => {})).failed).toBe(0);
+    expect(Object.values(readSent(instance.id))[0].chats.sort()).toEqual(['42', '43']);
+    const code = Object.values(readSent(instance.id))[0].code;
+    await decideByCode(instance.id, code, 'allow', '');
+    await next;
   });
 });

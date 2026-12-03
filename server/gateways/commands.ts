@@ -3,7 +3,7 @@
 // for what needs you /needs, /allow, /always, /deny and /answer. Slack keeps /words for its own commands, so ! works
 // too (!resume). Resuming and deciding are for people on the gateway's user list only: a Slack or Discord bot can be
 // open to everyone in a workspace or channel, and these reach your own chats and your approvals.
-import { conversationOf, setSession, targetName } from './store.ts';
+import { commandPrefix, conversationOf, setSession, targetName } from './store.ts';
 import { currentConversation, findResumable, resumables, SHORT_FROM, shortId } from './sessions.ts';
 import { decideByCode, waitingFor } from './needs.ts';
 import type { Decision } from './needs.ts';
@@ -60,7 +60,7 @@ const RESUME_LIST = 10;
 export async function runCommand(ctx: CommandContext, cmd: Command): Promise<string> {
   const { instance, chat, sender } = ctx;
   const who = targetName(instance) || 'who answers';
-  const bang = instance.platform === 'slack' ? '!' : '/';
+  const bang = commandPrefix(instance);
   if (LISTED_ONLY.includes(cmd.name) && !instance.users.includes(sender.id))
     return `Only people on this bot's user list can do that. Add your ID (${sender.id}) in Athena: Settings → Gateways → ${instance.name} → Edit.`;
   switch (cmd.name) {
@@ -143,7 +143,7 @@ export async function runCommand(ctx: CommandContext, cmd: Command): Promise<str
     }
     default: {
       const code = cmd.arg.split(/\s+/)[0] || '';
-      return decideByCode(instance.id, code, cmd.name as Decision, cmd.arg.slice(code.length).trim());
+      return decideByCode(instance.id, code, cmd.name as Decision, cmd.arg.slice(code.length).trim(), bang);
     }
   }
 }

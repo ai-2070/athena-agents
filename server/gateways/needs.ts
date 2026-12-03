@@ -10,7 +10,7 @@ import { answerQuestion, dismissQuestion, waitingQuestions } from '../questions.
 import { readExecution } from '../execution.ts';
 import { privateTeamRecord } from '../private-conversations.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
-import { instances, listChats, sessionOf } from './store.ts';
+import { commandPrefix, instances, listChats, sessionOf } from './store.ts';
 import type { AgentQuestion, Approval, Chat, GatewayInstance } from '../../shared/types.ts';
 
 /** A gateway chat to send to. */
@@ -121,7 +121,7 @@ function routesOf(projectId: string, own: Route[]): Route[] {
     .map((i) => ({ instanceId: i.id, chatKey: i.homeChat! }));
 }
 
-/** Everything that waits for you in the projects of gateways that send it, with where each goes. */
+/** Everything that waits for you in the projects of gateways that send it, with where each goes (maybe nowhere). */
 export function collectNeeds(): NeedItem[] {
   const projects = new Set(sending().map((i) => i.projectId));
   if (!projects.size) return [];
@@ -152,14 +152,14 @@ export function collectNeeds(): NeedItem[] {
         routes: routesOf(project.id, own),
       });
     }
-  return items.filter((it) => it.routes.length);
+  return items;
 }
 
 // ---------- what is sent ----------
 const canAlways = (a: Approval) => a.kind !== 'workflow' && a.kind !== 'setting' && a.kind !== 'tools';
 
-/** The message for one item. */
-export function needText(item: NeedItem, code: string): string {
+/** The message for one item. bang: what starts a command in that chat (/allow, or !allow in Slack). */
+export function needText(item: NeedItem, code: string, bang = '/'): string {
   if (item.approval) {
     const a = item.approval;
     const detail = String(a.editable ?? a.detail ?? '').trim();
@@ -167,7 +167,7 @@ export function needText(item: NeedItem, code: string): string {
       `Needs you: ${a.title}`,
       a.brainNote ? `The Brain passed this to you: ${a.brainNote}` : '',
       detail ? clip(detail, MAX_DETAIL) : '',
-      `Reply /allow ${code}${canAlways(a) ? `, /always ${code}` : ''} or /deny ${code} (add why after the code).`,
+      `Reply ${bang}allow ${code}${canAlways(a) ? `, ${bang}always ${code}` : ''} or ${bang}deny ${code} (add why after the code).`,
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -178,8 +178,8 @@ export function needText(item: NeedItem, code: string): string {
     q.detail?.trim() ? clip(q.detail.trim(), MAX_DETAIL) : '',
     q.choices.map((c, i) => `${i + 1}. ${c}`).join('\n'),
     q.choices.length
-      ? `Reply /answer ${code} and the number of a choice, or your own words. /deny ${code} skips it.`
-      : `Reply /answer ${code} and your answer. /deny ${code} skips it.`,
+      ? `Reply ${bang}answer ${code} and the number of a choice, or your own words. ${bang}deny ${code} skips it.`
+      : `Reply ${bang}answer ${code} and your answer. ${bang}deny ${code} skips it.`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -192,18 +192,36 @@ function codeFor(key: string, taken: Set<string>): string {
   return `${hash}${taken.size}`;
 }
 
+// Decided from a chat while a pass of sendNeeds may still hold what it read before: that pass must not write it back
+// (or send it again). Each is kept until a pass that started after it is done.
+const decided = new Map<string, number>();
+let decisions = 0;
+const decidedKey = (instanceId: string, key: string) => `${instanceId}\n${key}`;
+
 /**
- * Sends each gateway what it hasn't sent yet (once per chat), and forgets what nobody waits on any more.
- * send: delivers one message to a chat (throws when it can't: it is tried again next time).
+ * Sends each gateway what it hasn't sent yet (once per chat), and forgets what nobody waits on any more. A code stays
+ * while its item waits, also when the chat it went to moved on (/new, /resume): the message with it is still there.
+ * send: delivers one message to a chat (throws when it can't). Gives how many sends failed, to try again.
  */
-export async function sendNeeds(send: (instance: GatewayInstance, chatKey: string, text: string) => Promise<void>) {
+export async function sendNeeds(
+  send: (instance: GatewayInstance, chatKey: string, text: string) => Promise<void>,
+): Promise<{ failed: number }> {
+  const from = decisions;
   const items = collectNeeds();
+  const waiting = new Set(items.map((it) => it.key));
+  let failed = 0;
   for (const instance of sending()) {
+    const gone = (key: string) => decided.has(decidedKey(instance.id, key));
     const was = readSent(instance.id);
-    const mine = items.filter((it) => it.routes.some((r) => r.instanceId === instance.id));
     const next: Record<string, Sent> = {};
-    for (const it of mine) if (was[it.key]) next[it.key] = was[it.key];
+    for (const [key, s] of Object.entries(was)) if (waiting.has(key) && !gone(key)) next[key] = s;
+    const save = () => {
+      for (const key of Object.keys(next)) if (gone(key)) delete next[key];
+      writeSent(instance.id, next);
+    };
+    const mine = items.filter((it) => it.routes.some((r) => r.instanceId === instance.id));
     for (const it of mine) {
+      if (gone(it.key)) continue;
       const entry = (next[it.key] ??= {
         code: codeFor(it.key, new Set(Object.values(next).map((s) => s.code))),
         kind: it.kind,
@@ -213,18 +231,20 @@ export async function sendNeeds(send: (instance: GatewayInstance, chatKey: strin
         chats: [],
       });
       for (const r of it.routes.filter((x) => x.instanceId === instance.id && !entry.chats.includes(x.chatKey))) {
+        if (gone(it.key)) break;
         try {
-          await send(instance, r.chatKey, needText(it, entry.code));
+          await send(instance, r.chatKey, needText(it, entry.code, commandPrefix(instance)));
           entry.chats.push(r.chatKey);
         } catch {
-          // (tried again with the next change)
+          failed++;
         }
-        writeSent(instance.id, next);
+        save();
       }
     }
-    if (Object.keys(was).length !== Object.keys(next).length || Object.keys(was).some((k) => !next[k]))
-      writeSent(instance.id, next);
+    if (Object.keys(was).length !== Object.keys(next).length || Object.keys(was).some((k) => !next[k])) save();
   }
+  for (const [key, n] of decided) if (n < from) decided.delete(key);
+  return { failed };
 }
 
 // ---------- deciding ----------
@@ -235,19 +255,26 @@ export function waitingFor(instanceId: string): (Sent & { key: string })[] {
 
 export type Decision = 'allow' | 'always' | 'deny' | 'answer';
 
-/** Decides an item a gateway sent, by its code. Gives what to say back. */
-export async function decideByCode(instanceId: string, code: string, how: Decision, rest: string): Promise<string> {
+/** Decides an item a gateway sent, by its code. Gives what to say back. bang: what starts a command in that chat. */
+export async function decideByCode(
+  instanceId: string,
+  code: string,
+  how: Decision,
+  rest: string,
+  bang = '/',
+): Promise<string> {
   const want = code.trim().toLowerCase();
-  if (!want) return 'Add the code from the message, like /allow 4f2a.';
+  if (!want) return `Add the code from the message, like ${bang}${how} 4f2a.`;
   const item = waitingFor(instanceId).find((s) => s.code === want);
-  if (!item) return `Nothing waits under ${want}: it may have been decided already. /needs shows what waits.`;
+  if (!item) return `Nothing waits under ${want}: it may have been decided already. ${bang}needs shows what waits.`;
   const done = () => {
+    decided.set(decidedKey(instanceId, item.key), decisions++);
     const sent = readSent(instanceId);
     delete sent[item.key];
     writeSent(instanceId, sent);
   };
   if (item.kind === 'approval') {
-    if (how === 'answer') return `${want} is a permission request: /allow ${want} or /deny ${want}.`;
+    if (how === 'answer') return `${want} is a permission request: ${bang}allow ${want} or ${bang}deny ${want}.`;
     const ok = decide(item.id, { approved: how !== 'deny', always: how === 'always', message: rest });
     done();
     if (!ok) return 'That was decided already.';
@@ -259,7 +286,7 @@ export async function decideByCode(instanceId: string, code: string, how: Decisi
   }
   const project = listProjects().find((p) => p.id === item.projectId);
   if (!project) return 'Its project is gone.';
-  if (how === 'allow' || how === 'always') return `${want} is a question: /answer ${want} and your answer.`;
+  if (how === 'allow' || how === 'always') return `${want} is a question: ${bang}answer ${want} and your answer.`;
   try {
     if (how === 'deny') {
       const q = withProject(project, () => dismissQuestion(item.id));
@@ -269,7 +296,7 @@ export async function decideByCode(instanceId: string, code: string, how: Decisi
         : 'That was answered already.';
     }
     const words = rest.trim();
-    if (!words) return `Add your answer: /answer ${want} and the number of a choice, or your own words.`;
+    if (!words) return `Add your answer: ${bang}answer ${want} and the number of a choice, or your own words.`;
     const q = await withProject(project, async () => {
       const asked = waitingQuestions().find((x) => x.id === item.id);
       const choices = asked?.choices || [];

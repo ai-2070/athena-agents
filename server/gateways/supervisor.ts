@@ -52,6 +52,9 @@ import { currentConversation, resumables, transcript } from './sessions.ts';
 /** What changes what needs you, or where it goes. */
 const NEEDS_EVENTS = new Set(['approvals', 'questions', 'chat-gateways', 'gateway-chats']);
 
+/** How long before what needs you is sent again when a chat app didn't take it. */
+const NEEDS_RETRY = 60_000;
+
 /** Biggest file taken in from a chat. */
 const MAX_FILE = 100 * 1024 * 1024;
 /** Messages one gateway works on at once (one at a time per chat). */
@@ -128,6 +131,7 @@ export class GatewaySupervisor {
   private controller = new AbortController();
   private started = false;
   private needsTimer: ReturnType<typeof setTimeout> | undefined;
+  private needsRetry: ReturnType<typeof setTimeout> | undefined;
   private needsRunning = false;
   private needsAgain = false;
   private readonly changed = (event: ServerEvent) => {
@@ -158,6 +162,7 @@ export class GatewaySupervisor {
     this.started = false;
     bus.off('event', this.changed);
     clearTimeout(this.needsTimer);
+    clearTimeout(this.needsRetry);
     this.controller.abort();
     for (const id of [...this.connections.keys()]) this.disconnect(id);
   }
@@ -371,10 +376,10 @@ export class GatewaySupervisor {
 
   // ---------- what needs you ----------
   /** Sends what needs you soon (changes come in bursts). */
-  private needsSoon(): void {
+  private needsSoon(wait = 300): void {
     if (!this.started) return;
     clearTimeout(this.needsTimer);
-    this.needsTimer = setTimeout(() => void this.sendNeedsNow(), 300);
+    this.needsTimer = setTimeout(() => void this.sendNeedsNow(), wait);
     this.needsTimer.unref?.();
   }
 
@@ -385,7 +390,13 @@ export class GatewaySupervisor {
     }
     this.needsRunning = true;
     try {
-      await sendNeeds((instance, chatKey, text) => this.sendText(instance, chatKey, text));
+      const { failed } = await sendNeeds((instance, chatKey, text) => this.sendText(instance, chatKey, text));
+      clearTimeout(this.needsRetry);
+      // (a chat app that didn't take it, say offline for a moment: tried again even if nothing else changes)
+      if (failed && this.started) {
+        this.needsRetry = setTimeout(() => this.needsSoon(0), NEEDS_RETRY);
+        this.needsRetry.unref?.();
+      }
     } catch (e) {
       log('gateway', `What needs you couldn't be sent: ${errorText(e)}`);
     } finally {

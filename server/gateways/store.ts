@@ -49,6 +49,10 @@ export function inInstanceProject<T>(instance: GatewayInstance, fn: (project: Pr
   return withProject(project, () => fn(project));
 }
 
+/** What starts a command in its chats: Slack keeps /word for its own commands, so there it is !word. */
+export const commandPrefix = (instance: Pick<GatewayInstance, 'platform'>): string =>
+  instance.platform === 'slack' ? '!' : '/';
+
 /** The target's name in its project, or null when it is gone. */
 export function targetName(instance: GatewayInstance): string | null {
   const project = instanceProject(instance);

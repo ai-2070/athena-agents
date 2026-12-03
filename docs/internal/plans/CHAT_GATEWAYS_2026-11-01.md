@@ -44,8 +44,9 @@ tasks), the Brain/team/agent entry points that take a conversation ID, and the s
   follows whichever is open there, as a message typed in the app would.
 - `needs.ts`: with **Send what needs you** on, permission requests and `ask_user` questions go to the gateway chats
   talking in the conversation the work came from (the run's chat, else its owner's, else the team), or else to the
-  home chat, each once, with a short code. `gateway-runtime/<id>/needs.json` keeps the codes; what nobody waits on
-  any more is dropped. Sent after each `approvals`, `questions` or gateway chat change.
+  home chat, each once, with a short code (written `!allow` on Slack). `gateway-runtime/<id>/needs.json` keeps the
+  codes while their items wait, also after the chat moved on (`/new`, `/resume`); what nobody waits on any more is
+  dropped. Sent after each `approvals`, `questions` or gateway chat change, and again a minute after a send failed.
 
 ## Rules
 
