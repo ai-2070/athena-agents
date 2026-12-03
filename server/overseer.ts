@@ -73,7 +73,7 @@ import type { ToolContext, ToolResult } from './tools.ts';
 import type { BrainVerdict } from './approvals.ts';
 import { think, brainModel, parseJSON } from './brain.ts';
 import type { ThinkPart } from './brain.ts';
-import { readJSON, writeJSON, run, dataPath, exists, insideRoots, uid } from './util.ts';
+import { readJSON, writeJSON, run, dataPath, exists, insideRoots, listFiles, uid } from './util.ts';
 import { deleteThread, filePast, listThreads, newThreadId, readPast, reopenThread, startThread } from './pastchats.ts';
 import type { ThreadMeta, ThreadOwner, ThreadPlace } from './pastchats.ts';
 import { describeAttachmentsRead, attachmentNames } from './uploads.ts';
@@ -780,6 +780,20 @@ export function history(pid?: string, conversationId?: string): BrainChatMessage
   if (conversationId && fs.existsSync(file) && (!saved || !Array.isArray(saved.messages)))
     throw new Error('The private Brain conversation is unreadable.');
   return saved?.messages || [];
+}
+/** The project's private Brain conversations that chat gateways had (gw-…: /resume lists them). */
+export function gatewayBrainConversations(pid: string): { conversationId: string; messages: BrainChatMessage[] }[] {
+  checkConversationId(pid);
+  const dir = privateDataPath('runtime', 'brain-conversations', pid);
+  return listFiles(dir, (n) => /^gw-[\w-]{1,190}\.json$/.test(n)).flatMap((n) => {
+    const conversationId = n.slice(0, -5);
+    try {
+      return [{ conversationId, messages: history(pid, conversationId) }];
+    } catch {
+      // (an unreadable one isn't offered)
+      return [];
+    }
+  });
 }
 function remember(msgs: BrainChatMessage[], pid?: string, conversationId?: string) {
   const file = histFile(pid, conversationId);

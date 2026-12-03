@@ -1,23 +1,26 @@
 // Settings › Gateways: Telegram, Slack and Discord bots that bring messages to the Brain, a team or an agent of a
 // project, and answer in the same chat. A list of them, a form to add or change one (tokens go in, never come back),
-// and each one's messages, with Retry for one that failed.
-// Links: #/settings?tab=gateways&instance=<id> opens its form, &messages=<id> its messages.
+// each one's messages, with Retry for one that failed, and its chats: where each talks now (the id /resume takes) and
+// what was said there.
+// Links: #/settings?tab=gateways&instance=<id> opens its form, &messages=<id> its messages, &chats=<id> its chats.
 import { useCallback, useEffect, useState } from 'react';
-import { ago, attempt, confirmBox } from '../core.ts';
+import { ago, attempt, confirmBox, copy } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
-import { Button } from '../ui/button.tsx';
+import { Button, ButtonLink } from '../ui/button.tsx';
 import { Dot, Pill } from '../ui/marks.tsx';
 import type { PillTone } from '../ui/marks.tsx';
-import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Switch } from '../ui/controls.tsx';
+import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Switch, SwitchRow } from '../ui/controls.tsx';
 import { SelectControl } from '../ui/select.tsx';
 import { DomNode, Icon, useAppState, useServerEvents } from '../ui/react.tsx';
 import { logo } from '../icons.ts';
 import type { DotTone } from '../ui/classes.ts';
 import type {
+  GatewayChatListing,
   GatewayListing,
   GatewayMessage,
   GatewayPlatform,
   GatewayTarget,
+  GatewayTranscript,
   ServerEvent,
 } from '../../shared/types.ts';
 
@@ -26,6 +29,8 @@ export const PLATFORM: Record<GatewayPlatform, string> = { telegram: 'Telegram',
 const query = () => new URLSearchParams(location.hash.split('?')[1] || '');
 const ids = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
 const GATEWAY_EVENTS = new Set(['chat-gateways', 'gateways', 'gateway-health', 'gateway-messages', 'projects']);
+/** The id as /resume takes it: its last 8 characters. */
+const shortId = (id: string) => id.slice(-8);
 
 /** How an instance is doing, as a dot and a few words. */
 export function gatewayState(g: { enabled: boolean; health: GatewayListing['health'] }): [DotTone, string] {
@@ -36,7 +41,11 @@ export function gatewayState(g: { enabled: boolean; health: GatewayListing['heal
   return ['busy', 'Connecting…'];
 }
 
-type View = { kind: 'edit'; id: string | null; platform: GatewayPlatform } | { kind: 'messages'; id: string } | null;
+type View =
+  | { kind: 'edit'; id: string | null; platform: GatewayPlatform }
+  | { kind: 'messages'; id: string }
+  | { kind: 'chats'; id: string }
+  | null;
 
 export function GatewaysTab() {
   const [list, setList] = useState<GatewayListing[] | null>(null);
@@ -52,8 +61,10 @@ export function GatewaysTab() {
         const q = query();
         const edit = next.find((g) => g.id === q.get('instance'));
         const messages = next.find((g) => g.id === q.get('messages'));
+        const talks = next.find((g) => g.id === q.get('chats'));
         if (edit) setView({ kind: 'edit', id: edit.id, platform: edit.platform });
         else if (messages) setView({ kind: 'messages', id: messages.id });
+        else if (talks) setView({ kind: 'chats', id: talks.id });
       })
       .catch(() => setList([]));
   }, [load]);
@@ -105,6 +116,7 @@ export function GatewaysTab() {
       {view?.kind === 'messages' && open ? (
         <GatewayMessages key={open.id} g={open} close={() => setView(null)} />
       ) : null}
+      {view?.kind === 'chats' && open ? <GatewayChats key={open.id} g={open} close={() => setView(null)} /> : null}
     </Sections>
   );
 }
@@ -163,6 +175,10 @@ function GatewayRow({ g, open }: { g: GatewayListing; open: (v: View) => void })
               Reconnect
             </Button>
           ) : null}
+          <Button variant="ghost" size="small" onClick={() => open({ kind: 'chats', id: g.id })}>
+            <Icon name="message-square" size={13} />
+            Chats
+          </Button>
           <Button variant="ghost" size="small" onClick={() => open({ kind: 'messages', id: g.id })}>
             <Icon name="message-circle" size={13} />
             Messages
@@ -242,6 +258,20 @@ function GatewayForm({
   const [target, setTarget] = useState(targetValue(g?.target ?? { kind: 'brain' }));
   const [users, setUsers] = useState((g?.users ?? []).join(', '));
   const [channels, setChannels] = useState((g?.channels ?? []).join(', '));
+  const [needsYou, setNeedsYou] = useState(g?.needsYou ?? false);
+  const [homeChat, setHomeChat] = useState(g?.homeChat ?? '');
+  const [homeChoices, setHomeChoices] = useState<{ value: string; label: string }[]>([]);
+  useEffect(() => {
+    if (!g) return;
+    let live = true;
+    void rpc.gateways
+      .chats({ id: g.id })
+      .then((list) => live && setHomeChoices(list.map((c) => ({ value: c.key, label: c.title }))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [g?.id]);
   const [botToken, setBotToken] = useState('');
   const [appToken, setAppToken] = useState('');
   const [busy, setBusy] = useState(false);
@@ -277,6 +307,8 @@ function GatewayForm({
         target: targetOf(target),
         users: ids(users),
         channels: ids(channels),
+        needsYou,
+        homeChat: homeChat || null,
       }),
     );
     if (!saved) return setBusy(false);
@@ -378,6 +410,30 @@ function GatewayForm({
             value={channels}
             placeholder={platform === 'slack' ? 'C0123ABCD' : '1234567890'}
             onChange={(e) => setChannels(e.target.value)}
+          />
+        </FieldRow>
+      ) : null}
+      <SwitchRow
+        checked={needsYou}
+        onChange={setNeedsYou}
+        title="Send what needs you"
+        description="Permission requests and agents' questions go to the chat the work came from, or else to the home chat below, with a code to answer with (/allow, /deny, /answer). Only people on the user list can decide. What they ask about is shown there, so use it in chats you trust."
+      />
+      {needsYou ? (
+        <FieldRow
+          label="Home chat"
+          group="gateway-home"
+          hint={
+            homeChoices.length
+              ? 'Gets what needs you when the work didn’t come from one of the bot’s chats.'
+              : 'Write to the bot first: the chats it has talked in show here.'
+          }
+        >
+          <SelectControl
+            aria-label="Home chat"
+            value={homeChat}
+            onChange={setHomeChat}
+            options={[{ value: '', label: 'None: only the chat the work came from' }, ...homeChoices]}
           />
         </FieldRow>
       ) : null}
@@ -494,6 +550,124 @@ function MessageRow({ g, m }: { g: GatewayListing; m: GatewayMessage }) {
             </>
           ) : null}
         </div>
+      </div>
+    </Row>
+  );
+}
+
+// ---------- chats ----------
+function GatewayChats({ g, close }: { g: GatewayListing; close: () => void }) {
+  const [list, setList] = useState<GatewayChatListing[] | null>(null);
+  const load = useCallback(() => rpc.gateways.chats({ id: g.id }).then(setList), [g.id]);
+  useEffect(() => void load().catch(() => setList([])), [load]);
+  // (a message answered, or /new and /resume: where a chat talks, and what was said there, changed)
+  const [said, setSaid] = useState(0);
+  useServerEvents((ev) => {
+    if ((ev.type === 'gateway-chats' || ev.type === 'gateway-messages') && ev.id === g.id) {
+      void load().catch(() => {});
+      setSaid((n) => n + 1);
+    }
+  });
+  const slash = g.platform === 'slack' ? '!' : '/';
+  return (
+    <Section
+      title={`Chats · ${g.name}`}
+      description={`Each chat with the bot, and the conversation with ${g.targetName} it talks in now. In a chat, ${slash}resume lists the conversations with ${g.targetName} in Athena and the gateways, and ${slash}resume and an ID goes on in one; ${slash}new starts afresh.`}
+      action={
+        <Button variant="ghost" size="small" onClick={close}>
+          Close
+        </Button>
+      }
+    >
+      {list?.length ? (
+        list.map((c) => <ChatRow key={c.key} g={g} c={c} said={said} />)
+      ) : (
+        <PanelNote>{list ? 'No chats yet. Write to the bot and its chat shows here.' : 'Loading…'}</PanelNote>
+      )}
+    </Section>
+  );
+}
+
+function ChatRow({ g, c, said }: { g: GatewayListing; c: GatewayChatListing; said: number }) {
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<GatewayTranscript | null>(null);
+  const [failed, setFailed] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    rpc.gateways
+      .transcript({ id: g.id, chatKey: c.key })
+      .then((t) => live && (setShown(t), setFailed('')))
+      .catch((e: unknown) => live && setFailed(e instanceof Error ? e.message : String(e)));
+    return () => {
+      live = false;
+    };
+  }, [open, g.id, c.key, said]);
+  const conv = c.conversation;
+  const where = conv?.open && 'agentId' in conv.open ? `#/agents/${conv.open.agentId}/${conv.open.chatId}` : null;
+  return (
+    <Row
+      stack
+      className="gateway-chat"
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <span>{c.title}</span>
+          <span className="text-[13px] font-normal text-dim">{ago(c.lastAt)}</span>
+        </span>
+      }
+      description={
+        conv ? (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{`Talks in “${conv.title}” · ${conv.where}${conv.count ? ` · ${conv.count} messages` : ''}`}</span>
+            {conv.id ? (
+              <span className="font-mono text-[12px] text-faint" title={conv.id}>
+                {shortId(conv.id)}
+              </span>
+            ) : null}
+          </span>
+        ) : (
+          'Talks in a conversation that is gone: /new in the chat starts afresh.'
+        )
+      }
+    >
+      <div className="flex flex-col gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="tiny" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? 'Hide the conversation' : 'Show the conversation'}
+          </Button>
+          {conv?.id ? (
+            <Button
+              variant="ghost"
+              size="tiny"
+              title="Copy its ID, to go on in it from another chat with /resume"
+              onClick={() => copy(conv.id)}
+            >
+              <Icon name="copy" size={12} />
+              Copy ID
+            </Button>
+          ) : null}
+          {where ? (
+            <ButtonLink variant="ghost" size="tiny" href={where}>
+              <Icon name="external-link" size={12} />
+              Open in Athena
+            </ButtonLink>
+          ) : null}
+        </div>
+        {open ? (
+          <div className="gateway-transcript flex max-h-96 flex-col gap-3 overflow-auto rounded-box bg-panel-2 px-3 py-2">
+            {failed ? <div className="text-red">{failed}</div> : null}
+            {!failed && !shown ? <div className="text-dim">Loading…</div> : null}
+            {shown && !shown.messages.length ? <div className="text-dim">Nothing was said here yet.</div> : null}
+            {shown?.messages.map((m, i) => (
+              <div key={`${m.ts}-${i}`} className="flex flex-col gap-0.5">
+                <span className={`text-[12px] font-medium ${m.you ? 'text-dim' : 'text-ink'}`}>
+                  {`${m.from}${m.ts ? ` · ${ago(m.ts)}` : ''}`}
+                </span>
+                <span className="whitespace-pre-wrap text-ink">{m.text}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </Row>
   );

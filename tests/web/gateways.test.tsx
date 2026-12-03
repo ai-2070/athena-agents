@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { state } from '../../web/core.ts';
 import * as settings from '../../web/views/setup.tsx';
 import { gatewayStatusLinks } from '../../web/gateway-status.ts';
-import type { AppState, GatewayListing, GatewayMessage } from '../../shared/types.ts';
+import type { AppState, GatewayChatListing, GatewayListing, GatewayMessage } from '../../shared/types.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
@@ -45,6 +45,22 @@ const failed: GatewayMessage = {
   updatedAt: Date.now(),
 };
 
+const chatList: GatewayChatListing[] = [
+  {
+    key: '42',
+    title: 'Ann',
+    lastAt: Date.now(),
+    conversation: {
+      id: 'cmabc12345def678',
+      title: 'Plan the launch',
+      where: 'Athena',
+      updatedAt: Date.now(),
+      count: 2,
+      open: { agentId: 'a1', chatId: 'cmabc12345def678' },
+    },
+  },
+];
+
 let requests: { method: string; url: string; body: unknown }[];
 let list: GatewayListing[];
 let el: HTMLElement;
@@ -69,6 +85,15 @@ beforeEach(() => {
       return json({ ...gateway({ id: 'g2', enabled: false }), ...(JSON.parse(String(init.body)) as object) });
     if (url.endsWith('/enabled')) return json(gateway({ id: 'g2' }));
     if (url === '/api/gateways/g1/messages') return json([failed]);
+    if (url === '/api/gateways/g1/chats') return json(chatList);
+    if (url === '/api/gateways/g1/chats/42')
+      return json({
+        title: 'Plan the launch',
+        messages: [
+          { from: 'Telegram: Ann (42)', text: 'Plan it', ts: Date.now(), you: true },
+          { from: 'Writer', text: 'Here is the plan', ts: Date.now(), you: false },
+        ],
+      });
     return json({ ok: true });
   });
 });
@@ -127,6 +152,43 @@ describe('Settings › Gateways', () => {
     expect(el.textContent).toContain('notes.txt');
     await act(async () => button('Retry').click());
     expect(requests.some((r) => r.url === '/api/gateways/g1/messages/m1/retry' && r.method === 'POST')).toBe(true);
+  });
+});
+
+describe('Settings › Gateways › Chats', () => {
+  it('shows each chat, where it talks now with the id /resume takes, and what was said there', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void copied.push(t) },
+    });
+    await open('#/settings?tab=gateways&chats=g1');
+    const row = el.querySelector('.gateway-chat')!;
+    expect(row.textContent).toContain('Ann');
+    expect(row.textContent).toContain('Talks in “Plan the launch” · Athena · 2 messages');
+    expect(row.textContent).toContain('45def678');
+    expect(row.querySelector('a')?.getAttribute('href')).toBe('#/agents/a1/cmabc12345def678');
+    await act(async () => button('Copy ID').click());
+    expect(copied).toEqual(['cmabc12345def678']);
+    await act(async () => button('Show the conversation').click());
+    await settle();
+    const said = el.querySelector('.gateway-transcript')!.textContent;
+    expect(said).toContain('Plan it');
+    expect(said).toContain('Here is the plan');
+  });
+
+  it('turns on sending what needs you, with a home chat', async () => {
+    await open('#/settings?tab=gateways&instance=g1');
+    const needs = [...el.querySelectorAll<HTMLElement>('.switch-row')].find((r) =>
+      r.textContent?.includes('Send what needs you'),
+    )!;
+    await act(async () => needs.querySelector<HTMLElement>('.toggle-text')!.click());
+    await settle();
+    expect(el.textContent).toContain('Home chat');
+    await act(async () => button('Save').click());
+    await settle();
+    const save = requests.find((r) => r.url === '/api/gateways' && r.method === 'POST')!;
+    expect(save.body).toMatchObject({ id: 'g1', needsYou: true, homeChat: null });
   });
 });
 

@@ -1,0 +1,149 @@
+// Commands a gateway answers itself, never sending them on: /help, /status, /new, /resume (like Hermes Agent's: go on
+// in another conversation of the same Brain, team or agent, from the app or a gateway, in the gateway's project), and
+// for what needs you /needs, /allow, /always, /deny and /answer. Slack keeps /words for its own commands, so ! works
+// too (!resume). Resuming and deciding are for people on the gateway's user list only: a Slack or Discord bot can be
+// open to everyone in a workspace or channel, and these reach your own chats and your approvals.
+import { conversationOf, setSession, targetName } from './store.ts';
+import { currentConversation, findResumable, resumables, SHORT_FROM, shortId } from './sessions.ts';
+import { decideByCode, waitingFor } from './needs.ts';
+import type { Decision } from './needs.ts';
+import type { GatewayChat, GatewayInstance } from '../../shared/types.ts';
+
+export const COMMANDS = [
+  'help',
+  'start',
+  'status',
+  'new',
+  'resume',
+  'needs',
+  'allow',
+  'always',
+  'deny',
+  'answer',
+] as const;
+export type CommandName = (typeof COMMANDS)[number];
+export interface Command {
+  name: CommandName;
+  /** What came after it. */
+  arg: string;
+}
+
+/** A command the gateway knows ("/resume 1a2b3c4d", "!resume", "/resume@my_bot"), or null: a message for the agents. */
+export function parseCommand(text: string): Command | null {
+  const m = /^[/!]([a-z]+)(?:@[\w]+)?(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  const name = m?.[1].toLowerCase();
+  if (!m || !name || !(COMMANDS as readonly string[]).includes(name)) return null;
+  return { name: name as CommandName, arg: (m[2] || '').trim() };
+}
+
+export interface CommandContext {
+  instance: GatewayInstance;
+  chat: GatewayChat;
+  sender: { id: string; name: string };
+}
+
+const MINUTE = 60_000;
+function ago(ts: number): string {
+  const ms = Date.now() - ts;
+  if (ms < MINUTE) return 'just now';
+  if (ms < 60 * MINUTE) return `${Math.round(ms / MINUTE)} min ago`;
+  if (ms < 48 * 60 * MINUTE) return `${Math.round(ms / (60 * MINUTE))} h ago`;
+  return `${Math.round(ms / (24 * 60 * MINUTE))} days ago`;
+}
+
+const messages = (n: number) => `${n} message${n === 1 ? '' : 's'}`;
+
+const LISTED_ONLY: CommandName[] = ['resume', 'needs', 'allow', 'always', 'deny', 'answer'];
+const RESUME_LIST = 10;
+
+/** What to say back to a command. Call it in the gateway's project. */
+export async function runCommand(ctx: CommandContext, cmd: Command): Promise<string> {
+  const { instance, chat, sender } = ctx;
+  const who = targetName(instance) || 'who answers';
+  const bang = instance.platform === 'slack' ? '!' : '/';
+  if (LISTED_ONLY.includes(cmd.name) && !instance.users.includes(sender.id))
+    return `Only people on this bot's user list can do that. Add your ID (${sender.id}) in Athena: Settings → Gateways → ${instance.name} → Edit.`;
+  switch (cmd.name) {
+    case 'help':
+    case 'start':
+      return [
+        `This chat talks with ${who}. Commands:`,
+        `${bang}status: where this chat talks now, and its ID`,
+        `${bang}new: start a new conversation`,
+        `${bang}resume: the conversations with ${who} you can go on in, from Athena and the gateways`,
+        `${bang}resume ID: go on in one of them (the last 8 characters of the ID are enough)`,
+        ...(instance.needsYou
+          ? [
+              `${bang}needs: what waits for you`,
+              `${bang}allow CODE, ${bang}always CODE, ${bang}deny CODE (and why): answer a permission request`,
+              `${bang}answer CODE and a choice's number or your words: answer an agent's question`,
+            ]
+          : []),
+      ].join('\n');
+    case 'status': {
+      const now = currentConversation(instance, chat);
+      if (!now) return `This chat talks with ${who}, in a conversation that is gone. ${bang}new starts afresh.`;
+      return [
+        `This chat talks with ${who} in “${now.title}” (${now.where}${now.count ? `, ${messages(now.count)}` : ''}).`,
+        now.id ? `ID: ${shortId(now.id)}. ${bang}resume ${shortId(now.id)} goes on in it from another chat.` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+    case 'new': {
+      const before = currentConversation(instance, chat);
+      setSession(instance.id, chat.key, {
+        kind: 'private',
+        conversationId: conversationOf(instance.id, chat.key, String(Date.now())),
+      });
+      return [
+        `Started a new conversation with ${who}.`,
+        before?.id && before.count ? `${bang}resume ${shortId(before.id)} goes back to the last one.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    case 'resume': {
+      const list = resumables(instance);
+      const now = currentConversation(instance, chat, list);
+      if (!cmd.arg) {
+        if (!list.length) return `There is no conversation with ${who} to go on in yet.`;
+        return [
+          `Conversations with ${who}, newest first:`,
+          ...list
+            .slice(0, RESUME_LIST)
+            .map(
+              (r) =>
+                `${shortId(r.id)} · ${r.title} · ${r.where} · ${ago(r.updatedAt)}${now && r.id === now.id ? ' (this chat)' : ''}`,
+            ),
+          `Send ${bang}resume and an ID to go on in one.`,
+        ].join('\n');
+      }
+      const found = findResumable(list, cmd.arg);
+      if (found === 'many') return `Several conversations end in ${cmd.arg}: give more of the ID.`;
+      if (!found)
+        return cmd.arg.length < SHORT_FROM
+          ? `Give at least ${SHORT_FROM} characters of the ID. ${bang}resume lists them.`
+          : `No conversation with ${who} has the ID ${cmd.arg}. ${bang}resume lists them.`;
+      if (now && found.id === now.id) return `This chat already talks in “${found.title}”.`;
+      found.reopen?.();
+      setSession(instance.id, chat.key, found.session);
+      return [
+        `Going on in “${found.title}” (${found.where}, ${messages(found.count)}). Your next message goes there.`,
+        found.where === 'Athena' ? 'It shows in Athena as it goes.' : '',
+        found.reopen ? `It is the open conversation of ${who} in Athena now.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    case 'needs': {
+      const list = waitingFor(instance.id);
+      if (!list.length) return 'Nothing waits for you.';
+      return ['Waiting for you:', ...list.map((s) => `${s.code} · ${s.title}`)].join('\n');
+    }
+    default: {
+      const code = cmd.arg.split(/\s+/)[0] || '';
+      return decideByCode(instance.id, code, cmd.name as Decision, cmd.arg.slice(code.length).trim());
+    }
+  }
+}
