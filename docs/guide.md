@@ -493,7 +493,9 @@ easiest way to set it up is to leave the list empty, write to the bot yourself, 
 - `/help`: the commands.
 
 Only people on the bot's user list can use `/resume` and decide what needs you: a Slack or Discord bot can be open to
-everyone in a workspace or channel.
+everyone in a workspace or channel. Everyone on the list is trusted like you: `/resume` lists their conversations
+with the bot too. Once a chat goes on in one of your chats in Athena, everyone the bot listens to in that chat talks
+there, so resume from a direct message or a chat you trust.
 
 **What needs you, in the chat.** Turn on **Send what needs you** for a bot to get permission requests and agents'
 questions there: in the chat the work came from, or else in the **Home chat** you pick. Each comes with a short code:

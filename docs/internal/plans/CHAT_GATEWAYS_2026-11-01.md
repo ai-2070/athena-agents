@@ -70,6 +70,21 @@ tasks), the Brain/team/agent entry points that take a conversation ID, and the s
   gateway sent. A resumed app chat runs with the app chat's tools (no gateway limits), and `send_gateway_files` stays
   for the gateway's own conversations.
 
+## Decisions
+
+Athena is single-tenant: one person, on their own computer. A bot's user list is that person (and whoever they trust
+as much), not a set of tenants to keep apart. Two consequences were weighed in review and kept on purpose:
+
+- **A resumed chat is open to everyone the bot listens to in it.** The user list is checked when a chat switches
+  (`/resume`), not for each message after. In a group or channel the bot answers (a Discord channel, a Slack thread,
+  a Telegram group), anyone it listens to there then talks in the resumed conversation: one of your chats in Athena,
+  with its history and the app chat's tools. Checking every message would make a resumed channel stop answering
+  people the bot answered a moment before, and the one who resumed chose that chat. The guide says to resume from
+  direct messages or chats you trust.
+- **`/resume` lists every gateway chat's conversation in the project**, other people's on the list included ("Phone ·
+  Ann"). Everyone on a user list is trusted like you, and going on from another device or app is the point. A bot
+  shared by people who must not read each other's conversations needs a bot each, or none.
+
 ## Not done
 
 - Not yet tried with real accounts on each app (the tests fake the APIs and sockets).
