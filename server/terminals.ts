@@ -16,6 +16,7 @@ import { bridgeEnv } from './engines/cli.ts';
 import { openclawTerminalArgs } from './engines/openclaw.ts';
 import { terminalLaunch as opencodeTerminal } from './engines/opencode.ts';
 import { buildSystemPrompt } from './engines/index.ts';
+import { withPtyReader } from './ptyread.ts';
 import { workspaceOf } from './tools.ts';
 
 /** A live terminal: what the browser sees (Terminal) plus the pty, its scrollback and the sockets watching it. */
@@ -101,13 +102,15 @@ function spawnPty(
   }: { cwd?: string | null; env?: NodeJS.ProcessEnv | null; cols?: number; rows?: number },
 ): IPty {
   const { file, argv } = ptyCommand(command, args);
-  return pty.spawn(file, argv, {
-    name: 'xterm-256color',
-    cols,
-    rows,
-    cwd: cwd || HOME,
-    env: { ...(env || process.env), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
-  });
+  return withPtyReader(() =>
+    pty.spawn(file, argv, {
+      name: 'xterm-256color',
+      cols,
+      rows,
+      cwd: cwd || HOME,
+      env: { ...(env || process.env), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+    }),
+  );
 }
 
 export function createTerminal({
