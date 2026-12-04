@@ -358,6 +358,19 @@ describe("the Brain's own 3D model", () => {
   });
 });
 
+describe('a background video', () => {
+  it('goes into a backup and comes back with the restored project', async () => {
+    const p = await createProject({ name: 'Video owner', mode: 'new' });
+    const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from('webm'), Buffer.alloc(32)]);
+    setBackground(p.id, `data:video/webm;base64,${webm.toString('base64')}`);
+    const packed = backup.packProject(p);
+    expect(packed.background?.path).toBe('background.webm');
+    const { project, restored } = await backup.restoreBackup(backup.encodeBackup(packed), { name: 'Video copy' });
+    expect(restored.background).toBe(true);
+    expect(fs.readFileSync(path.join(project.brainPath, '.dashboard', 'background.webm')).equals(webm)).toBe(true);
+  });
+});
+
 describe('a backup bigger than its reader takes', () => {
   it('is refused when made, saying so, rather than written unreadable', async () => {
     const { encodeBackup, decodeBackup, packProject } = await import('../../server/backup.ts');

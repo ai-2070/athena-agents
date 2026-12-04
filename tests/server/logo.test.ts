@@ -17,9 +17,11 @@ import {
   setBackground,
   setBackgroundFromFile,
   setLogo,
+  sniffVideo,
   updateProject,
   withLogo,
 } from '../../server/projects.ts';
+import { byteRange } from '../../server/util.ts';
 
 // a real 1×1 PNG
 const PNG =
@@ -97,6 +99,79 @@ describe('project background', () => {
     expect(() => setBackgroundFromFile(p.id, p.brainPath)).toThrow(/not a file/);
     // the old one stays when the new one is refused
     expect(backgroundFile(p)).not.toBeNull();
+  });
+});
+
+// the first bytes of a WebM (an EBML header naming "webm") and of an MP4 (an ftyp box)
+const WEBM = Buffer.concat([
+  Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0x82, 0x84]),
+  Buffer.from('webm'),
+  Buffer.alloc(64),
+]);
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(64)]);
+const MOV = Buffer.concat([Buffer.from([0, 0, 0, 0x14]), Buffer.from('ftypqt  '), Buffer.alloc(64)]);
+
+describe('project background video', () => {
+  it('tells a WebM and an MP4 (or a QuickTime movie) by their bytes', () => {
+    expect(sniffVideo(WEBM)).toBe('webm');
+    expect(sniffVideo(MP4)).toBe('mp4');
+    expect(sniffVideo(MOV)).toBe('mp4');
+    expect(sniffVideo(Buffer.from(PNG.split(',')[1], 'base64'))).toBeNull();
+    expect(sniffVideo(Buffer.from('<svg onload="alert(1)"/>'))).toBeNull();
+  });
+
+  it('saves a video in place of a picture, says what it is, and removes it', async () => {
+    const p = await createProject({ name: 'Back video', mode: 'new', folder: folder('back-video') });
+    setBackground(p.id, PNG);
+    const after = setBackground(p.id, `data:video/webm;base64,${WEBM.toString('base64')}`);
+    expect(after.backgroundExt).toBe('webm');
+    expect(after.backgroundAt).toBeTypeOf('number');
+    const names = () => fs.readdirSync(path.join(p.brainPath, '.dashboard')).filter((n) => n.startsWith('background.'));
+    expect(names()).toEqual(['background.webm']);
+    // the type comes from the bytes: an MP4 sent as WebM is kept as an MP4
+    expect(setBackground(p.id, `data:video/webm;base64,${MP4.toString('base64')}`).backgroundExt).toBe('mp4');
+    expect(names()).toEqual(['background.mp4']);
+    expect(setBackground(p.id, PNG).backgroundExt).toBe('png');
+    expect(names()).toEqual(['background.png']);
+    setBackground(p.id, `data:video/mp4;base64,${MP4.toString('base64')}`);
+    const gone = removeBackground(p.id);
+    expect(gone.backgroundAt).toBeNull();
+    expect(gone.backgroundExt).toBeNull();
+    expect(names()).toEqual([]);
+  });
+
+  it('copies a video file, and refuses a fake one and one too big', async () => {
+    const p = await createProject({ name: 'Back video two', mode: 'new', folder: folder('back-video-two') });
+    const mov = path.join(p.brainPath, 'clip.mov');
+    fs.writeFileSync(mov, MOV);
+    expect(setBackgroundFromFile(p.id, mov).backgroundExt).toBe('mp4');
+    const fake = path.join(p.brainPath, 'fake.mp4');
+    fs.writeFileSync(fake, 'not a video at all');
+    expect(() => setBackgroundFromFile(p.id, fake)).toThrow(/WebM or MP4/);
+    expect(() => setBackground(p.id, `data:video/mp4;base64,${Buffer.from('nope').toString('base64')}`)).toThrow(
+      /WebM or MP4/,
+    );
+    const big = Buffer.concat([MP4, Buffer.alloc(18 * 1024 * 1024)]);
+    expect(() => setBackground(p.id, `data:video/mp4;base64,${big.toString('base64')}`)).toThrow(/too big/);
+    // (a logo still takes pictures only)
+    expect(() => setLogo(p.id, `data:video/mp4;base64,${MP4.toString('base64')}`)).toThrow(/PNG, JPG/);
+    expect(backgroundFile(p)).toBe(path.join(p.brainPath, '.dashboard', 'background.mp4'));
+  });
+});
+
+describe('byte ranges (videos play from these)', () => {
+  it('reads one range, the last bytes or the rest, and refuses one past the end', () => {
+    expect(byteRange('bytes=0-99', 1000)).toEqual({ start: 0, end: 99 });
+    expect(byteRange('bytes=500-', 1000)).toEqual({ start: 500, end: 999 });
+    expect(byteRange('bytes=-100', 1000)).toEqual({ start: 900, end: 999 });
+    expect(byteRange('bytes=900-5000', 1000)).toEqual({ start: 900, end: 999 });
+    expect(byteRange('bytes=1000-', 1000)).toBe('unsatisfiable');
+    expect(byteRange('bytes=50-10', 1000)).toBe('unsatisfiable');
+    // the whole file for none, several, or nonsense
+    expect(byteRange(undefined, 1000)).toBeNull();
+    expect(byteRange('bytes=0-1,5-9', 1000)).toBeNull();
+    expect(byteRange('bytes=-', 1000)).toBeNull();
+    expect(byteRange('items=0-1', 1000)).toBeNull();
   });
 });
 

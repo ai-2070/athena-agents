@@ -445,7 +445,7 @@ export function withLogo(p: Project): ProjectWithMedia {
     logoAt: changedAt(logoFile(p)),
     modelAt,
     modelExt: m && modelAt ? path.extname(m).slice(1) : null,
-    backgroundAt: changedAt(backgroundFile(p)),
+    ...background(p),
     sceneAt: sceneAt(p),
   };
 }
@@ -473,18 +473,27 @@ function writeImage(p: Project, base: string, buf: Buffer, max: number): void {
   if (buf.length > max) throw new Error(`That image is too big (${max / 1048576} MB at most).`);
   const ext = sniffImage(buf);
   if (!ext) throw new Error('Pick a PNG, JPG, WebP or GIF image.');
+  writeMedia(p, base, ext, buf, LOGO_EXT);
+}
+
+// Saves .dashboard/<base>.<ext>, in place of the old one (of any of these types).
+function writeMedia(p: Project, base: string, ext: string, buf: Buffer, types: readonly string[]): void {
   const dir = logoDir(p);
-  for (const e of LOGO_EXT) {
+  for (const e of types) {
     const old = path.join(dir, `${base}.${e}`);
     if (fs.existsSync(old) || isLink(old)) fs.rmSync(old, { force: true });
   }
   fs.writeFileSync(path.join(dir, `${base}.${ext}`), buf);
 }
 
-// The bytes of an image data URL (the page sends pictures this way).
-function imageData(dataUrl: unknown): Buffer {
-  const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(dataUrl || ''));
-  if (!m) throw new Error('Pick a PNG, JPG, WebP or GIF image.');
+// The bytes of an image (or video) data URL (the page sends pictures this way).
+function imageData(dataUrl: unknown, video = false): Buffer {
+  const m = (
+    video
+      ? /^data:(?:image|video)\/[\w+.-]+;base64,([A-Za-z0-9+/=\s]+)$/i
+      : /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=\s]+)$/i
+  ).exec(String(dataUrl || ''));
+  if (!m) throw new Error(video ? PICK_BACKGROUND : 'Pick a PNG, JPG, WebP or GIF image.');
   return Buffer.from(m[1], 'base64');
 }
 
@@ -510,26 +519,52 @@ export function removeLogo(id: string): ProjectWithMedia {
 }
 
 // ---------- the project's background ----------
-// A picture behind the Station's map, in the classic look and the voxel look (where it takes the sky's
-// place). Kept next to the logo (.dashboard/background.<ext>), so it travels with the folder.
-export const BACKGROUND_MAX = 12 * 1024 * 1024;
+// A picture or a video behind the Station's map, in the classic look and the voxel look (where it takes the sky's
+// place). Kept next to the logo (.dashboard/background.<ext>), so it travels with the folder. A video plays muted, on
+// a loop. (Under the 25 MB a JSON body may be once it is base64, as the page sends it.)
+export const BACKGROUND_MAX = 18 * 1024 * 1024;
+export const BACKGROUND_EXT = [...LOGO_EXT, 'webm', 'mp4'] as const;
+export const VIDEO_EXT: readonly string[] = ['webm', 'mp4'];
+const PICK_BACKGROUND = 'Pick a PNG, JPG, WebP or GIF image, or a WebM or MP4 video.';
+
+/** What a video's bytes really are: WebM (Matroska), or MP4 (QuickTime .mov files are kept as MP4 too). */
+export function sniffVideo(buf: Buffer): 'webm' | 'mp4' | null {
+  if (buf.length > 4 && buf.readUInt32BE(0) === 0x1a45dfa3) return 'webm';
+  if (buf.length > 12 && buf.toString('ascii', 4, 8) === 'ftyp') return 'mp4';
+  return null;
+}
 
 export function backgroundFile(p: Project): string | null {
-  for (const ext of LOGO_EXT) {
+  for (const ext of BACKGROUND_EXT) {
     const f = mediaFile(p, `background.${ext}`);
     if (f) return f;
   }
   return null;
 }
 
+/** When the background last changed, and what it is (png, …, webm, mp4); null and null for none. */
+function background(p: Project): Pick<ProjectWithMedia, 'backgroundAt' | 'backgroundExt'> {
+  const f = backgroundFile(p);
+  const backgroundAt = changedAt(f);
+  return { backgroundAt, backgroundExt: f && backgroundAt ? path.extname(f).slice(1) : null };
+}
+
+function writeBackground(p: Project, buf: Buffer): void {
+  const what = sniffImage(buf) ? 'image' : 'video';
+  if (buf.length > BACKGROUND_MAX) throw new Error(`That ${what} is too big (${BACKGROUND_MAX / 1048576} MB at most).`);
+  const ext = sniffImage(buf) || sniffVideo(buf);
+  if (!ext) throw new Error(PICK_BACKGROUND);
+  writeMedia(p, 'background', ext, buf, BACKGROUND_EXT);
+}
+
 export function setBackground(id: string, dataUrl: unknown): ProjectWithMedia {
   const p = needProject(id);
-  writeImage(p, 'background', imageData(dataUrl), BACKGROUND_MAX);
+  writeBackground(p, imageData(dataUrl, true));
   log('project', `New background for "${p.name}"`);
   return withLogo(p);
 }
 
-/** A copy of an image file on this PC becomes the background. The caller checks the file may be read. */
+/** A copy of an image or video file on this PC becomes the background. The caller checks the file may be read. */
 export function setBackgroundFromFile(id: string, file: string): ProjectWithMedia {
   const p = needProject(id);
   let st: fs.Stats;
@@ -540,8 +575,8 @@ export function setBackgroundFromFile(id: string, file: string): ProjectWithMedi
   }
   if (!st.isFile()) throw new Error(`${file} is not a file.`);
   // (before reading it: a huge file isn't read only to be refused)
-  if (st.size > BACKGROUND_MAX) throw new Error(`That image is too big (${BACKGROUND_MAX / 1048576} MB at most).`);
-  writeImage(p, 'background', fs.readFileSync(file), BACKGROUND_MAX);
+  if (st.size > BACKGROUND_MAX) throw new Error(`That file is too big (${BACKGROUND_MAX / 1048576} MB at most).`);
+  writeBackground(p, fs.readFileSync(file));
   log('project', `New background for "${p.name}"`);
   return withLogo(p);
 }
@@ -549,7 +584,7 @@ export function setBackgroundFromFile(id: string, file: string): ProjectWithMedi
 export function removeBackground(id: string): ProjectWithMedia {
   const p = needProject(id);
   const dir = path.join(p.brainPath, '.dashboard');
-  if (isPlainDir(dir)) for (const e of LOGO_EXT) fs.rmSync(path.join(dir, `background.${e}`), { force: true });
+  if (isPlainDir(dir)) for (const e of BACKGROUND_EXT) fs.rmSync(path.join(dir, `background.${e}`), { force: true });
   return withLogo(p);
 }
 

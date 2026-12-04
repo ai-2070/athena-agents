@@ -25,6 +25,7 @@ import {
 import { listProjects, emit, log, withProject } from './store.ts';
 import { cleanAttachments, safeUploadsRoot } from './uploads.ts';
 import {
+  BACKGROUND_EXT,
   MODEL_EXT,
   createProject,
   projectsRoot,
@@ -112,7 +113,7 @@ const MEMORY_PATH = /^([^/]+)\/MEMORY\.md$/;
 const BRAIN_FILES = ['PROJECT.md', 'BRAIN.md'];
 const BRAIN_DIRS = ['notes'];
 const LOGO_RE = /^logo\.(png|jpg|webp|gif)$/;
-const BACKGROUND_RE = /^background\.(png|jpg|webp|gif)$/;
+const BACKGROUND_RE = /^background\.(png|jpg|webp|gif|webm|mp4)$/;
 const BRAIN_MODEL_RE = /^brain-model\.(glb|gltf|obj|stl|ply|fbx)$/;
 const ID_RE = /^[\w.-]+$/;
 const CHAT_ID_RE = /^[\w-]+$/;
@@ -353,8 +354,8 @@ export function packProject(p: Project): BackupData {
     }
   }
   // the logo and the background (.dashboard/<name>.<ext>, plain files only)
-  const packImage = (name: string): PackedFile | null => {
-    for (const ext of ['png', 'jpg', 'webp', 'gif']) {
+  const packImage = (name: string, types: readonly string[] = ['png', 'jpg', 'webp', 'gif']): PackedFile | null => {
+    for (const ext of types) {
       const f = path.join(p.brainPath, '.dashboard', `${name}.${ext}`);
       try {
         if (fs.lstatSync(f).isFile()) return { path: `${name}.${ext}`, data: fs.readFileSync(f).toString('base64') };
@@ -365,7 +366,7 @@ export function packProject(p: Project): BackupData {
     return null;
   };
   const logo = packImage('logo');
-  const background = packImage('background');
+  const background = packImage('background', BACKGROUND_EXT);
   // (the Brain's own 3D model, kept beside the logo)
   let brainModel: PackedFile | null = null;
   for (const ext of MODEL_EXT) {
@@ -1109,10 +1110,11 @@ export async function restoreBackup(
   let background = false;
   if (b.background) {
     try {
+      // (what it is comes from its bytes, not this type)
       setBackground(id, `data:image/png;base64,${b.background.data}`);
       background = true;
     } catch {
-      /* not a picture after all: no background */
+      /* not a picture or video after all: no background */
     }
   }
   // the Station's scene and its versions

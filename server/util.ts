@@ -740,3 +740,24 @@ export async function settledWithin(promises: readonly (Promise<unknown> | undef
     clearTimeout(timer);
   }
 }
+
+/** One "bytes=a-b" range of a file of this size; null for the whole file (no range, or one we don't serve). */
+export function byteRange(
+  header: string | undefined,
+  size: number,
+): { start: number; end: number } | 'unsatisfiable' | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((header || '').trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  let start: number;
+  let end: number;
+  if (!m[1]) {
+    // the last N bytes
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  if (start >= size || end < start) return 'unsatisfiable';
+  return { start, end };
+}

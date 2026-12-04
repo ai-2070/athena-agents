@@ -16,6 +16,9 @@ import type {
 
 const oneProject = z.object({ id: z.string() });
 const picture = oneProject.extend({ data: z.string({ error: 'Pick a PNG, JPG, WebP or GIF image.' }) });
+const backdrop = oneProject.extend({
+  data: z.string({ error: 'Pick a PNG, JPG, WebP or GIF image, or a WebM or MP4 video.' }),
+});
 const opacity = z
   .union([z.number(), z.string(), z.null()], { error: 'An opacity is a percent from 0 to 100.' })
   .optional();
@@ -30,7 +33,7 @@ const media = {
     .output(type<ProjectWithMedia>()),
   setBackground: oc
     .route({ method: 'POST', path: '/projects/{id}/background' })
-    .input(picture)
+    .input(backdrop)
     .output(type<ProjectWithMedia>()),
   removeBackground: oc
     .route({ method: 'DELETE', path: '/projects/{id}/background' })

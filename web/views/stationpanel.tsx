@@ -642,7 +642,7 @@ function About({
           <Button
             variant="ghost"
             size="tiny"
-            title="A picture behind the map, in this project only"
+            title="A picture or a video behind the map, in this project only"
             onClick={() => ref && void pickBackground(ref)}
           >
             <Icon name="image" size={12} />

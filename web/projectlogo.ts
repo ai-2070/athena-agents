@@ -7,7 +7,7 @@ import { apiUrl } from './client/connection.ts';
 import type { Project } from '../shared/types.ts';
 
 type ProjectRef = Pick<Project, 'id'> &
-  Partial<Pick<Project, 'logoAt' | 'modelAt' | 'modelExt' | 'backgroundAt' | 'repo' | 'name'>>;
+  Partial<Pick<Project, 'logoAt' | 'modelAt' | 'modelExt' | 'backgroundAt' | 'backgroundExt' | 'repo' | 'name'>>;
 
 /** The logo's URL (changes when the logo does, so the new one shows at once), or null. */
 export function logoUrl(p: ProjectRef | null | undefined): string | null {
@@ -142,18 +142,25 @@ export async function removeLogo(p: Pick<Project, 'id' | 'name'>): Promise<boole
   return !!r;
 }
 
-/** The background picture behind the Station's map: its URL, or null. */
+/** The background picture (or video) behind the Station's map: its URL, or null. */
 export function backgroundUrl(p: ProjectRef | null | undefined): string | null {
   return p?.id && p.backgroundAt
     ? apiUrl(`/projects/${encodeURIComponent(p.id)}/background`, { v: p.backgroundAt })
     : null;
 }
 
+/** Is the background a video (it plays muted, on a loop)? */
+export const backgroundIsVideo = (p: ProjectRef | null | undefined): boolean =>
+  !!p?.backgroundAt && (p.backgroundExt === 'webm' || p.backgroundExt === 'mp4');
+
 // A screen is rarely wider than this; bigger photos only cost memory on the graphics card.
 const BACKGROUND_SIDE = 2560;
-const BACKGROUND_MAX = 12 * 1024 * 1024;
+// (as server/projects.ts says)
+const BACKGROUND_MAX = 18 * 1024 * 1024;
+const PICK = 'Pick a PNG, JPG, WebP or GIF image, or a WebM or MP4 video.';
+const BACKGROUND_TYPES = 'image/png,image/jpeg,image/webp,image/gif,video/webm,video/mp4,video/quicktime';
 
-// Big photos are shrunk to 2560 px as JPEG; small images and GIFs go up as they are.
+// Big photos are shrunk to 2560 px as JPEG; small images, GIFs, animated WebPs and videos go up as they are.
 async function readBackground(file: File): Promise<string> {
   const raw = await new Promise<string>((resolve, reject) => {
     const r = new FileReader();
@@ -161,7 +168,11 @@ async function readBackground(file: File): Promise<string> {
     r.onerror = () => reject(new Error("Couldn't read that file."));
     r.readAsDataURL(file);
   });
-  if (file.type === 'image/gif') return raw;
+  if (file.type.startsWith('video/')) {
+    await playable(raw);
+    return raw;
+  }
+  if (file.type === 'image/gif' || (await animatedWebp(file))) return raw;
   const img = new Image();
   img.src = raw;
   await img.decode().catch(() => {
@@ -177,20 +188,49 @@ async function readBackground(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.9);
 }
 
-/** Ask for an image and make it the picture behind the Station's map. Resolves to true when it was saved. */
+// A video this browser can't play (say an HEVC .mov) would only show a black map: say so before it is saved.
+function playable(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.preload = 'metadata';
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      v.removeAttribute('src');
+      v.load();
+      if (ok) resolve();
+      else reject(new Error("This browser can't play that video. Try a WebM or an MP4 (H.264) video."));
+    };
+    const timer = setTimeout(() => done(false), 15_000);
+    v.addEventListener('loadeddata', () => done(!!v.videoWidth), { once: true });
+    v.addEventListener('error', () => done(false), { once: true });
+    v.src = src;
+  });
+}
+
+// An animated WebP would lose its movement if it were shrunk on a canvas: its file says so near the start ("ANIM").
+async function animatedWebp(file: File): Promise<boolean> {
+  if (file.type !== 'image/webp') return false;
+  const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  return new TextDecoder('latin1').decode(head).includes('ANIM');
+}
+
+/** Ask for an image or a video and make it the background behind the Station's map. Resolves to true when it was saved. */
 export function pickBackground(p: Pick<Project, 'id' | 'name'>): Promise<boolean> {
   return new Promise((resolve) => {
-    const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
+    const input = h('input', { type: 'file', accept: BACKGROUND_TYPES });
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) return resolve(false);
-      if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
-        toast('Pick a PNG, JPG, WebP or GIF image.', 'error');
+      if (!BACKGROUND_TYPES.split(',').includes(file.type)) {
+        toast(PICK, 'error');
         return resolve(false);
       }
-      if (file.type === 'image/gif' && file.size > BACKGROUND_MAX) {
+      // (sent as they are: photos are shrunk instead)
+      if ((file.type === 'image/gif' || file.type.startsWith('video/')) && file.size > BACKGROUND_MAX) {
+        const what = file.type === 'image/gif' ? 'GIF' : 'video';
         toast(
-          `That GIF is ${(file.size / 1048576).toFixed(0)} MB; the most is ${BACKGROUND_MAX / 1048576} MB.`,
+          `That ${what} is ${(file.size / 1048576).toFixed(0)} MB; the most is ${BACKGROUND_MAX / 1048576} MB.`,
           'error',
         );
         return resolve(false);
