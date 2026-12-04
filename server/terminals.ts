@@ -29,6 +29,9 @@ export interface TerminalSession extends Terminal {
   fileTag?: string;
   /** a Claude Code agent's terminal: its conversation's session id, so a restart can carry on with it */
   claudeSession?: string;
+  /** Claude Code saved that conversation (once true, it stays so), and when that was last looked for */
+  saved?: boolean;
+  savedLooked?: number;
 }
 
 export interface CreateTerminalOptions {
@@ -40,12 +43,18 @@ export interface CreateTerminalOptions {
   cwd?: string | null;
   cols?: number;
   rows?: number;
-  /** an agent's terminal this one takes the place of (a restart on the agent's new engine or model): it is closed,
-   *  and a Claude Code conversation carries on in the new one when both are Claude Code */
+  /** an agent's terminal this one takes the place of (a restart on the agent's new engine or model, or Start again
+   *  on one that ended): it is ended first, and a Claude Code conversation carries on in the new one when both are
+   *  Claude Code */
   replaces?: string | null;
 }
 
 const sessions = new Map<string, TerminalSession>();
+// restarts under way, by the terminal they replace: a second one asked for meanwhile (another tab) gets the same
+const replacing = new Map<string, Promise<{ id: string; title: string }>>();
+// how long a replaced program has to end on its own before it is killed, and then before the new one starts anyway
+const END_WAIT = 5000;
+const KILL_WAIT = 2000;
 const MAX_BUFFER = 400_000;
 // A viewer this far behind (a slow connection) is let go rather than kept in memory: it connects again and gets the
 // screen as it is then (the last MAX_BUFFER of output).
@@ -59,20 +68,34 @@ export function send(ws: Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'clos
 /** A terminal's process id (for checks that it really ended). */
 export const terminalPid = (id: string): number | null => sessions.get(id)?.pty.pid ?? null;
 
+// (looked for at most this often while nothing was said yet: the list is read on every change of the app's state)
+const SAVED_LOOK = 3000;
+/** A Claude Code terminal's conversation is saved, so a restart carries on with it. */
+function resumable(s: TerminalSession): boolean {
+  if (!s.claudeSession) return false;
+  if (!s.saved && Date.now() - (s.savedLooked || 0) >= SAVED_LOOK) {
+    s.savedLooked = Date.now();
+    s.saved = claudeSessionSaved(s.claudeSession);
+  }
+  return !!s.saved;
+}
+
 export function listTerminals(): Terminal[] {
-  return [...sessions.values()].map(
-    ({ id, title, agentId, launch, createdAt, exited, exitCode, command, projectId }) => ({
+  return [...sessions.values()].map((s) => {
+    const { id, title, agentId, launch, createdAt, exited, exitCode, command, projectId } = s;
+    return {
       id,
       title,
       agentId,
       ...(launch ? { launch } : {}),
+      ...(resumable(s) ? { resumes: true } : {}),
       createdAt,
       exited,
       exitCode,
       command,
       ...(projectId ? { projectId } : {}),
-    }),
-  );
+    };
+  });
 }
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -134,7 +157,19 @@ function spawnPty(
   );
 }
 
-export function createTerminal({
+/** Opens a terminal. One that replaces another (see CreateTerminalOptions.replaces) starts once the old program has
+ *  ended, so a conversation carried on is never written by two programs at once. */
+export function createTerminal(options: CreateTerminalOptions): Promise<{ id: string; title: string }> {
+  const key = options.replaces;
+  if (!key) return openTerminal(options);
+  const pending = replacing.get(key);
+  if (pending) return pending;
+  const made = openTerminal(options).finally(() => replacing.delete(key));
+  replacing.set(key, made);
+  return made;
+}
+
+async function openTerminal({
   kind = 'shell',
   agent = null,
   command = null,
@@ -144,7 +179,7 @@ export function createTerminal({
   cols,
   rows,
   replaces = null,
-}: CreateTerminalOptions): { id: string; title: string } {
+}: CreateTerminalOptions): Promise<{ id: string; title: string }> {
   let cmd: string;
   let argv: string[] = [];
   let env = process.env;
@@ -157,6 +192,7 @@ export function createTerminal({
   const old = replaces ? sessions.get(replaces) : undefined;
   const replaced = old && agent && old.agentId === agent.id && old.projectId === activeProject().id ? old : undefined;
   let claudeSession: string | undefined;
+  let resumed = false;
   if (kind === 'agent' && agent) {
     dir = workspaceOf(agent);
     if (agent.engine === 'claude-code') {
@@ -168,6 +204,7 @@ export function createTerminal({
       const earlier = replaced?.claudeSession;
       if (earlier && claudeSessionSaved(earlier)) {
         claudeSession = earlier;
+        resumed = true;
         argv.push('--resume', earlier);
       } else {
         claudeSession = randomUUID();
@@ -218,10 +255,25 @@ export function createTerminal({
     argv = IS_WIN ? ['-NoLogo'] : [];
     name ||= 'PowerShell';
   }
-  if (!which(cmd) && !IS_WIN) throw new Error(`${cmd} was not found.`);
-  // (the old one ends first: a conversation carried on isn't written by two programs at once)
-  if (replaced) closeTerminal(replaced.id);
-  const p = spawnPty(cmd, argv, { cwd: dir, env, cols, rows });
+  // what can be known to fail is checked before a terminal being replaced is ended, so a restart that can't start
+  // leaves the old one running
+  try {
+    if (!which(cmd) && !IS_WIN) throw new Error(`${cmd} was not found.`);
+    if (!fs.existsSync(dir)) throw new Error(`The folder it starts in is missing: ${dir}`);
+  } catch (e) {
+    if (agent) removeFiles(agent.id, fileTag);
+    throw e;
+  }
+  if (replaced) await endTerminal(replaced);
+  let p: IPty;
+  try {
+    p = spawnPty(cmd, argv, { cwd: dir, env, cols, rows });
+  } catch (e) {
+    if (agent) removeFiles(agent.id, fileTag);
+    if (!replaced) throw e;
+    const why = e instanceof Error ? e.message : String(e);
+    throw new Error(`The old terminal was ended, but the new one couldn't start: ${why}`);
+  }
   const id = uid('t');
   const s: TerminalSession = {
     id,
@@ -238,7 +290,8 @@ export function createTerminal({
     ...(kind === 'agent' && agent
       ? { fileTag, launch: { engine: agent.engine, model: agent.model || '', effort: agent.effort || '' } }
       : {}),
-    ...(claudeSession ? { claudeSession } : {}),
+    // (a conversation carried on is saved already)
+    ...(claudeSession ? { claudeSession, ...(resumed ? { saved: true } : {}) } : {}),
   };
   p.onData((d) => {
     s.buffer += d;
@@ -287,6 +340,46 @@ export function attachTerminal(id: string | null, ws: WebSocket) {
   ws.on('close', () => s.clients.delete(ws));
 }
 
+/** Closes a terminal and waits until its program has ended: killed if it hasn't after END_WAIT. */
+function endTerminal(s: TerminalSession): Promise<void> {
+  if (s.exited) {
+    closeTerminal(s.id);
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let kill: ReturnType<typeof setTimeout> | undefined;
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      clearTimeout(kill);
+      clearTimeout(giveUp);
+      watch.dispose();
+      resolve();
+    };
+    const watch = s.pty.onExit(done);
+    kill = setTimeout(() => {
+      // (on Windows closeTerminal already ended it and what it started by force)
+      if (!IS_WIN)
+        try {
+          s.pty.kill('SIGKILL');
+        } catch {
+          /* gone */
+        }
+      giveUp = setTimeout(done, KILL_WAIT);
+    }, END_WAIT);
+    closeTerminal(s.id);
+  });
+}
+
+/** Removes the files an agent's terminal had of its own in runtime/<agent id>. */
+function removeFiles(agentId: string, fileTag: string): void {
+  const dir = dataPath('runtime', agentId);
+  try {
+    for (const n of fs.readdirSync(dir)) if (n.includes(fileTag)) fs.rmSync(path.join(dir, n), { force: true });
+  } catch {
+    /* none left */
+  }
+}
+
 export function closeTerminal(id: string): boolean {
   const s = sessions.get(id);
   if (!s) return false;
@@ -307,14 +400,7 @@ export function closeTerminal(id: string): boolean {
       /* gone */
     }
   for (const ws of s.clients) ws.close();
-  if (s.agentId && s.fileTag) {
-    const dir = dataPath('runtime', s.agentId);
-    try {
-      for (const n of fs.readdirSync(dir)) if (n.includes(s.fileTag)) fs.rmSync(path.join(dir, n), { force: true });
-    } catch {
-      /* none left */
-    }
-  }
+  if (s.agentId && s.fileTag) removeFiles(s.agentId, s.fileTag);
   sessions.delete(id);
   emit('terminals');
   return true;

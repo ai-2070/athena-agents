@@ -1694,6 +1694,8 @@ export interface Terminal {
   agentId: string | null;
   /** an agent's terminal: the engine, model and effort it started with */
   launch?: TerminalLaunch;
+  /** a Claude Code agent's terminal whose conversation Claude Code saved: a restart on Claude Code carries it on */
+  resumes?: boolean;
   createdAt: number;
   exited: boolean;
   exitCode: number | null;
