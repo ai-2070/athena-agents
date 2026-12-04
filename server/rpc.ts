@@ -8,6 +8,7 @@ import { BodyLimitPlugin } from '@orpc/server/node';
 import { OpenAPIHandler } from '@orpc/openapi/node';
 import { apiRouter } from './api/index.ts';
 import { activeProject } from './store.ts';
+import { VIDEO_MAX } from './projects.ts';
 
 /** The most a JSON body may be, here and in the old routes. */
 export const JSON_LIMIT = 25 * 1024 * 1024;
@@ -125,6 +126,14 @@ export function rpcHandler(router: AnyRouter, maxBodySize = JSON_LIMIT): OpenAPI
 
 const handler = rpcHandler(apiRouter);
 
+/** The most a project background's body may be: a video at its limit as base64, and a little more. Only that route
+ *  takes more than JSON_LIMIT. */
+export const BACKGROUND_BODY_LIMIT = Math.ceil(VIDEO_MAX / 3) * 4 + 1024 * 1024;
+const backgroundHandler = rpcHandler(
+  { projects: { setBackground: apiRouter.projects.setBackground } },
+  BACKGROUND_BODY_LIMIT,
+);
+
 /** Answers the request if it is an oRPC route. `prefix` is what comes before the route's own path:
  *  '/api', or '/api/p/<project>' for a request run in a project that isn't open. */
 export async function handleRpc(
@@ -132,6 +141,8 @@ export async function handleRpc(
   res: http.ServerResponse,
   prefix: `/${string}`,
 ): Promise<boolean> {
+  // (a request it doesn't match keeps its body unread for the next)
+  if ((await backgroundHandler.handle(req, res, { prefix, context: {} })).matched) return true;
   const { matched } = await handler.handle(req, res, { prefix, context: {} });
   return matched;
 }

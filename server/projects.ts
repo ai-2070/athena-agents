@@ -527,8 +527,10 @@ export function removeLogo(id: string): ProjectWithMedia {
 // ---------- the project's background ----------
 // A picture or a video behind the Station's map, in the classic look and the voxel look (where it takes the sky's
 // place). Kept next to the logo (.dashboard/background.<ext>), so it travels with the folder. A video plays muted, on
-// a loop. (Under the 25 MB a JSON body may be once it is base64, as the page sends it.)
+// a loop. A video may be bigger than a picture (big photos are shrunk before they are sent); its route takes a bigger
+// body for it (server/rpc.ts), since the page sends it as base64.
 export const BACKGROUND_MAX = 18 * 1024 * 1024;
+export const VIDEO_MAX = 80 * 1024 * 1024;
 export const BACKGROUND_EXT = [...LOGO_EXT, 'webm', 'mp4'] as const;
 export const VIDEO_EXT: readonly string[] = ['webm', 'mp4'];
 const PICK_BACKGROUND = 'Pick a PNG, JPG, WebP or GIF image, or a WebM or MP4 video.';
@@ -555,10 +557,13 @@ function background(p: Project): Pick<ProjectWithMedia, 'backgroundAt' | 'backgr
   return { backgroundAt, backgroundExt: f && backgroundAt ? path.extname(f).slice(1) : null };
 }
 
+const tooBig = (what: string, max: number) => new Error(`That ${what} is too big (${max / 1048576} MB at most).`);
+
 function writeBackground(p: Project, buf: Buffer): void {
-  const what = sniffImage(buf) ? 'image' : 'video';
-  if (buf.length > BACKGROUND_MAX) throw new Error(`That ${what} is too big (${BACKGROUND_MAX / 1048576} MB at most).`);
-  const ext = sniffImage(buf) || sniffVideo(buf);
+  const image = sniffImage(buf);
+  const ext = image || sniffVideo(buf);
+  if (buf.length > (image ? BACKGROUND_MAX : VIDEO_MAX))
+    throw tooBig(image ? 'image' : 'video', image ? BACKGROUND_MAX : VIDEO_MAX);
   if (!ext) throw new Error(PICK_BACKGROUND);
   writeMedia(p, 'background', ext, buf, BACKGROUND_EXT);
 }
@@ -581,7 +586,8 @@ export function setBackgroundFromFile(id: string, file: string): ProjectWithMedi
   }
   if (!st.isFile()) throw new Error(`${file} is not a file.`);
   // (before reading it: a huge file isn't read only to be refused)
-  if (st.size > BACKGROUND_MAX) throw new Error(`That file is too big (${BACKGROUND_MAX / 1048576} MB at most).`);
+  // (a video's own limit: writeBackground holds a picture to its smaller one)
+  if (st.size > VIDEO_MAX) throw tooBig('file', VIDEO_MAX);
   writeBackground(p, fs.readFileSync(file));
   log('project', `New background for "${p.name}"`);
   return withLogo(p);

@@ -155,8 +155,9 @@ export const backgroundIsVideo = (p: ProjectRef | null | undefined): boolean =>
 
 // A screen is rarely wider than this; bigger photos only cost memory on the graphics card.
 const BACKGROUND_SIDE = 2560;
-// (as server/projects.ts says)
+// (as server/projects.ts says: a GIF goes up as it is, so it has a picture's limit; a video may be bigger)
 const BACKGROUND_MAX = 18 * 1024 * 1024;
+const VIDEO_MAX = 80 * 1024 * 1024;
 const PICK = 'Pick a PNG, JPG, WebP or GIF image, or a WebM or MP4 video.';
 const BACKGROUND_TYPES = 'image/png,image/jpeg,image/webp,image/gif,video/webm,video/mp4,video/quicktime';
 
@@ -227,10 +228,11 @@ export function pickBackground(p: Pick<Project, 'id' | 'name'>): Promise<boolean
         return resolve(false);
       }
       // (sent as they are: photos are shrunk instead)
-      if ((file.type === 'image/gif' || file.type.startsWith('video/')) && file.size > BACKGROUND_MAX) {
-        const what = file.type === 'image/gif' ? 'GIF' : 'video';
+      const video = file.type.startsWith('video/');
+      const max = video ? VIDEO_MAX : BACKGROUND_MAX;
+      if ((video || file.type === 'image/gif') && file.size > max) {
         toast(
-          `That ${what} is ${(file.size / 1048576).toFixed(0)} MB; the most is ${BACKGROUND_MAX / 1048576} MB.`,
+          `That ${video ? 'video' : 'GIF'} is ${(file.size / 1048576).toFixed(0)} MB; the most is ${max / 1048576} MB.`,
           'error',
         );
         return resolve(false);

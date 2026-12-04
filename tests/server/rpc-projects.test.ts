@@ -32,6 +32,33 @@ const send = async (method: string, p: string, body?: unknown) => {
 const folderFor = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
 describe('projects over oRPC', () => {
+  it('take a background video bigger than any other body may be, and only there', async () => {
+    const id = activeProject().id;
+    // (over the 25 MB of any other JSON body once it is base64)
+    const video = Buffer.concat([
+      Buffer.from([0, 0, 0, 0x18]),
+      Buffer.from('ftypisom'),
+      Buffer.alloc(24 * 1024 * 1024),
+    ]);
+    const data = `data:video/mp4;base64,${video.toString('base64')}`;
+    const saved = await send('POST', `/api/projects/${id}/background`, { data });
+    expect(saved.status).toBe(200);
+    expect(saved.json.backgroundExt).toBe('mp4');
+    // (refused while it is still being sent: a 413, or the connection is cut before the answer is read)
+    const refused = await new Promise<number | 'cut'>((resolve) => {
+      const body = JSON.stringify({ data });
+      const req = http.request(
+        `${base}/api/projects/${id}/logo`,
+        { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } },
+        (res) => resolve(res.statusCode || 0),
+      );
+      req.on('error', () => resolve('cut'));
+      req.end(body);
+    });
+    expect([413, 'cut']).toContain(refused);
+    expect((await send('DELETE', `/api/projects/${id}/background`)).status).toBe(200);
+  });
+
   it('refuse a field of the wrong kind in plain words', async () => {
     expect(await send('POST', '/api/projects', {})).toEqual({
       status: 400,

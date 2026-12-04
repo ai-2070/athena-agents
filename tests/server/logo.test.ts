@@ -151,8 +151,19 @@ describe('project background video', () => {
     expect(() => setBackground(p.id, `data:video/mp4;base64,${Buffer.from('nope').toString('base64')}`)).toThrow(
       /WebM or MP4/,
     );
-    const big = Buffer.concat([MP4, Buffer.alloc(18 * 1024 * 1024)]);
-    expect(() => setBackground(p.id, `data:video/mp4;base64,${big.toString('base64')}`)).toThrow(/too big/);
+    // a video may be up to 80 MB, a picture 18 MB
+    const video = Buffer.concat([MP4, Buffer.alloc(30 * 1024 * 1024)]);
+    expect(setBackground(p.id, `data:video/mp4;base64,${video.toString('base64')}`).backgroundExt).toBe('mp4');
+    const png = Buffer.from(PNG.split(',')[1]!, 'base64');
+    const bigPicture = Buffer.concat([png, Buffer.alloc(18 * 1024 * 1024)]);
+    expect(() => setBackground(p.id, `data:image/png;base64,${bigPicture.toString('base64')}`)).toThrow(
+      'That image is too big (18 MB at most).',
+    );
+    // (a file over it is refused before it is read)
+    const huge = path.join(p.brainPath, 'huge.mp4');
+    fs.writeFileSync(huge, MP4);
+    fs.truncateSync(huge, 80 * 1024 * 1024 + 1);
+    expect(() => setBackgroundFromFile(p.id, huge)).toThrow('That file is too big (80 MB at most).');
     // (a logo still takes pictures only)
     expect(() => setLogo(p.id, `data:video/mp4;base64,${MP4.toString('base64')}`)).toThrow(/PNG, JPG/);
     expect(backgroundFile(p)).toBe(path.join(p.brainPath, '.dashboard', 'background.mp4'));
