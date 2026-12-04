@@ -819,7 +819,11 @@ projectSync.startAutoSave();
 startSceneWatch();
 programs.startProgramScan();
 programs.startRunningWatch();
-startKeepAwake(engines.anyRunActive);
+// Agent: a run, a /loop between its turns, an agent's own terminal printing, or a schedule due soon (one further off
+// doesn't hold it: that's what On is for)
+startKeepAwake(
+  () => engines.anyRunActive() || engines.anyLoop() || terms.agentTerminalBusy() || wfs.scheduleDueWithin(15 * 60_000),
+);
 
 server.on('error', (e: NodeJS.ErrnoException) => {
   if (e.code === 'EADDRINUSE') {

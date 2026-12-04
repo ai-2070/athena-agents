@@ -1805,6 +1805,9 @@ interface ChatLoop extends LoopInfo {
 }
 const loops = new Map<string, ChatLoop>();
 
+/** Whether a /loop is going in any chat of any project (a timed one waits between its turns). */
+export const anyLoop = (): boolean => loops.size > 0;
+
 export function loopOf(chatId: string, projectId: string = here()): LoopInfo | null {
   const l = loops.get(chatKey(projectId, chatId));
   return l ? { text: l.text, every: l.every, times: l.times, done: l.done, next: l.next } : null;

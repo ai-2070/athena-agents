@@ -1,6 +1,16 @@
 // Workflows: a list of steps run in order. Each step sees the input and earlier outputs as {{input}}, {{prev}}, {{step1}}…
 // Step types: agent (ask an agent), tool (call a dashboard tool), approval (wait for you, editable), x_post (to the Outbox), notify.
-import { workflows, runs, agents as agentStore, emit, log, activeProject, withProject, listProjects } from './store.ts';
+import {
+  workflows,
+  routines,
+  runs,
+  agents as agentStore,
+  emit,
+  log,
+  activeProject,
+  withProject,
+  listProjects,
+} from './store.ts';
 import { renderTemplate, uid } from './util.ts';
 import { askAgent, stopChildren, RunStopped } from './engines/index.ts';
 import { callTool, TOOL_GROUPS } from './tools.ts';
@@ -294,6 +304,15 @@ export function due(
     });
   }
   return false;
+}
+
+/** Whether a routine or a workflow in any project is due to run within `ms` (Keep computer awake: the computer stays
+ *  up for it). One due now that hasn't started yet counts too. */
+export function scheduleDueWithin(ms: number, now = Date.now()): boolean {
+  const later = now + ms;
+  return listProjects().some((p) =>
+    withProject(p, () => routines.list().some((r) => due(r, later)) || workflows.list().some((w) => due(w, later))),
+  );
 }
 
 export function startScheduler() {
