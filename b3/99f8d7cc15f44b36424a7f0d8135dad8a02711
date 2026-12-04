@@ -1,0 +1,98 @@
+server/backup.ts
+  s_c1e6b93eef579b::t_5589054f781465 28,126,370-371,382,1147,1151
+shared/api/files.ts
+  s_c1e6b93eef579b::t_5589054f781465 92-93
+web/views/settings.tsx
+  s_c1e6b93eef579b::t_5589054f781465 288-301,661
+  s_c1e6b93eef579b::t_71b97cf1cafdcd 287
+README.md
+  s_c1e6b93eef579b::t_5589054f781465 157
+web/views/look.tsx
+  s_c1e6b93eef579b::t_5589054f781465 26,181,187,190-199,208,221,223
+tests/web/agentchat.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 5,8-13,253-534
+tests/server/backup.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 361-373
+server/ptyread.ts
+  s_c1e6b93eef579b::t_5589054f781465 1-86
+tests/server/ptyread.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 1-111
+server/projects.ts
+  s_c1e6b93eef579b::t_5589054f781465 454,482-486,488,495-502,528-541,544,551-565,568,573,584-585,593
+server/overseer.ts
+  s_c1e6b93eef579b::t_5589054f781465 1146,2853-2854
+tests/web/settings-general.test.tsx
+  s_c1e6b93eef579b::t_5589054f781465 208-217
+server/util.ts
+  s_c1e6b93eef579b::t_5589054f781465 750-769
+  s_c1e6b93eef579b::t_c5df3a3a8addb9 749
+shared/api/projects.ts
+  s_c1e6b93eef579b::t_5589054f781465 19-21,36
+runtime/eve/package.json
+  s_c1e6b93eef579b::t_5589054f781465 8
+tests/web/look.test.tsx
+  s_c1e6b93eef579b::t_5589054f781465 188-211,246
+web/views/stationpanel.tsx
+  s_c1e6b93eef579b::t_5589054f781465 646
+server/index.ts
+  s_c1e6b93eef579b::t_5589054f781465 18,199,290,292,296-308,316
+package.json
+  s_c1e6b93eef579b::t_5589054f781465 93,97
+tests/server/terminal-launch.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 1-246
+web/models.tsx
+  s_c1e6b93eef579b::t_5589054f781465 217
+tests/server/terminal-agent-brief.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 23,25
+shared/types.ts
+  s_c1e6b93eef579b::t_5589054f781465 659-660,662,683,1316-1318,1751-1757,1762-1765
+tests/server/rpc-settings.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 46-57
+web/views/station.ts
+  s_c1e6b93eef579b::t_5589054f781465 33-34,467,473-479,1725-1728,1733-1734,1738,1740-1753,1755,1769-1875,1879-1880,1888-1889,1891-1893,1900-1902,1904-1905,1919,1923,1926,1940-1941,1943,1957-1958
+docs/guide.md
+  s_c1e6b93eef579b::t_5589054f781465 108-109,284
+  s_c1e6b93eef579b::t_c5df3a3a8addb9 586
+server/terminals.ts
+  s_c1e6b93eef579b::t_5589054f781465 3,20,30-34,46-49,53-57,71-82,84-110,149-169,172,181-182,191-195,203-212,258-276,290-294,343-382,403
+shared/api/settings.ts
+  s_c1e6b93eef579b::t_5589054f781465 65
+web/projectlogo.ts
+  s_c1e6b93eef579b::t_5589054f781465 10,145,152-155,158-161,163,171-175,191-218,221,225-226,229-231,233
+server/eve/version.ts
+  s_c1e6b93eef579b::t_5589054f781465 3
+tests/server/logo.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 20,24,105-176
+  s_c1e6b93eef579b::t_ffe6df7e764c9e 177
+web/agentchat.tsx
+  s_c1e6b93eef579b::t_5589054f781465 4-6,10,13,21-22,24,26-44,55-56,60,63-184,190-194,231,241,274-278,282-294,296-301,311-314,321-331,354-355,359,361,365,370-371
+tests/server/terminal-command.test.ts
+  s_c1e6b93eef579b::t_5589054f781465 60
+web/chatwin.tsx
+  s_c1e6b93eef579b::t_5589054f781465 723-727,731,733-736
+web/terminalview.tsx
+  s_c1e6b93eef579b::t_5589054f781465 7,78-89,91-92,102-115,136,160,162
+server/store.ts
+  s_c1e6b93eef579b::t_5589054f781465 90
+tests/web/terminals.test.tsx
+  s_c1e6b93eef579b::t_5589054f781465 10,17,24-26,300-365
+  s_c1e6b93eef579b::t_93803ce967a75c 366
+bun.lock
+  s_c1e6b93eef579b::t_110592eb4c595d 38,42,567-568,747
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b399f8d7cc15f44b36424a7f0d8135dad8a02711",
+  "prompts": {},
+  "sessions": {
+    "s_c1e6b93eef579b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52221318-a904-49a8-b007-e0c49f5e1d43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
