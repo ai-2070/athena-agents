@@ -34,5 +34,6 @@ export const memoriesRouter = m.router({
   edit: m.edit.handler(({ input: { owner, id, ...patch } }) => memories.editMemory(owner, id, patch)),
   forget: m.forget.handler(({ input }) => memories.forgetMemory(input.owner, input.id)),
   restore: m.restore.handler(({ input }) => memories.restoreMemory(input.owner, input.id)),
+  toMemoryMd: m.toMemoryMd.handler(({ input }) => memories.moveToMemoryMd(input.owner, input.id)),
   clear: m.clear.handler(async ({ input }) => ({ count: await memories.clearMemories(input.owner) })),
 });

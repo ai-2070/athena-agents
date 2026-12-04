@@ -57,6 +57,11 @@ export const memories = {
     .route({ method: 'POST', path: '/memories/{owner}/{id}/forget' })
     .input(oneMemory)
     .output(type<MemoryRecord>()),
+  /** Adds it to the owner's MEMORY.md (in every chat) and forgets it here. Agents and the Brain only. */
+  toMemoryMd: oc
+    .route({ method: 'POST', path: '/memories/{owner}/{id}/to-memory-md' })
+    .input(oneMemory)
+    .output(type<MemoryRecord>()),
   /** Brings back a forgotten or replaced memory. */
   restore: oc
     .route({ method: 'POST', path: '/memories/{owner}/{id}/restore' })

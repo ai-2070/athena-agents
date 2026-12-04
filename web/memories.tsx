@@ -227,6 +227,19 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
                     >
                       <Icon name="pencil" size={12} /> Edit
                     </Button>
+                    {owner.startsWith('team:') ? null : (
+                      <Button
+                        variant="ghost"
+                        size="tiny"
+                        type="button"
+                        title="Put it in MEMORY.md, which every chat reads, and forget it here"
+                        onClick={() =>
+                          void attempt(() => rpcAt(at).memories.toMemoryMd({ owner, id: r.id }), 'Moved to MEMORY.md')
+                        }
+                      >
+                        <Icon name="file-text" size={12} /> To MEMORY.md
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="tiny"

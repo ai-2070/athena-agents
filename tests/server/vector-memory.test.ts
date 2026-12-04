@@ -181,6 +181,17 @@ describe('vector memory', () => {
     expect(texts(await memories.recallMemories([a.id], 'Orion'))).toEqual(['The staging server is called Orion.']);
   });
 
+  it('moves a fact every chat needs to MEMORY.md, and forgets it here', async () => {
+    const a = newAgent({ name: 'Mover' });
+    const r = (await memories.saveMemory(a.id, 'Always answer in French.', { by: 'user', category: 'preference' }))
+      .record;
+    await memories.moveToMemoryMd(a.id, r.id);
+    const { readMemory } = await import('../../server/memory.ts');
+    expect(readMemory(a.id)).toBe('- Always answer in French.\n');
+    expect(memories.listMemories(a.id).live).toBe(0);
+    await expect(memories.moveToMemoryMd(teamOwner('team1'), 'x')).rejects.toThrow(/no MEMORY.md/);
+  });
+
   it('takes FTS5 syntax in a query as plain words', async () => {
     const a = newAgent({ name: 'Quoter' });
     await memories.saveMemory(a.id, 'Backups run at night.', { by: 'user' });

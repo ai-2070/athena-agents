@@ -276,6 +276,16 @@ export async function restoreMemory(owner: string, id: string, pid?: string): Pr
   return record;
 }
 
+/** A fact that should be in every chat: added to the owner's MEMORY.md (an agent's or the Brain's), and forgotten
+ *  here (it can still be restored). */
+export async function moveToMemoryMd(owner: string, id: string, pid?: string): Promise<MemoryRecord> {
+  if (owner.startsWith('team:')) throw fail('A team has no MEMORY.md: only agents and the Brain do.');
+  const r = getMemory(owner, id, pid);
+  const { addToMemory } = await import('../memory.ts');
+  addToMemory(owner, r.text, pid);
+  return forgetMemory(owner, id, pid);
+}
+
 /** Forget all of an owner's memories (each can still be restored for 30 days). */
 export async function clearMemories(owner: string, pid?: string): Promise<number> {
   if (!isOwner(owner)) throw fail('Not a memory owner.');
