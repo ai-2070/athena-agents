@@ -30,6 +30,11 @@ export interface GatewayInstance {
   /** Slack or Discord channel IDs where it answers when mentioned (direct messages need no channel). */
   channels: string[];
   enabled: boolean;
+  /** Sends what needs you (permission requests, agents' questions) to the chat the work came from, else to homeChat.
+   *  Only people on its user list can decide there. Missing: off. */
+  needsYou?: boolean;
+  /** The chat (a key of one it has talked in) that gets what needs you when the work didn't come from one of its chats. */
+  homeChat?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -51,6 +56,12 @@ export interface GatewayListing extends GatewayInstance {
   refused: { kind: 'user' | 'channel'; id: string; name: string; at: number }[];
 }
 
+/** Where a gateway chat talks now (/new and /resume change it): a private conversation (its own, or one another
+ *  gateway chat had), one of the agent's chats in the app, or the Brain's or the team's chat in the app (whichever of
+ *  its conversations is open there). Always with the gateway's own Brain, team or agent, in its project. */
+export type GatewaySession =
+  { kind: 'private'; conversationId: string } | { kind: 'chat'; chatId: string } | { kind: 'app' };
+
 /** A chat a gateway has talked in: the Outbox can send there. */
 export interface GatewayChat {
   key: string;
@@ -60,6 +71,35 @@ export interface GatewayChat {
   threadId?: string;
   title: string;
   lastAt: number;
+  /** Missing: its first private conversation (conversationOf). */
+  session?: GatewaySession;
+}
+
+/** A conversation a gateway chat can talk in, from the app or from a gateway (what /resume lists and takes). */
+export interface GatewayConversation {
+  /** What /resume takes (or its last 8 characters). */
+  id: string;
+  title: string;
+  /** 'Athena' for a conversation from the app, else the gateway and its chat ("Phone · Ann"). */
+  where: string;
+  updatedAt: number;
+  count: number;
+  /** In the app: the agent chat to open (agents), or that it is the Brain's or a team's chat. */
+  open?: { agentId: string; chatId: string } | { brain: true } | { teamId: string };
+}
+
+/** One of a gateway's chats as Settings shows it: where it talks now, under the id /resume takes. */
+export interface GatewayChatListing {
+  key: string;
+  title: string;
+  lastAt: number;
+  conversation: GatewayConversation | null;
+}
+
+/** A conversation's messages, plainly: who said what. */
+export interface GatewayTranscript {
+  title: string;
+  messages: { from: string; text: string; ts: number; you: boolean }[];
 }
 
 export interface GatewayFile {
@@ -92,6 +132,8 @@ export interface GatewayMessage {
   sentParts?: number;
   /** Files an agent chose to send back (send_gateway_files). */
   outFiles?: GatewayFile[];
+  /** A command the gateway answers itself (/resume, /allow…), never sent on. */
+  command?: boolean;
   createdAt: number;
   updatedAt: number;
 }

@@ -146,12 +146,13 @@ describe('the agent chat page', () => {
 
   it('deletes the chat only after you confirm, then goes back to the agent', async () => {
     await open(['a1', 'c1']);
-    // Rename, Clear memory and Delete are in the "…" menu
+    // Rename, Clear memory, Copy chat ID (for /resume in a gateway) and Delete are in the "…" menu
     await act(async () => el.querySelector<HTMLButtonElement>('.chat-head [aria-label="Chat options"]')!.click());
     await settle();
     expect([...document.querySelectorAll('.st-menu .st-menu-item')].map((i) => i.textContent)).toEqual([
       'Rename',
       'Clear memory',
+      'Copy chat ID',
       'Delete',
     ]);
     await act(async () =>

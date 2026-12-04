@@ -75,10 +75,12 @@ export class TelegramTransport implements Transport {
       ...(Array.isArray(m.caption_entities) ? m.caption_entities : []),
     ].filter(isObject);
     const mention = `@${this.bot.username}`.toLowerCase();
+    const said = (e: Json) => text.slice(Number(e.offset), Number(e.offset) + Number(e.length)).toLowerCase();
     const mentioned = entities.some(
       (e) =>
-        (e.type === 'mention' &&
-          text.slice(Number(e.offset), Number(e.offset) + Number(e.length)).toLowerCase() === mention) ||
+        (e.type === 'mention' && said(e) === mention) ||
+        // (a command for this bot in a group: /resume@this_bot)
+        (e.type === 'bot_command' && said(e).endsWith(mention)) ||
         (e.type === 'text_mention' && isObject(e.user) && str(e.user.id) === this.bot.id),
     );
     const reply = isObject(m.reply_to_message) && isObject(m.reply_to_message.from) ? m.reply_to_message.from : null;

@@ -1,7 +1,18 @@
 // Chat with one agent: the agent and its chats on the left; the conversation itself is the AI SDK chat
 // (web/chat): streaming answers, tool calls you can open, images, file previews, COMPACTED marks.
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { attempt, navigate, ago, confirmBox, promptBox, dayGroups, ENGINE_LABEL, onState, state } from '../core.ts';
+import {
+  attempt,
+  navigate,
+  ago,
+  confirmBox,
+  copy,
+  promptBox,
+  dayGroups,
+  ENGINE_LABEL,
+  onState,
+  state,
+} from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { openTerminal } from './agents.tsx';
 import { openMemory } from '../memory.tsx';
@@ -27,6 +38,14 @@ interface MemoryInfo {
   percent: number;
   /** the engine compacts this chat by itself (compactAt is then the whole window) */
   estimated: boolean;
+}
+
+/** The id /resume takes in a gateway: a gateway chat's is its conversation's. A team's session or a Tasks board
+ *  task's chat belongs to the team or the task: none. */
+function resumeId(chat: Chat): string | null {
+  if (chat.teamId) return null;
+  if (!chat.conversationId) return chat.id;
+  return chat.conversationId.startsWith('gw-') ? chat.conversationId : null;
 }
 
 type Loaded = { kind: 'gone' } | { kind: 'ready'; agent: AgentDetail; chat: Chat; chats: ChatSummary[] };
@@ -363,6 +382,15 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
               >
                 Clear memory
               </DropdownItem>
+              {resumeId(chat) ? (
+                <DropdownItem
+                  icon="copy"
+                  title="To go on in this chat from Telegram, Slack or Discord: send /resume and the ID to a bot this agent answers"
+                  onClick={() => copy(resumeId(chat)!)}
+                >
+                  Copy chat ID
+                </DropdownItem>
+              ) : null}
               <DropdownSeparator />
               <DropdownItem icon="trash-2" danger onClick={() => void removeChat()}>
                 Delete

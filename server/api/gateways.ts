@@ -36,6 +36,8 @@ export const gatewaysRouter = os.router({
     }),
   ),
   messages: os.messages.handler(({ input }) => refusing(() => gateways.messages(input.id))),
+  chats: os.chats.handler(({ input }) => refusing(() => gateways.chatListing(input.id))),
+  transcript: os.transcript.handler(({ input }) => refusing(() => gateways.transcript(input.id, input.chatKey))),
   retry: os.retry.handler(({ input }) => refusing(() => (gateways.retry(input.id, input.messageId), ok))),
   dismiss: os.dismiss.handler(({ input }) => refusing(() => (gateways.dismiss(input.id, input.messageId), ok))),
 });

@@ -147,7 +147,7 @@ Connect agents to programs and services with the Model Context Protocol. Add ser
 ### And also
 
 - **Overview:** every project's agents, teams, Brain and tasks at work on one page, with what needs you first. Open their chats side by side and write to another project's agents without switching to it.
-- **Chat gateways:** talk to the Brain, a team or an agent from Telegram, Slack or Discord, files included. Each bot answers only the people and channels you let in, and nothing on your computer is opened to the internet.
+- **Chat gateways:** talk to the Brain, a team or an agent from Telegram, Slack or Discord, files included. `/resume` goes on in one of your chats with them, and what needs you can come to the chat to decide there. Each bot answers only the people and channels you let in, and nothing on your computer is opened to the internet.
 - **Skills:** instructions in plain words ("our brand voice", "how we test checkout"), shared across agents and teams. Athena's own skills come with the app (debugging, code review, GitHub, PDF, Word, Excel and PowerPoint, research, email, maps, one-take videos…), plus sets for Higgsfield, Cua, Orca, Composio, the storytold Crafting Apps and motion graphics. Write your own in plain words, install one from GitHub, or `/learn` one.
 - **Memory:** every agent and the Brain keep a `MEMORY.md` for each project with how you like things done and what you decided, read with every message. You can read and change it, and History keeps its earlier versions.
 - **Routines:** work you want done again and again, run by hand, on a schedule, or by a webhook from GitHub, Stripe, Linear, Slack and others, shared through Cloudflare or Tailscale in one click.

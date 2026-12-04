@@ -18,6 +18,7 @@ import type {
   GatewayInstance,
   GatewayMessage,
   GatewayPlatform,
+  GatewaySession,
   GatewayTarget,
   Project,
 } from '../../shared/types.ts';
@@ -48,6 +49,10 @@ export function inInstanceProject<T>(instance: GatewayInstance, fn: (project: Pr
   return withProject(project, () => fn(project));
 }
 
+/** What starts a command in its chats: Slack keeps /word for its own commands, so there it is !word. */
+export const commandPrefix = (instance: Pick<GatewayInstance, 'platform'>): string =>
+  instance.platform === 'slack' ? '!' : '/';
+
 /** The target's name in its project, or null when it is gone. */
 export function targetName(instance: GatewayInstance): string | null {
   const project = instanceProject(instance);
@@ -67,6 +72,9 @@ export interface InstanceInput {
   target: GatewayTarget;
   users: string[];
   channels: string[];
+  /** Left out: as it was (off for a new one). */
+  needsYou?: boolean;
+  homeChat?: string | null;
 }
 
 const cleanIds = (list: string[]) => [...new Set(list.map((x) => x.trim()).filter(Boolean))];
@@ -84,6 +92,8 @@ export function saveInstance(input: InstanceInput, id?: string): GatewayInstance
     users: cleanIds(input.users),
     channels: cleanIds(input.channels),
     enabled: before?.enabled ?? false,
+    needsYou: input.needsYou ?? before?.needsYou ?? false,
+    homeChat: (input.homeChat === undefined ? before?.homeChat : input.homeChat) || null,
     createdAt: before?.createdAt ?? Date.now(),
     updatedAt: Date.now(),
   };
@@ -91,8 +101,22 @@ export function saveInstance(input: InstanceInput, id?: string): GatewayInstance
   if (targetName(next) === null) fail('Choose who answers: the Brain, a team or an agent of that project.');
   const bad = [...next.users, ...next.channels].find((x) => !/^[A-Za-z0-9_-]{1,64}$/.test(x));
   if (bad) fail(`"${bad}" isn't an ID. Use the numbers or codes the app shows for users and channels.`);
+  if (next.homeChat && !listChats(next.id).some((c) => c.key === next.homeChat)) {
+    // (one it had, gone from the chats it keeps: let go of it rather than refuse every change, Allow included)
+    if (next.homeChat === before?.homeChat) next.homeChat = null;
+    else fail('Choose a chat the bot has talked in for what needs you.');
+  }
   if (next.enabled) checkReady(next);
-  return instances.save(next);
+  const saved = instances.save(next);
+  // (where /new and /resume took its chats belongs to who answered before, in its project: they start over)
+  if (
+    before &&
+    (before.projectId !== next.projectId ||
+      before.target.kind !== next.target.kind ||
+      ('id' in before.target ? before.target.id : '') !== ('id' in next.target ? next.target.id : ''))
+  )
+    clearSessions(saved.id);
+  return saved;
 }
 
 /** Why an instance can't be turned on (it throws), or nothing. */
@@ -192,9 +216,14 @@ export function removeMessage(instanceId: string, id: string): void {
 export const messageId = (instanceId: string, chatKey: string, sourceId: string): string =>
   `${instanceId}-${crypto.createHash('sha256').update(`${chatKey}\n${sourceId}`).digest('hex').slice(0, 20)}`;
 
-/** The private conversation (private-conversations.ts) that one chat with a gateway is. */
-export const conversationOf = (instanceId: string, chatKey: string): string =>
-  `gw-${instanceId}-${crypto.createHash('sha256').update(chatKey).digest('hex').slice(0, 20)}`;
+/** The private conversation (private-conversations.ts) that one chat with a gateway is: its first one, or with fresh
+ *  (/new) another. */
+export const conversationOf = (instanceId: string, chatKey: string, fresh?: string): string =>
+  `gw-${instanceId}-${crypto
+    .createHash('sha256')
+    .update(fresh ? `${chatKey}\n${fresh}` : chatKey)
+    .digest('hex')
+    .slice(0, 20)}`;
 
 export function listChats(instanceId: string): GatewayChat[] {
   return readJSON<GatewayChat[]>(chatsFile(instanceId), []);
@@ -204,11 +233,55 @@ export function getChat(instanceId: string, key: string): GatewayChat {
   return listChats(instanceId).find((c) => c.key === key) || fail('That chat is unknown to the gateway.');
 }
 
+/** How many chats it keeps by when they last talked, and how many older ones besides that /new or /resume moved. */
+const MAX_CHATS = 100;
+const MAX_MOVED = 100;
+
+/** Notes a chat it talked in (where it talks, /new or /resume chose, stays as it was). */
 export function rememberChat(chat: GatewayChat): void {
-  const list = listChats(chat.instanceId).filter((c) => c.key !== chat.key);
-  list.push(chat);
+  const all = listChats(chat.instanceId);
+  const was = all.find((c) => c.key === chat.key);
+  const list = all.filter((c) => c.key !== chat.key);
+  list.push({ ...(was?.session ? { session: was.session } : {}), ...chat });
   list.sort((a, b) => b.lastAt - a.lastAt);
-  writeJSON(chatsFile(chat.instanceId), list.slice(0, 100));
+  // (the home chat, and where older chats were moved to, aren't forgotten just because others talked since: a
+  // Slack channel makes a chat of every thread)
+  const home = instances.get(chat.instanceId)?.homeChat;
+  const older = list.slice(MAX_CHATS);
+  const kept = [
+    ...list.slice(0, MAX_CHATS),
+    ...older.filter((c) => c.key === home),
+    ...older.filter((c) => c.key !== home && c.session).slice(0, MAX_MOVED),
+  ].sort((a, b) => b.lastAt - a.lastAt);
+  writeJSON(chatsFile(chat.instanceId), kept);
+  emit('gateway-chats', { id: chat.instanceId });
+}
+
+/** Every chat back in its own first conversation (who answers changed). */
+export function clearSessions(instanceId: string): void {
+  const list = listChats(instanceId);
+  if (!list.some((c) => c.session)) return;
+  writeJSON(
+    chatsFile(instanceId),
+    list.map(({ session: _was, ...c }) => c),
+  );
+  emit('gateway-chats', { id: instanceId });
+}
+
+/** Where a chat talks now. */
+export function sessionOf(chat: Pick<GatewayChat, 'instanceId' | 'key' | 'session'>): GatewaySession {
+  return chat.session ?? { kind: 'private', conversationId: conversationOf(chat.instanceId, chat.key) };
+}
+
+/** /new and /resume: the chat talks there from its next message on. */
+export function setSession(instanceId: string, key: string, session: GatewaySession): GatewayChat {
+  const list = listChats(instanceId);
+  const at = list.findIndex((c) => c.key === key);
+  if (at < 0) fail('That chat is unknown to the gateway.');
+  list[at] = { ...list[at], session };
+  writeJSON(chatsFile(instanceId), list);
+  emit('gateway-chats', { id: instanceId });
+  return list[at];
 }
 
 /** Small things a connection keeps between restarts (Telegram's next update). */

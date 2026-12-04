@@ -1,8 +1,14 @@
 // Chat gateways (server/api/gateways.ts): Telegram, Slack and Discord bots that bring messages to the Brain, a team
-// or an agent. Settings › Gateways sets them up and shows their messages. Tokens go in and never come back out.
+// or an agent. Settings › Gateways sets them up and shows their messages and chats. Tokens go in and never come back out.
 import { oc, type } from '@orpc/contract';
 import { z } from 'zod';
-import type { GatewayInstance, GatewayListing, GatewayMessage } from '../types.ts';
+import type {
+  GatewayChatListing,
+  GatewayInstance,
+  GatewayListing,
+  GatewayMessage,
+  GatewayTranscript,
+} from '../types.ts';
 
 const one = z.object({ id: z.string() });
 const ids = (what: string) => z.array(z.string(), { error: `${what} must be a list of IDs.` });
@@ -37,6 +43,8 @@ export const gateways = {
         target,
         users: ids('Users'),
         channels: ids('Channels'),
+        needsYou: z.boolean({ error: 'Sending what needs you is on or off.' }).optional(),
+        homeChat: z.string({ error: 'Choose a chat for what needs you.' }).nullable().optional(),
       }),
     )
     .output(type<GatewayInstance>()),
@@ -57,6 +65,13 @@ export const gateways = {
     .route({ method: 'POST', path: '/gateways/{id}/allow' })
     .input(one.extend({ kind: z.enum(['user', 'channel']), value: z.string() }))
     .output(type<GatewayInstance>()),
+  /** The chats it talked in, newest first, each with where it talks now (the id /resume takes). */
+  chats: oc.route({ method: 'GET', path: '/gateways/{id}/chats' }).input(one).output(type<GatewayChatListing[]>()),
+  /** What was said in the conversation one of its chats talks in now. */
+  transcript: oc
+    .route({ method: 'GET', path: '/gateways/{id}/chats/{chatKey}' })
+    .input(one.extend({ chatKey: z.string({ error: 'Say which chat.' }) }))
+    .output(type<GatewayTranscript>()),
   /** Its messages, newest first. */
   messages: oc.route({ method: 'GET', path: '/gateways/{id}/messages' }).input(one).output(type<GatewayMessage[]>()),
   retry: oc
