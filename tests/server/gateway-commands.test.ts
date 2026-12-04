@@ -3,7 +3,7 @@
 // the user list may resume or decide, and permission requests and questions go to the chat the work came from (else the
 // home chat) with a code that /allow, /deny and /answer take. The Brain/team/agent run is a stand-in.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activeProject, chats, questions, setGatewaySecrets } from '../../server/store.ts';
+import { activeProject, chats, questions, setGatewaySecrets, workflows } from '../../server/store.ts';
 import { newAgent } from '../../server/library.ts';
 import { addBrainNote } from '../../server/overseer.ts';
 import { requestApproval } from '../../server/approvals.ts';
@@ -25,13 +25,16 @@ import { gateways } from '../../server/gateways/supervisor.ts';
 import { parseCommand, runCommand } from '../../server/gateways/commands.ts';
 import { decideByCode, needText, readSent, sendNeeds } from '../../server/gateways/needs.ts';
 import { currentConversation, findResumable, resumables } from '../../server/gateways/sessions.ts';
-import type { GatewayInstance } from '../../shared/types.ts';
+import type { GatewayInstance, Team } from '../../shared/types.ts';
 import type { GatewayRunInput } from '../../server/gateways/run.ts';
 
-const runs = vi.hoisted(() => ({ inputs: [] as GatewayRunInput[] }));
+const runs = vi.hoisted(() => ({ inputs: [] as GatewayRunInput[], wait: 0, active: 0, most: 0 }));
 vi.mock('../../server/gateways/run.ts', () => ({
   runGatewayMessage: async (input: GatewayRunInput) => {
     runs.inputs.push(input);
+    runs.most = Math.max(runs.most, ++runs.active);
+    if (runs.wait) await new Promise((r) => setTimeout(r, runs.wait));
+    runs.active--;
     return 'Hi back';
   },
 }));
@@ -114,6 +117,9 @@ beforeEach(() => {
   calls = [];
   updates = [];
   runs.inputs = [];
+  runs.wait = 0;
+  runs.active = 0;
+  runs.most = 0;
   vi.stubGlobal('fetch', telegram());
   instance = saveInstance({
     platform: 'telegram',
@@ -135,9 +141,82 @@ describe('reading commands', () => {
   it('takes /word, !word (Slack) and /word@bot, and leaves anything else to the agents', () => {
     expect(parseCommand('/resume 1a2b3c4d')).toEqual({ name: 'resume', arg: '1a2b3c4d' });
     expect(parseCommand('!resume')).toEqual({ name: 'resume', arg: '' });
-    expect(parseCommand('/allow@athena_bot 4f2a  fine by me')).toEqual({ name: 'allow', arg: '4f2a  fine by me' });
+    expect(parseCommand('/allow 4f2a  fine by me')).toEqual({ name: 'allow', arg: '4f2a  fine by me' });
+    expect(parseCommand('/start from-the-link')).toEqual({ name: 'start', arg: 'from-the-link' });
     expect(parseCommand('/compact')).toBeNull();
     expect(parseCommand('please /resume')).toBeNull();
+    // (words after one that takes none: a message, not lost to the command)
+    expect(parseCommand('/new idea for the landing page')).toBeNull();
+    expect(parseCommand('!help me with the invoice')).toBeNull();
+    // (Telegram takes this bot's name out; a command for another bot isn't ours)
+    expect(parseCommand('/help@other_bot')).toBeNull();
+  });
+
+  it('answers /help@this_bot in Telegram, and a message that only starts like a command goes to who answers', async () => {
+    setEnabled(instance.id, true);
+    gateways.start();
+    say('/help@athena_bot');
+    await until(answered(1));
+    expect(texts()[0]).toContain('This chat talks with Brain. Commands:');
+    say('/new idea for the landing page');
+    await until(answered(2));
+    expect(runs.inputs.map((i) => i.text)).toEqual(['/new idea for the landing page']);
+  });
+
+  it('says why a command failed', async () => {
+    const member = newAgent({ name: 'Crew member', engine: 'eve', toolGroups: [] });
+    const team = workflows.save({
+      name: 'Crew',
+      members: [member.id],
+      lead: member.id,
+      steps: [],
+      access: { toolGroups: [], mcpServers: [] },
+      skills: [],
+    } as Partial<Team>);
+    change({ target: { kind: 'team', id: team.id } });
+    setEnabled(instance.id, true);
+    say('/new');
+    say('/status');
+    gateways.start();
+    await until(answered(2));
+    expect(texts()[0]).toContain('Started a new conversation');
+    expect(texts()[1]).toContain('“New conversation”');
+    // (the team is gone from under it: /resume can't list, and says so instead of nothing)
+    workflows.remove(team.id);
+    say('/resume');
+    await until(() => texts().length === 3);
+    expect(texts()[2]).toMatch(/^That didn't work: /);
+    expect(listMessages(instance.id).find((m) => m.text === '/resume')?.status).toBe('failed');
+  });
+
+  it('decides before it lists what still waits, when both come at once', async () => {
+    knowChat();
+    change({ needsYou: true, homeChat: '42' });
+    setEnabled(instance.id, true);
+    gateways.start();
+    addQuestion({ question: 'Which title?', choices: ['Short', 'Long'] });
+    await until(() => texts().some((t) => t.includes('asks: Which title?')));
+    const code = /\/answer (\w+)/.exec(texts().find((t) => t.includes('asks: Which title?'))!)![1];
+    say(`/answer ${code} 1`);
+    say('/needs');
+    await until(() => texts().some((t) => t.startsWith('Sent your answer')) && texts().length >= 3);
+    await until(() => listMessages(instance.id).filter((m) => m.status === 'done').length >= 2);
+    expect(texts().at(-1)).toBe('Nothing waits for you.');
+  });
+
+  it('runs one message at a time in a conversation two chats talk in', async () => {
+    knowChat('42', 'Ann');
+    knowChat('43', 'Bob');
+    change({ users: ['42', '43'] });
+    setSession(instance.id, '43', { kind: 'private', conversationId: conversationOf(instance.id, '42') });
+    runs.wait = 150;
+    setEnabled(instance.id, true);
+    say('From Ann', 42);
+    say('From Bob', 43);
+    gateways.start();
+    await until(answered(2));
+    expect(runs.inputs).toHaveLength(2);
+    expect(runs.most).toBe(1);
   });
 });
 

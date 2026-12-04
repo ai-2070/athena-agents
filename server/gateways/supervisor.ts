@@ -44,6 +44,7 @@ import type {
   GatewayListing,
   GatewayMessage,
   GatewayPlatform,
+  GatewaySession,
   GatewayStatus,
   GatewayTranscript,
   ServerEvent,
@@ -110,6 +111,14 @@ export function admits(
     : { ok: false, refused: { kind: 'channel', id: m.chat.parentId || m.chat.chatId, name: m.chat.title } };
 }
 
+/** Where a message talks, as one place: two messages for one place never run at once. */
+function placeOf(instance: GatewayInstance, session: GatewaySession): string {
+  if (session.kind === 'private') return `private:${session.conversationId}`;
+  if (session.kind === 'chat') return `chat:${instance.projectId}:${session.chatId}`;
+  const t = instance.target;
+  return `app:${instance.projectId}:${t.kind}:${t.kind === 'brain' ? '' : t.id}`;
+}
+
 const chatKeyOf = (chat: ChatRef) => (chat.threadId ? `${chat.chatId}:${chat.threadId}` : chat.chatId);
 const chatOfKey = (key: string): ChatRef => {
   const [chatId, threadId] = key.split(':');
@@ -127,7 +136,8 @@ type Refused = GatewayListing['refused'][number];
 export class GatewaySupervisor {
   private readonly connections = new Map<string, Connection>();
   // messages being worked on, by id, and the conversation each runs in (send_gateway_files finds it by that)
-  private readonly working = new Map<string, { instanceId: string; conversationId: string }>();
+  /** Messages being worked on: their gateway, private conversation ('' for a chat of the app) and place (placeOf). */
+  private readonly working = new Map<string, { instanceId: string; conversationId: string; place: string }>();
   private readonly refused = new Map<string, Refused[]>();
   private controller = new AbortController();
   private started = false;
@@ -307,7 +317,8 @@ export class GatewaySupervisor {
     if (added) this.pump(instanceId);
   }
 
-  /** Starts the next waiting messages: in order, one at a time in each chat. Commands go at once (an /allow mustn't
+  /** Starts the next waiting messages: in order, one at a time in each chat and in each conversation (two chats can
+   *  talk in one after /resume, also of two gateways). Commands go at once, in order in each chat (an /allow mustn't
    *  wait for the message whose agent waits for it). A message starts where its chat talks then: a /resume sent
    *  after it, while the one before still runs, takes it along. */
   private pump(instanceId: string): void {
@@ -316,26 +327,39 @@ export class GatewaySupervisor {
     if (!instance?.enabled) return;
     const list = listMessages(instanceId);
     const busyChats = new Set(list.filter((m) => m.status === 'working' && !m.command).map((m) => m.chatKey));
+    const commanding = new Set(list.filter((m) => m.status === 'working' && m.command).map((m) => m.chatKey));
+    const busyPlaces = new Set([...this.working.values()].map((w) => w.place));
     let running = busyChats.size;
     for (const m of list) {
       if (m.status !== 'queued') continue;
       if (m.command) {
+        if (commanding.has(m.chatKey)) continue;
+        commanding.add(m.chatKey);
         updateMessage(instanceId, m.id, { status: 'working' });
         void this.command(instance, m.id);
         continue;
       }
       if (running >= AT_ONCE || busyChats.has(m.chatKey)) continue;
-      busyChats.add(m.chatKey);
-      running++;
-      updateMessage(instanceId, m.id, { status: 'working' });
       // (the conversation is known before anything awaits: send_gateway_files may come at once)
       const session = this.sessionFor(instanceId, m.chatKey);
+      const place = placeOf(instance, session);
+      busyChats.add(m.chatKey);
+      if (busyPlaces.has(place)) continue;
+      busyPlaces.add(place);
+      running++;
+      updateMessage(instanceId, m.id, { status: 'working' });
       this.working.set(m.id, {
         instanceId,
         conversationId: session.kind === 'private' ? session.conversationId : '',
+        place,
       });
       void this.work(instance, m.id);
     }
+  }
+
+  /** Every gateway's next messages (one that waited for a conversation another gateway's chat was talking in). */
+  private pumpAll(): void {
+    for (const i of instances.list()) if (i.enabled) this.pump(i.id);
   }
 
   private sessionFor(instanceId: string, chatKey: string) {
@@ -370,8 +394,17 @@ export class GatewaySupervisor {
       if (listMessages(instance.id).some((m) => m.id === id))
         updateMessage(instance.id, id, { status: 'done', error: undefined });
     } catch (e) {
-      if (listMessages(instance.id).some((m) => m.id === id))
+      const now = listMessages(instance.id).find((m) => m.id === id);
+      if (now && !this.controller.signal.aborted) {
         updateMessage(instance.id, id, { status: 'failed', error: errorText(e) });
+        // (it couldn't be done: the person hears why, once; one whose answer didn't arrive waits for Retry)
+        if (!before.error && now.answer === undefined)
+          await transport
+            .send(chatOfKey(now.chatKey), `That didn't work: ${errorText(e)}`, now.sourceId)
+            .catch(() => {});
+      }
+    } finally {
+      this.pump(instance.id);
     }
   }
 
@@ -473,7 +506,7 @@ export class GatewaySupervisor {
     } finally {
       clearInterval(typing);
       this.working.delete(id);
-      this.pump(instance.id);
+      this.pumpAll();
     }
   }
 

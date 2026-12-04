@@ -27,7 +27,8 @@ tasks), the Brain/team/agent entry points that take a conversation ID, and the s
 - `supervisor.ts`: keeps every enabled instance connected (backoff; a wrong token or missing permission stops it with
   what to change until Reconnect), checks who may talk to it, saves each message before anything is done with it,
   saves its files into the project's uploads, runs it, and sends the answer as a reply, split to the app's limit,
-  then the files the agent chose. One message at a time per chat, three per instance.
+  then the files the agent chose. One message at a time per chat and per conversation (chats can share one after
+  `/resume`, across gateways too), three per instance.
 - `run.ts`: the message goes to the target where the chat talks now (`GatewaySession` on the chat): its private
   conversation (`gw-<instance>-<hash of chat>`, another one after `/new`), another gateway chat's, an agent chat of the
   app, or the Brain's or team's chat in the app. The gateway waits for the finished answer: an agent's chat quiet
@@ -36,7 +37,9 @@ tasks), the Brain/team/agent entry points that take a conversation ID, and the s
 - `commands.ts`: `/help`, `/status`, `/new`, `/resume [id]`, `/needs`, `/allow`, `/always`, `/deny`, `/answer` (or
   `!word`: Slack keeps `/word` for its own commands). Commands are saved like messages (`command: true`, so a platform's
   duplicate is taken once) but answered at once, also while the chat's last message still runs: an `/allow` must not
-  wait behind the message whose agent waits for it.
+  wait behind the message whose agent waits for it. Commands of one chat run one after another, in order. `/help`,
+  `/status`, `/new` and `/needs` with words after them are messages for the agents ("/new idea: …"), and so is a
+  Telegram command for another bot. One that fails tells the person why, once.
 - `sessions.ts`: what `/resume` offers and Settings › Gateways › Chats shows: every conversation of the gateway's own
   Brain, team or agent in its project, from the app and from every gateway. Ids are the chat or thread ids the app
   uses and the `gw-…` conversation ids; the last 8 characters are enough when only one ends that way. A past Brain or

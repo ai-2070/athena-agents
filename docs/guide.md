@@ -494,6 +494,8 @@ easiest way to set it up is to leave the list empty, write to the bot yourself, 
   bot over in its own conversation.
 - `/help`: the commands.
 
+A message that only starts like a command ("/new idea for the landing page") goes to who answers as usual.
+
 Only people on the bot's user list can use `/resume` and decide what needs you: a Slack or Discord bot can be open to
 everyone in a workspace or channel. Everyone on the list is trusted like you: `/resume` lists their conversations
 with the bot too. Once a chat goes on in one of your chats in Athena, everyone the bot listens to in that chat talks

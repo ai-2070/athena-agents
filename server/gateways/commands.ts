@@ -28,12 +28,18 @@ export interface Command {
   arg: string;
 }
 
-/** A command the gateway knows ("/resume 1a2b3c4d", "!resume", "/resume@my_bot"), or null: a message for the agents. */
+/** Commands that take nothing after them: with words after, it is a message for the agents ("/new idea: …"). */
+const BARE: CommandName[] = ['help', 'status', 'new', 'needs'];
+
+/** A command the gateway knows ("/resume 1a2b3c4d", "!resume"), or null: a message for the agents. (Telegram takes
+ *  "@this_bot" out of "/resume@this_bot"; one for another bot isn't ours.) */
 export function parseCommand(text: string): Command | null {
-  const m = /^[/!]([a-z]+)(?:@[\w]+)?(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  const m = /^[/!]([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
   const name = m?.[1].toLowerCase();
   if (!m || !name || !(COMMANDS as readonly string[]).includes(name)) return null;
-  return { name: name as CommandName, arg: (m[2] || '').trim() };
+  const arg = (m[2] || '').trim();
+  if (arg && BARE.includes(name as CommandName)) return null;
+  return { name: name as CommandName, arg };
 }
 
 export interface CommandContext {
