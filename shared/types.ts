@@ -1248,6 +1248,9 @@ export interface Settings {
   brainAccess: BrainAccess;
   /** Every agent, team and the Brain can search and read all saved sessions in the project. Off by default. */
   sessionSearch: boolean;
+  /** An agent's chat window opens on its own terminal screen (its CLI's TUI) instead of the chat, where it has one.
+   *  Each window can still switch. Off by default. */
+  agentTui: boolean;
   look: LookSetting;
   telegram: { chatId: string };
   maxToolSteps: number;

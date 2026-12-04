@@ -62,6 +62,7 @@ const settingsPatch = z
     brainFollowsUp: yesNo('brainFollowsUp'),
     brainAccess: z.enum(['full', 'ask', 'read'], { error: 'What the Brain may do is full, ask or read.' }),
     sessionSearch: yesNo('sessionSearch'),
+    agentTui: yesNo('agentTui'),
     look: z
       .object({
         theme: z.enum(['system', 'light', 'dark'], { error: 'The colour scheme is system, light or dark.' }),

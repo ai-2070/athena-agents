@@ -281,6 +281,21 @@ function GeneralForm({
       </Section>
 
       <Section
+        title={<IconLabel icon="terminal">Agent windows</IconLabel>}
+        description="How an agent's chat window opens. Each window has a button to switch between the two."
+      >
+        <SavedSwitch
+          field="agentTui"
+          initial={s.agentTui === true}
+          on="Agent windows open in the terminal"
+          off="Agent windows open in the chat"
+          reload={reload}
+          title="Use the terminal by default"
+          description="On: an agent's window opens on its own program's terminal screen (Claude Code, Codex, Hermes, pi, oh-my-pi, OpenClaw or opencode) instead of the chat. API-model agents have no terminal, so they always open in the chat."
+        />
+      </Section>
+
+      <Section
         title="Defaults for new agents"
         description="What a new agent starts with. You can change it for each agent."
       >
@@ -639,7 +654,7 @@ function SavedSwitch({
   title,
   description,
 }: {
-  field: 'brainApproves' | 'brainAnyGitHub' | 'brainFollowsUp' | 'sessionSearch';
+  field: 'brainApproves' | 'brainAnyGitHub' | 'brainFollowsUp' | 'sessionSearch' | 'agentTui';
   initial: boolean;
   on: string;
   off: string;

@@ -720,12 +720,20 @@ function activate(w: Win, key: string, focus = true) {
   if (focus) setTimeout(() => t.api?.focus?.(), 30);
 }
 
+// A tab's body, and the classes that take an agent's terminal out over its padding to the window's edges
+// (the same sizes, so the two stay in step).
+const PANE = 'cw-pane absolute inset-0 flex flex-col pt-1 px-5 pb-4 max-sm:px-4 *:flex-1 *:min-h-0 hidden';
+const TERMINAL_EDGE = '-mx-5 -mb-4 max-sm:-mx-4';
+
 function makeTab(w: Win, kind: ChatKind, id: string): ChatTab {
   const key = `${kind}:${id}`;
   const body = document.createElement('div');
-  body.className = 'cw-pane absolute inset-0 flex flex-col pt-1 px-5 pb-4 max-sm:px-4 *:flex-1 *:min-h-0 hidden';
+  body.className = PANE;
   w.body!.append(body);
-  const api: ChatTabApi = kind === 'team' ? renderTeamChat(body, id, { fill: true }) : renderAgentChat(body, id);
+  const api: ChatTabApi =
+    kind === 'team'
+      ? renderTeamChat(body, id, { fill: true })
+      : renderAgentChat(body, id, { terminalEdge: TERMINAL_EDGE });
   const t: ChatTab = { key, kind, id, body, api };
   w.tabs.push(t);
   return t;
