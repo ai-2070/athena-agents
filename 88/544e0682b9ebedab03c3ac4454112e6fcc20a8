@@ -1,0 +1,23 @@
+tests/web/terminals.test.tsx
+  s_752e0585c2764e::t_d78410d65b9e0e 349,352
+  s_752e0585c2764e::t_7c944ee542a625 10,17,24-26,300-348,350-351,353-365
+  s_752e0585c2764e::t_300d4ac1d208b3 366
+web/terminalview.tsx
+  s_752e0585c2764e::t_fd9d16c307a77e 78-84,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88544e0682b9ebedab03c3ac4454112e6fcc20a8",
+  "prompts": {},
+  "sessions": {
+    "s_752e0585c2764e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4ba03cd-c985-41be-8a02-ee699a0c2b23",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
