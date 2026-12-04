@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from 'react';
 import type { DynamicToolUIPart } from 'ai';
 import { md, lightbox } from '../core.ts';
+import { Button } from '../ui/button.tsx';
 import { Dot } from '../ui/marks.tsx';
 import { ReportLine, splitReport } from '../ui/report.tsx';
 import { compactionMark } from '../compactmark.ts';
@@ -284,6 +285,62 @@ export function ToolCard({
   );
 }
 
+// a run of tool calls shows this many; the rest fold under "Show N more" (when that hides at least two)
+const TOOLS_SHOWN = 3;
+// the runs you unfolded (by their first call), still open when a long chat draws the message again
+const openRuns = new Set<string>();
+
+/** Back-to-back tool calls: the first few, then the rest on request. One still running stays in view. */
+function ToolRun({
+  parts,
+  variant,
+  busy,
+  owner,
+}: {
+  parts: readonly DynamicToolUIPart[];
+  variant: Variant;
+  busy: boolean;
+  owner?: QuestionOwner | null;
+}) {
+  const id = parts[0]?.toolCallId ?? '';
+  const [all, setAll] = useState(() => openRuns.has(id));
+  const card = (p: DynamicToolUIPart) => (
+    <ToolCard key={p.toolCallId} part={p} variant={variant} busy={busy} owner={owner} />
+  );
+  const toggle = (now: boolean) => {
+    if (now) openRuns.add(id);
+    else openRuns.delete(id);
+    setAll(now);
+  };
+  const running = (p: DynamicToolUIPart) => busy && p.state !== 'output-available' && p.state !== 'output-error';
+  const rest = parts.slice(TOOLS_SHOWN);
+  const hidden = rest.filter((p) => !running(p));
+  if (hidden.length < 2) return <>{parts.map(card)}</>;
+  const more = (
+    <Button variant="plain" size="tiny" className="tool-more self-start" onClick={() => toggle(!all)}>
+      {all ? 'Show fewer' : `Show ${hidden.length} more tool calls`}
+    </Button>
+  );
+  if (all)
+    return (
+      <>
+        {parts.map(card)}
+        {more}
+      </>
+    );
+  return (
+    <>
+      {parts.slice(0, TOOLS_SHOWN).map(card)}
+      {more}
+      {rest.filter(running).map(card)}
+    </>
+  );
+}
+
+/** What breaks a run of tool calls: a part that shows something (step marks and empty text don't). */
+const breaksRun = (p: ChatPart): boolean =>
+  p.type === 'text' ? !!p.text.trim() : p.type !== 'dynamic-tool' && p.type !== 'step-start';
+
 function TextPart({
   text,
   variant,
@@ -402,6 +459,15 @@ export function MessageView({ m, variant, busy, streaming, dim, onSend, owner }:
     );
   }
   const lastText = m.parts.findLastIndex((p) => p.type === 'text');
+  // each run of back-to-back tool calls, by where it starts; the calls after its first draw with it
+  const runs = new Map<number, DynamicToolUIPart[]>();
+  let run: DynamicToolUIPart[] | null = null;
+  m.parts.forEach((p, i) => {
+    if (p.type === 'dynamic-tool') {
+      if (run) run.push(p);
+      else runs.set(i, (run = [p]));
+    } else if (breaksRun(p)) run = null;
+  });
   return (
     <>
       {m.parts.map((p: ChatPart, i) => {
@@ -417,8 +483,10 @@ export function MessageView({ m, variant, busy, streaming, dim, onSend, owner }:
               onSend={onSend}
             />
           );
-        if (p.type === 'dynamic-tool')
-          return <ToolCard key={key} part={p} variant={variant} busy={busy} owner={owner} />;
+        if (p.type === 'dynamic-tool') {
+          const calls = runs.get(i);
+          return calls ? <ToolRun key={key} parts={calls} variant={variant} busy={busy} owner={owner} /> : null;
+        }
         if (p.type === 'data-compaction') {
           const it = p.data as CompactionItem;
           if (variant === 'mini')
