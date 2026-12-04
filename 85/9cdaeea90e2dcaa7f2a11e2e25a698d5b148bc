@@ -1,0 +1,25 @@
+web/agentchat.tsx
+  s_752e0585c2764e::t_7b71278ca33f0f 35
+  s_752e0585c2764e::t_5f48461013b758 21,31-34,36-40,42-43,84-86,93-94,97-101,107,141,151,155-159
+tests/web/agentchat.test.ts
+  s_752e0585c2764e::t_54e2214833c044 5,329,348-474,508-533
+  s_752e0585c2764e::t_ef374f3a9e5ac5 534
+docs/guide.md
+  s_752e0585c2764e::t_9a31f5e4c99244 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "859cdaeea90e2dcaa7f2a11e2e25a698d5b148bc",
+  "prompts": {},
+  "sessions": {
+    "s_752e0585c2764e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4ba03cd-c985-41be-8a02-ee699a0c2b23",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
