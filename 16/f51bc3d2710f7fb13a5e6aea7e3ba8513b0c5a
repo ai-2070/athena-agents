@@ -1,0 +1,40 @@
+docs/desktop.md
+  s_1d5aa77445f15c::t_dcfeecae7a88a3 26-27
+  s_1d5aa77445f15c::t_192931783fbde8 24-25,28-30,111
+scripts/memory-model.ts
+  s_1d5aa77445f15c::t_bf34498259cf79 1-47
+server/memories/model.ts
+  s_1d5aa77445f15c::t_ead930585a6fdf 1-26
+.gitignore
+  s_1d5aa77445f15c::t_c6ef4a9db41b20 8-10
+docs/internal/plans/MEM0_MEMORY_2026-11-19.md
+  s_1d5aa77445f15c::t_45d08f75f8993a 5-6
+  s_1d5aa77445f15c::t_18e71cc0bc5501 14-16,114-115,118-119,141,167-172,174-175,192,301-303,321-325,446,482-483,486-490,492,495,498,507-508,510-512,516-521,523,531,565-590,593-594,600-601
+  s_1d5aa77445f15c::t_bf252bf94ef23d 137-139
+package.json
+  s_1d5aa77445f15c::t_dcfeecae7a88a3 65
+  s_1d5aa77445f15c::t_4e68838abcc183 100
+  s_1d5aa77445f15c::t_c6ef4a9db41b20 55-56
+scripts/build-desktop.ts
+  s_1d5aa77445f15c::t_1d8c547de77657 3-4,12,18,57-58,104-105,108-112,118,140,143-149,152-155,157-164,247-248
+  s_1d5aa77445f15c::t_dcfeecae7a88a3 102-103,106-107
+  s_1d5aa77445f15c::t_2bfeefad621cdb 151,156
+bun.lock
+  s_1d5aa77445f15c::t_bcb7d6e73ed4af 10,45,94-107,180-181,596-597,624,686-689,696-697,732-733,798-801,814-815,896-897,942-943,1054-1057,1088-1089,1098-1101,1194-1195,1216-1217,1220-1221,1282-1283,1400-1401,1450-1451,1464-1467
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "16f51bc3d2710f7fb13a5e6aea7e3ba8513b0c5a",
+  "prompts": {},
+  "sessions": {
+    "s_1d5aa77445f15c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ac5b23d8-11ba-45f7-8608-a19811e4f4e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
