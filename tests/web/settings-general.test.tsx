@@ -221,22 +221,30 @@ describe('General & keys', () => {
     const titles = [...el.querySelectorAll('.settings-section h2')].map((h) => h.textContent);
     expect(titles.indexOf('Keep computer awake')).toBe(titles.indexOf('API keys') + 1);
     const status = () => el.querySelector('.keep-awake-status')!.textContent;
-    expect(status()).toBe('Off');
+    expect(status()).toBe('Sleeps as usual');
+    // the choices are named by the section's title
+    const group = el.querySelector('[role="radiogroup"]')!;
+    expect(el.querySelector(`#${group.getAttribute('aria-labelledby')}`)!.textContent).toBe('Keep computer awake');
     const choice = (label: string) =>
       [...el.querySelectorAll<HTMLButtonElement>('.awake-choice')].find((b) => b.textContent?.startsWith(label))!;
     expect(choice('Off').getAttribute('aria-checked')).toBe('true');
-    await act(async () => choice('Agent').click());
+    await act(async () => choice('While agents work').click());
     await settle();
     expect(requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([{ keepAwake: 'agent' }]);
-    expect(choice('Agent').getAttribute('aria-checked')).toBe('true');
-    expect(status()).toBe('Agent · Waiting for an agent');
+    expect(choice('While agents work').getAttribute('aria-checked')).toBe('true');
+    expect(status()).toBe('Waiting for an agent');
   });
 
   it('says when the computer is kept awake now, or cannot be', () => {
-    expect(general.awakeSaid('on', { held: true, available: true })).toEqual({ text: 'On · Active', active: true });
-    expect(general.awakeSaid('agent', { held: true, available: true }).text).toBe('Agent · Active');
-    expect(general.awakeSaid('on', { held: false, available: false }).text).toBe('On · Not available on this computer');
-    expect(general.awakeSaid('off', { held: false, available: false }).text).toBe('Off');
+    expect(general.awakeSaid('on', { held: true, available: true })).toEqual({ text: 'Active', active: true });
+    expect(general.awakeSaid('agent', { held: true, available: true }).text).toBe('Active');
+    expect(general.awakeSaid('on', { held: true, available: true, screen: true }).text).toBe(
+      'Active, the screen stays on too',
+    );
+    expect(general.awakeSaid('on', { held: false, available: true }).text).toBe('Starting');
+    expect(general.awakeSaid('agent', { held: false, available: true }).text).toBe('Waiting for an agent');
+    expect(general.awakeSaid('on', { held: false, available: false }).text).toBe('Not available on this computer');
+    expect(general.awakeSaid('off', { held: false, available: false }).text).toBe('Sleeps as usual');
   });
 
   it('what the Brain may do starts on Full and saves at once', async () => {

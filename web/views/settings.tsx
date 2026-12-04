@@ -655,26 +655,25 @@ ${g.tool}`}
 }
 
 const KEEP_AWAKE: { value: KeepAwake; label: string; about: string; said: string }[] = [
-  { value: 'on', label: 'On', about: 'Keep this computer awake continuously', said: 'The computer stays awake' },
+  { value: 'on', label: 'On', about: 'Always stay awake', said: 'The computer stays awake' },
   {
     value: 'agent',
-    label: 'Agent',
-    about: 'Stay awake while an agent is working',
-    said: 'The computer stays awake while an agent works',
+    label: 'While agents work',
+    about: 'Stay awake while an agent works, a loop goes on or a routine is due soon',
+    said: 'The computer stays awake while agents work',
   },
-  { value: 'off', label: 'Off', about: 'Allow normal system sleep behavior', said: 'The computer sleeps as usual' },
+  { value: 'off', label: 'Off', about: 'Sleep as usual', said: 'The computer sleeps as usual' },
 ];
 // one choice: a dot that fills when picked, its name and a line about it
 const AWAKE_CHOICE =
   'awake-choice flex w-full cursor-pointer items-start gap-3.5 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-panel-2 focus-visible:outline-none focus-visible:bg-panel-2';
 
-/** What the lock is doing now, beside the setting: "On · Active", "Agent · Waiting for an agent"… */
+/** What the lock is doing now, beside the choices: "Active", "Waiting for an agent"… */
 export function awakeSaid(mode: KeepAwake, status: KeepAwakeStatus | undefined): { text: string; active: boolean } {
-  const label = KEEP_AWAKE.find((k) => k.value === mode)?.label || 'Off';
-  if (mode === 'off') return { text: label, active: false };
-  if (status && !status.available) return { text: `${label} · Not available on this computer`, active: false };
-  if (status?.held) return { text: `${label} · Active`, active: true };
-  return { text: mode === 'agent' ? `${label} · Waiting for an agent` : `${label} · Starting`, active: false };
+  if (mode === 'off') return { text: 'Sleeps as usual', active: false };
+  if (status && !status.available) return { text: 'Not available on this computer', active: false };
+  if (status?.held) return { text: status.screen ? 'Active, the screen stays on too' : 'Active', active: true };
+  return { text: mode === 'agent' ? 'Waiting for an agent' : 'Starting', active: false };
 }
 
 /** Keep computer awake: for the whole app, not one project. Saves on its own; when saving fails it shows what is
@@ -700,9 +699,10 @@ function KeepAwakeSection({
   return (
     <Section
       title={<IconLabel icon="coffee">Keep computer awake</IconLabel>}
+      titleId="keep-awake-title"
       description="Stops this computer from going to sleep, so agents keep working while you're away. For every project. The screen can still turn off."
     >
-      <Row title="Keep computer awake" titleId="keep-awake-label">
+      <Row title="Right now">
         <span className="keep-awake-status inline-flex items-center gap-2 text-[13px] text-dim">
           {now.active ? <Dot tone="on" /> : null}
           {now.text}
@@ -710,7 +710,7 @@ function KeepAwakeSection({
       </Row>
       <RadioGroup
         className="flex flex-col py-1.5"
-        aria-labelledby="keep-awake-label"
+        aria-labelledby="keep-awake-title"
         value={value}
         onValueChange={(v) => void change(v as KeepAwake)}
       >
