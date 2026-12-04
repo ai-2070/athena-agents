@@ -195,6 +195,52 @@ function ToolAbout({ part }: { part: DynamicToolUIPart }) {
   return <span className="targ">{brief(part.input)}</span>;
 }
 
+const json = (v: unknown): string => {
+  try {
+    return JSON.stringify(v, null, 2) ?? String(v);
+  } catch {
+    return String(v);
+  }
+};
+
+/** A field short enough for one line, next to its name. */
+const isShort = (v: unknown): boolean =>
+  v == null ||
+  typeof v === 'number' ||
+  typeof v === 'boolean' ||
+  (typeof v === 'string' && v.length <= 80 && !v.includes('\n'));
+
+/** A tool call's input as it was written: each field by name, text as text (a command keeps its quotes and
+ *  lines, not JSON's \" and \n). Short fields share a list; long text and nested values get a box each. */
+function ToolInput({ input }: { input: unknown }) {
+  if (typeof input === 'string') return <pre>{input}</pre>;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return <pre>{json(input ?? {})}</pre>;
+  const fields = Object.entries(input as Record<string, unknown>);
+  if (!fields.length) return <div className="hint">(none)</div>;
+  const short = fields.filter(([, v]) => isShort(v));
+  const long = fields.filter(([, v]) => !isShort(v));
+  return (
+    <div className="tool-input">
+      {short.length ? (
+        <dl className="my-2.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 font-mono text-[12px] leading-[1.5]">
+          {short.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-faint">{k}</dt>
+              <dd className="m-0 wrap-anywhere text-ink">{typeof v === 'string' ? v : String(v)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {long.map(([k, v]) => (
+        <div key={k}>
+          <div className="mt-2.5 font-mono text-[12px] text-faint">{k}</div>
+          <pre className="mt-1">{typeof v === 'string' ? v : json(v)}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A tool call: its name and what it was about, opening to its input and result (and images below). */
 export function ToolCard({
   part,
@@ -224,12 +270,6 @@ export function ToolCard({
   ) : (
     <span className="text-faint">·</span>
   );
-  let input = '';
-  try {
-    input = typeof part.input === 'string' ? part.input : JSON.stringify(part.input ?? {}, null, 2);
-  } catch {
-    input = String(part.input);
-  }
   const small = variant !== 'full';
   // ask_user while the agent waits: answer right here (it's in the Outbox too). A chat of a project that isn't open
   // looks in that project's questions (a copied project's have the same agents and chats), and answers there.
@@ -257,7 +297,7 @@ export function ToolCard({
         </summary>
         <div className="tbody">
           <div className="label">Input</div>
-          <pre>{input}</pre>
+          <ToolInput input={part.input} />
           {done ? (
             <>
               <div className="label">{failed ? 'Error' : 'Result'}</div>
