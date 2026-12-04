@@ -38,10 +38,17 @@ export async function searchMemories(owners: string[], query: string, opts: Sear
   if (!index) return wordMatch([...live.values()], query, limit);
   const ownerList = [...new Set(owners)];
   const vector = (await embed([query], 'query', opts.ms ?? 3000))?.[0];
-  const byMeaning = vector
-    ? vectorSearch(index, ownerList, vector, CANDIDATES).filter((h) => h.score >= (opts.minSimilarity ?? 0.5))
-    : [];
-  const byWords = keywordSearch(index, ownerList, query, CANDIDATES);
+  let byMeaning: { id: string; score: number }[];
+  let byWords: { id: string; score: number }[];
+  try {
+    byMeaning = vector
+      ? vectorSearch(index, ownerList, vector, CANDIDATES).filter((h) => h.score >= (opts.minSimilarity ?? 0.5))
+      : [];
+    byWords = keywordSearch(index, ownerList, query, CANDIDATES);
+  } catch {
+    // (closed while the model worked: the switch went off, or the project is being removed)
+    return wordMatch([...live.values()], query, limit);
+  }
   const scores = new Map<string, { score: number; similarity?: number }>();
   const add = (hits: { id: string; score: number }[], similarity: boolean) =>
     hits.forEach((h, rank) => {

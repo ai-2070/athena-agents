@@ -46,6 +46,7 @@ import {
 import type { Version } from './versions.ts';
 import { cleanMemoryVersion, isMemoryOwner, putMemory } from './memory.ts';
 import { putRecords } from './memories/records.ts';
+import { closeIndex } from './memories/sqlite.ts';
 import type { Preset } from './presets.ts';
 import { getWorld, newWorld, worldDir } from './voxel/store.ts';
 import { setLink } from './voxel/link.ts';
@@ -633,6 +634,8 @@ export function backupAndDeleteProject(id: string): { backup: BackupResult; setA
   const made = createBackup(id);
   verifyBackup(made, p);
   removeProject(id);
+  // (its search index is a file in that folder: Windows won't move a folder with an open file in it)
+  closeIndex(id);
   const setAside = setAsideProjectData(id);
   log(
     'project',

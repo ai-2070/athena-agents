@@ -46,6 +46,7 @@ import {
 import type { SkillVersionItem } from './skills.ts';
 import { cleanMemoryVersion, isMemoryOwner, putMemory, MEMORY_FILE, MEMORY_MAX } from './memory.ts';
 import { isOwner as isVectorMemoryOwner, putRecords } from './memories/records.ts';
+import { markIndexStale } from './memories/sqlite.ts';
 import { clearKnowledgeCache } from './knowledge.ts';
 import type { Version } from './versions.ts';
 import { getWorld, worldDir, WORLD_ID } from './voxel/store.ts';
@@ -553,6 +554,8 @@ function restoreVectorMemory(folder: string, id: string): number {
     one(name.slice(0, -5), 'agents', name);
   for (const name of jsonFiles(savedPath(folder, 'vector-memory', 'teams') || ''))
     one(`team:${name.slice(0, -5)}`, 'teams', name);
+  // (an index open on the project takes them before it is next searched)
+  if (n) markIndexStale(id);
   return n;
 }
 

@@ -23,7 +23,15 @@ import {
 } from './records.ts';
 import { searchMemories, wordMatch } from './search.ts';
 import type { MemoryHit, SearchOptions } from './search.ts';
-import { indexStatus, openIndex, rebuildIndex, syncRecords, vectorSearch } from './sqlite.ts';
+import {
+  closeIndex,
+  indexStatus,
+  markIndexStale,
+  openIndex,
+  rebuildIndex,
+  syncRecords,
+  vectorSearch,
+} from './sqlite.ts';
 import type { Agent, MemoryCategory, MemoryListing, MemoryRecord, VectorMemoryStatus } from '../../shared/types.ts';
 
 export type { MemoryHit };
@@ -118,6 +126,13 @@ export function memoryLine(r: MemoryRecord): string {
 }
 
 // ---------- writing ----------
+/** After records change: the index takes them now while vector memory is on; otherwise it checks them again before
+ *  it is next used (it isn't opened for them, but one may be open from before the switch went off). */
+async function toIndex(pid: string, records: MemoryRecord[], vectors?: Map<string, Float32Array>): Promise<void> {
+  if (projectMemoryOn(pid)) await syncRecords(pid, records, vectors);
+  else markIndexStale(pid);
+}
+
 export interface SaveOptions {
   by: MemoryRecord['by'];
   category?: MemoryCategory | string;
@@ -161,6 +176,9 @@ export async function saveMemory(owner: string, text: unknown, opts: SaveOptions
       return { record: refresh(owner, readRecords(owner, pid), near.id, Date.now(), pid), status: 'same' };
   }
   const fresh = readRecords(owner, pid);
+  // (the same fact saved meanwhile, by capture or another agent, while this one waited for the model)
+  const meanwhile = fresh.find((r) => isLive(r) && r.hash === hash);
+  if (meanwhile) return { record: refresh(owner, fresh, meanwhile.id, Date.now(), pid), status: 'same' };
   const room = makeRoom(fresh);
   if (room.length >= RECORDS_MAX)
     throw fail(`This memory is full (${RECORDS_MAX.toLocaleString('en-US')}). Forget some on its page first.`);
@@ -182,11 +200,9 @@ export async function saveMemory(owner: string, text: unknown, opts: SaveOptions
   );
   next.push(record);
   writeRecords(owner, next, pid);
-  if (on) {
-    const vectors = new Map<string, Float32Array>();
-    if (vector) vectors.set(record.id, vector);
-    await syncRecords(pid, [record, ...next.filter((r) => r.supersededBy === record.id)], vectors);
-  }
+  const vectors = new Map<string, Float32Array>();
+  if (vector) vectors.set(record.id, vector);
+  await toIndex(pid, [record, ...next.filter((r) => r.supersededBy === record.id)], vectors);
   return { record, status: 'added' };
 }
 
@@ -207,7 +223,7 @@ function refresh(owner: string, records: MemoryRecord[], id: string, now: number
   let out: MemoryRecord | undefined;
   const next = records.map((r) => (r.id === id ? (out = { ...r, updatedAt: now }) : r));
   writeRecords(owner, next, pid);
-  if (out && projectMemoryOn(pid)) void syncRecords(pid, [out]).catch(() => {});
+  if (out) void toIndex(pid, [out]).catch(() => {});
   return out ?? records.find((r) => r.id === id)!;
 }
 
@@ -251,7 +267,7 @@ export async function editMemory(
     p,
   );
   const vector = text !== undefined && projectMemoryOn(p) ? (await embed([text], 'passage', 30_000))?.[0] : undefined;
-  if (projectMemoryOn(p)) await syncRecords(p, [record], vector ? new Map([[record.id, vector]]) : undefined);
+  await toIndex(p, [record], vector ? new Map([[record.id, vector]]) : undefined);
   return record;
 }
 
@@ -259,7 +275,7 @@ export async function editMemory(
 export async function forgetMemory(owner: string, id: string, pid?: string): Promise<MemoryRecord> {
   const p = pidOf(pid);
   const { record } = change(owner, id, (r) => ({ ...r, removedAt: Date.now() }), p);
-  if (projectMemoryOn(p)) await syncRecords(p, [record]);
+  await toIndex(p, [record]);
   return record;
 }
 
@@ -272,7 +288,7 @@ export async function restoreMemory(owner: string, id: string, pid?: string): Pr
     ({ removedAt: _r, supersededBy: _s, ...r }) => ({ ...r, updatedAt: Date.now() }),
     p,
   );
-  if (projectMemoryOn(p)) await syncRecords(p, [record]);
+  await toIndex(p, [record]);
   return record;
 }
 
@@ -296,11 +312,10 @@ export async function clearMemories(owner: string, pid?: string): Promise<number
   if (!n) return 0;
   writeRecords(owner, next, p);
   log('memory', `Forgot all ${n} memories of ${ownerName(owner, p)}`);
-  if (projectMemoryOn(p))
-    await syncRecords(
-      p,
-      next.filter((r) => r.removedAt === now),
-    );
+  await toIndex(
+    p,
+    next.filter((r) => r.removedAt === now),
+  );
   return n;
 }
 
@@ -340,7 +355,7 @@ export async function setProjectMemory(on: boolean, pid?: string): Promise<Vecto
   if (on) {
     warmEmbedder();
     await openIndex(p);
-  }
+  } else closeIndex(p);
   return vectorMemoryStatus(p);
 }
 

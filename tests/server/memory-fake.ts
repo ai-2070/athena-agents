@@ -18,13 +18,18 @@ export function fakeVector(text: string): Float32Array {
   return v.map((x) => x / norm);
 }
 
-/** calls: how many batches it was asked for; fail: make the next calls throw. */
-export function fakeEmbedder(state: { calls: number; fail: boolean } = { calls: 0, fail: false }): Embedder {
+/** calls: how many batches it was asked for; fail: make the next calls throw; hold: the next call waits for it. */
+export function fakeEmbedder(
+  state: { calls: number; fail: boolean; hold?: Promise<void> | null } = { calls: 0, fail: false },
+): Embedder {
   return {
     id: 'fake/384',
     dims: FAKE_DIMS,
     async embed(texts) {
       state.calls++;
+      const hold = state.hold;
+      state.hold = null;
+      if (hold) await hold;
       if (state.fail) throw new Error('the fake model failed');
       return texts.map(fakeVector);
     },

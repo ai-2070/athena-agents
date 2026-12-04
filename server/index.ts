@@ -46,6 +46,7 @@ import * as projectSync from './projectsync.ts';
 import * as skills from './skills.ts';
 import * as learning from './learning.ts';
 import { startMemoryCapture } from './memories/capture.ts';
+import { closeAllIndexes } from './memories/sqlite.ts';
 import * as uploads from './uploads.ts';
 import * as files from './files.ts';
 import * as routinesMod from './routines.ts';
@@ -841,6 +842,7 @@ const shutdown = () => {
       } catch {
         /* the numbers are only a help */
       }
+      closeAllIndexes();
       process.exit(0);
     });
 };

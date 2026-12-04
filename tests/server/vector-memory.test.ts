@@ -4,9 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeEmbedder } from './memory-fake.ts';
+import { fakeEmbedder, fakeVector } from './memory-fake.ts';
 
-const model = { calls: 0, fail: false, loads: 0 };
+const model: { calls: number; fail: boolean; loads: number; hold?: Promise<void> | null } = {
+  calls: 0,
+  fail: false,
+  loads: 0,
+};
 vi.mock('../../server/memories/onnx.ts', async (original) => ({
   ...(await original<typeof import('../../server/memories/onnx.ts')>()),
   loadOnnxEmbedder: async () => {
@@ -68,9 +72,106 @@ describe('vector memory', () => {
     const off = newAgent({ name: 'Kept while off' });
     await memories.setProjectMemory(false);
     await memories.saveMemory(off.id, 'The office is in Lisbon.', { by: 'user' });
-    sqlite.closeIndex(project.id);
     await memories.setProjectMemory(true);
     expect(texts(await memories.recallMemories([off.id], 'Lisbon office'))).toEqual(['The office is in Lisbon.']);
+  });
+
+  it('finds what was added, changed or forgotten while it was off, though its index was open before', async () => {
+    const a = newAgent({ name: 'Changed while off' });
+    const edited = (await memories.saveMemory(a.id, 'The demo is on Tuesday.', { by: 'user' })).record;
+    const forgotten = (await memories.saveMemory(a.id, 'The mascot is a heron.', { by: 'user' })).record;
+    expect(sqlite.indexStatus(project.id).ready).toBe(true);
+    // turning it off closes the index: nothing stays loaded
+    await memories.setProjectMemory(false);
+    expect(sqlite.indexStatus(project.id).ready).toBe(false);
+    await memories.saveMemory(a.id, 'The user prefers dark mode in every editor.', { by: 'user' });
+    await memories.editMemory(a.id, edited.id, { text: 'The demo moved to Thursday.' });
+    await memories.forgetMemory(a.id, forgotten.id);
+    await memories.setProjectMemory(true);
+    expect(texts(await memories.recallMemories([a.id], 'dark mode editor'))).toEqual([
+      'The user prefers dark mode in every editor.',
+    ]);
+    expect(texts(await memories.recallMemories([a.id], 'Thursday demo'))).toEqual(['The demo moved to Thursday.']);
+    expect(texts(await memories.recallMemories([a.id], 'Tuesday'))).toEqual([]);
+    expect(texts(await memories.recallMemories([a.id], 'heron mascot'))).toEqual([]);
+  });
+
+  it('takes records a restore put in, while its index is open', async () => {
+    const a = newAgent({ name: 'Restored into' });
+    await memories.saveMemory(a.id, 'The wiki lives on Confluence.', { by: 'user' });
+    expect(sqlite.indexStatus(project.id).ready).toBe(true);
+    const now = Date.now();
+    records.putRecords(project.id, a.id, [
+      { id: 'm-restored', text: 'The release train leaves every second Wednesday.', createdAt: now, updatedAt: now },
+    ]);
+    sqlite.markIndexStale(project.id);
+    expect(texts(await memories.recallMemories([a.id], 'release train Wednesday'))).toEqual([
+      'The release train leaves every second Wednesday.',
+    ]);
+    expect(texts(await memories.recallMemories([a.id], 'Confluence wiki'))).toEqual([]);
+  });
+
+  it('never gives an edited memory the vector of its old text', async () => {
+    const a = newAgent({ name: 'Edited while embedding' });
+    const index = (await sqlite.openIndex(project.id))!;
+    await index.filling;
+    // a memory still waiting for its vector (saved while the model rested)
+    const now = Date.now();
+    const r = records.writeRecords(a.id, [
+      {
+        id: 'm-slow',
+        owner: a.id,
+        text: 'Deploys go out on Mondays.',
+        category: 'fact',
+        by: 'user',
+        hash: records.textHash('Deploys go out on Mondays.'),
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])[0];
+    let release = () => {};
+    model.hold = new Promise<void>((done) => (release = done));
+    await sqlite.syncRecords(project.id, [r]);
+    const filling = index.filling;
+    expect(filling).not.toBeNull();
+    // edited while the fill waits for the model: the edit brings its own vector
+    await memories.editMemory(a.id, r.id, { text: 'Deploys go out on Fridays.' });
+    release();
+    await filling;
+    const row = index.db.prepare('SELECT vector FROM memories WHERE id = ?').get(r.id);
+    expect(row?.vector).toBeInstanceOf(Uint8Array);
+    const v = new Float32Array((row!.vector as Uint8Array).slice().buffer);
+    expect([...v]).toEqual([...fakeVector('Deploys go out on Fridays.')]);
+  });
+
+  it('keeps the same fact once when two saves of it run at the same time', async () => {
+    const a = newAgent({ name: 'Twice at once' });
+    // the first waits for the model (which then fails: no meaning check), the second is kept meanwhile
+    let release = () => {};
+    model.hold = new Promise<void>((done) => (release = done));
+    const first = memories.saveMemory(a.id, 'The user drinks oat milk.', { by: 'agent' });
+    const two = await memories.saveMemory(a.id, 'The user drinks oat milk.', { by: 'auto' });
+    model.fail = true;
+    release();
+    const one = await first;
+    model.fail = false;
+    expect(memories.listMemories(a.id).live).toBe(1);
+    expect([one.status, two.status].sort()).toEqual(['added', 'same']);
+    expect(one.record.id).toBe(two.record.id);
+  });
+
+  it('closes the index of a project being deleted before its data folder is set aside', async () => {
+    const { backupAndDeleteProject } = await import('../../server/backup.ts');
+    const doomed = await createProject({ name: 'Vector memory: doomed', mode: 'new', folder: folder('vm-doomed') });
+    setActiveProject(doomed.id);
+    await memories.setProjectMemory(true, doomed.id);
+    const a = newAgent({ name: 'Doomed rememberer' });
+    await memories.saveMemory(a.id, 'This project is going away.', { by: 'user', pid: doomed.id });
+    expect(sqlite.indexStatus(doomed.id).ready).toBe(true);
+    setActiveProject(project.id);
+    const { setAside } = backupAndDeleteProject(doomed.id);
+    expect(sqlite.indexStatus(doomed.id).ready).toBe(false);
+    expect(fs.existsSync(path.join(setAside, 'vector-memory-index', 'index.db'))).toBe(true);
   });
 
   it('keeps a fact once, finds it by meaning and by words, and keeps owners apart', async () => {

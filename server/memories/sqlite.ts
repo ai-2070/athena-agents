@@ -29,6 +29,8 @@ export interface ProjectIndex {
   vectors: Map<string, OwnerVectors>;
   filling: Promise<void> | null;
   progress: { done: number; total: number } | null;
+  /** records changed without it (vector memory was off, or a restore put files in): checked again before use */
+  stale: boolean;
 }
 
 const indexes = new Map<string, ProjectIndex>();
@@ -83,7 +85,14 @@ const floats = (b: Uint8Array): Float32Array =>
 /** The project's index, opened (and brought in line with the records) if it isn't yet; null when it can't open. */
 export function openIndex(pid: string = activeProject().id): Promise<ProjectIndex | null> {
   const open = indexes.get(pid);
-  if (open) return Promise.resolve(open);
+  if (open) {
+    if (open.stale) {
+      open.stale = false;
+      reconcile(open);
+      fill(open);
+    }
+    return Promise.resolve(open);
+  }
   let p = opening.get(pid);
   if (!p) {
     p = start(pid).finally(() => opening.delete(pid));
@@ -113,7 +122,7 @@ async function start(pid: string): Promise<ProjectIndex | null> {
       db.exec('DELETE FROM memories; DELETE FROM memories_text;');
       setMeta(db, 'schema', SCHEMA);
     }
-    const index: ProjectIndex = { pid, db, vectors: new Map(), filling: null, progress: null };
+    const index: ProjectIndex = { pid, db, vectors: new Map(), filling: null, progress: null, stale: false };
     indexes.set(pid, index);
     broken.delete(pid);
     reconcile(index);
@@ -176,7 +185,8 @@ export async function syncRecords(
   vectors: Map<string, Float32Array> = new Map(),
 ): Promise<void> {
   const index = await openIndex(pid);
-  if (!index) return;
+  // (closed meanwhile: it is brought in line with the records when it opens again)
+  if (!index || indexes.get(pid) !== index) return;
   // (vectors that came with a save are the loaded model's: the index says so, if it didn't know yet)
   const model = embedderId();
   if (vectors.size && model && !meta(index.db, 'model')) setMeta(index.db, 'model', model);
@@ -208,16 +218,20 @@ function fill(index: ProjectIndex): void {
       if (indexes.get(index.pid) !== index) return;
       const rows = index.db
         .prepare(
-          'SELECT m.id AS id, m.owner AS owner, t.text AS text FROM memories m JOIN memories_text t ON t.id = m.id WHERE m.vector IS NULL LIMIT ?',
+          'SELECT m.id AS id, m.owner AS owner, m.hash AS hash, t.text AS text FROM memories m JOIN memories_text t ON t.id = m.id WHERE m.vector IS NULL LIMIT ?',
         )
         .all(BATCH);
       if (!rows.length) return;
       const texts = rows.map((r) => String(r.text ?? ''));
       const out = await embed(texts, 'passage', 30_000);
       if (!out || indexes.get(index.pid) !== index) return;
+      // (only where the text is still the one embedded: a memory edited meanwhile has its own vector, or is taken
+      // again, with its new text, in the next batch)
       tx(index.db, () => {
         rows.forEach((r, i) => {
-          index.db.prepare('UPDATE memories SET vector = ? WHERE id = ?').run(blob(out[i]), String(r.id));
+          index.db
+            .prepare('UPDATE memories SET vector = ? WHERE id = ? AND hash = ? AND vector IS NULL')
+            .run(blob(out[i]), String(r.id), String(r.hash));
         });
       });
       for (const r of rows) index.vectors.delete(String(r.owner));
@@ -328,6 +342,13 @@ export async function rebuildIndex(pid: string): Promise<void> {
   broken.delete(pid);
   remove(indexFile(pid));
   await openIndex(pid);
+}
+
+/** The project's records changed without its index (vector memory was off, or a restore put files in): an open
+ *  index is brought in line with them before it is next used. */
+export function markIndexStale(pid: string): void {
+  const index = indexes.get(pid);
+  if (index) index.stale = true;
 }
 
 /** Closes the project's index (before its data folder is replaced or removed: Windows locks open files). */
