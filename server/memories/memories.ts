@@ -22,6 +22,7 @@ import {
   writeRecords,
 } from './records.ts';
 import { searchMemories, wordMatch } from './search.ts';
+import { startReading } from './marks.ts';
 import type { MemoryHit, SearchOptions } from './search.ts';
 import {
   closeIndex,
@@ -351,6 +352,8 @@ export async function setProjectMemory(on: boolean, pid?: string): Promise<Vecto
   if (projectMemoryOn(p) !== on) {
     const project = updateProject(p, { vectorMemory: on });
     log('memory', `Turned vector memory ${on ? 'on' : 'off'} in "${project.name}"`);
+    // (capture never reads what was said while it was off)
+    if (on) startReading(p);
   }
   if (on) {
     warmEmbedder();

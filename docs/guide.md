@@ -273,7 +273,7 @@ MEMORY.md holds the few notes every chat needs. **Vector memory** keeps the many
 - **See and change them.** An agent's page has its **Memories**; a team's has **Memories** in its setup, and the Brain's are next to its MEMORY.md in Settings. Search, add, edit, **Forget** (kept 30 days, so you can restore it), and **To MEMORY.md** for a fact every chat should have. A newer fact that changes an older one replaces it; the older one is under **Replaced**.
 - **Searching:** by meaning and by words. On Windows on ARM, and when the model can't load, by words only: Settings says why. **Rebuild** there makes the search index again from the memories.
 
-Turning it off keeps the memories; turning it on again uses them. Backups and the project folder carry the memories (not the search index, which is made again).
+Turning it off keeps the memories; turning it on again uses them. Nothing said while it was off, for the project or for an agent, is learned from. Backups and the project folder carry the memories (not the search index, which is made again).
 
 ## The voxel world
 

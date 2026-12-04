@@ -45,16 +45,29 @@ beforeEach(() => {
   capture.resetMemoryCapture();
 });
 
+// Times that only go forward (the engine runner stamps each item as it is pushed; several land in one millisecond
+// here).
+let clock = 0;
+const tick = () => (clock = Math.max(Date.now(), clock + 1));
+/** Real time catches up with the items' times (switching vector memory on stamps the real time). */
+const catchUp = async () => {
+  while (Date.now() <= clock) await new Promise((r) => setTimeout(r, 1));
+};
+const done = (agentId: string, chatId: string) =>
+  bus.emit('event', { type: 'run', ts: Date.now(), agentId, chatId, event: { kind: 'done', text: '' } });
+
 // A chat with these items, and its run's "done" (what the engine runner says when a turn ends).
 function turn(agentId: string, items: ChatItem[], opts: { chatId?: string; conversationId?: string } = {}) {
   const chat = opts.chatId
     ? chats.get(agentId, opts.chatId)!
     : chats.create(agentId, 'New chat', null, opts.conversationId);
-  chat.items.push(...items);
+  chat.items.push(...items.map((i) => ({ ts: tick(), ...i })));
   chats.save(chat);
-  bus.emit('event', { type: 'run', ts: Date.now(), agentId, chatId: chat.id, event: { kind: 'done', text: '' } });
+  done(agentId, chat.id);
   return chat;
 }
+const writeThread = (teamId: string, messages: TeamMessage[]) =>
+  writeJSON(dataPath('projects', project.id, 'teamchats', `${teamId}.json`), { messages, sessions: {}, seen: {} });
 const saidBy = (text: string, from?: string): ChatItem => ({ type: 'user', text, ...(from ? { from } : {}) });
 const answered = (text: string): ChatItem => ({ type: 'assistant', text });
 const texts = (owner: string) => memories.listMemories(owner).records.map((r) => r.text);
@@ -80,13 +93,7 @@ describe('capture', () => {
     expect(kept).toMatchObject({ by: 'auto', category: 'preference', about: 'user', source: { chatId: chat.id } });
 
     // nothing new: nothing asked
-    bus.emit('event', {
-      type: 'run',
-      ts: Date.now(),
-      agentId: a.id,
-      chatId: chat.id,
-      event: { kind: 'done', text: '' },
-    });
+    done(a.id, chat.id);
     expect(await capture.flushMemoryCapture()).toBe(0);
     expect(asked).toHaveLength(1);
 
@@ -159,23 +166,19 @@ describe('capture', () => {
     const thread: TeamMessage[] = [
       {
         id: 'q1',
-        ts: 1,
+        ts: tick(),
         from: 'user',
         text: 'Daily routine: post the metrics',
         mentions: [],
         routine: 'r1',
         sender: 'routine "Metrics"',
       },
-      { id: 'q2', ts: 2, from: a.id, text: 'Posted the metrics.', mentions: [], replyTo: 'q1' },
-      { id: 'q3', ts: 3, from: 'user', text: 'From now on the team ships releases on Thursdays.', mentions: [] },
-      { id: 'q4', ts: 4, from: a.id, text: 'Got it, Thursdays.', mentions: [] },
-      { id: 'q5', ts: 5, from: a.id, text: 'Nothing to add.', mentions: [], quiet: true },
+      { id: 'q2', ts: tick(), from: a.id, text: 'Posted the metrics.', mentions: [], replyTo: 'q1' },
+      { id: 'q3', ts: tick(), from: 'user', text: 'From now on the team ships releases on Thursdays.', mentions: [] },
+      { id: 'q4', ts: tick(), from: a.id, text: 'Got it, Thursdays.', mentions: [] },
+      { id: 'q5', ts: tick(), from: a.id, text: 'Nothing to add.', mentions: [], quiet: true },
     ];
-    writeJSON(dataPath('projects', project.id, 'teamchats', `${team.id}.json`), {
-      messages: thread,
-      sessions: {},
-      seen: {},
-    });
+    writeThread(team.id, thread);
     const session = chats.create(a.id, 'Team session', team.id);
     // (the mark starts six messages back on a thread's first turn: all five here)
     turn(a.id, [saidBy('From now on the team ships releases on Thursdays.'), answered('Got it.')], {
@@ -188,5 +191,122 @@ describe('capture', () => {
     expect(asked[0].user).not.toMatch(/metrics|Nothing to add/i);
     expect(texts(teamOwner(team.id))).toEqual(['The team ships releases on Thursdays.']);
     expect(texts(a.id)).toEqual([]);
+  });
+
+  it("reads a team's new messages after New chat empties its thread, and never an old conversation again", async () => {
+    const a = newAgent({ name: 'Thread member' });
+    const team = workflows.save({
+      id: 'newchatteam',
+      name: 'New chat team',
+      description: '',
+      members: [a.id],
+      lead: a.id,
+      steps: [],
+    } as unknown as Team);
+    const msg = (id: string, from: string, text: string): TeamMessage => ({ id, ts: tick(), from, text, mentions: [] });
+    const old = [
+      msg('o1', 'user', 'The team writes its docs in Markdown, always.'),
+      msg('o2', a.id, 'Markdown it is.'),
+    ];
+    writeThread(team.id, old);
+    const session = chats.create(a.id, 'Team session', team.id);
+    turn(a.id, [saidBy('The team writes its docs in Markdown, always.'), answered('Markdown it is.')], {
+      chatId: session.id,
+    });
+    expect(await capture.flushMemoryCapture()).toBe(0);
+    expect(asked).toHaveLength(1);
+    // New chat: the thread starts again from nothing, under the same team id
+    writeThread(team.id, [
+      msg('n1', 'user', 'We decided to ship on Fridays from now on.'),
+      msg('n2', a.id, 'Fridays.'),
+    ]);
+    turn(a.id, [saidBy('We decided to ship on Fridays from now on.'), answered('Fridays.')], { chatId: session.id });
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(2);
+    expect(asked[1].user).toMatch(/ship on Fridays/);
+    // the old conversation opened again: nothing in it is read twice
+    writeThread(team.id, old);
+    done(a.id, session.id);
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("reads a chat's next turn after items before its mark were taken out", async () => {
+    const a = newAgent({ name: 'Steered' });
+    const chat = turn(a.id, [
+      saidBy('Write the summary in three bullet points.'),
+      { type: 'steer', steerId: 's1', text: 'Make them short.' },
+      answered('Done.'),
+    ]);
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(1);
+    // a steer item taken out of the chat (it went as its own message instead)
+    const saved = chats.get(a.id, chat.id)!;
+    saved.items = saved.items.filter((i) => i.type !== 'steer');
+    chats.save(saved);
+    turn(a.id, [saidBy('My manager is called Priya, by the way.'), answered('Noted.')], { chatId: chat.id });
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(2);
+    expect(asked[1].user).toMatch(/Priya/);
+    expect(asked[1].user).not.toMatch(/three bullet points/);
+  });
+
+  it('never reads what was said while vector memory was off for the agent, or for the project', async () => {
+    const a = newAgent({ name: 'Paused' });
+    const chat = turn(a.id, [saidBy('I work from the Berlin office.'), answered('Noted.')]);
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(1);
+    // off for the agent: a private turn
+    agents.save({ ...agents.get(a.id)!, vectorMemory: 'off' });
+    turn(a.id, [saidBy('Between us: I am interviewing at another company.'), answered('Understood.')], {
+      chatId: chat.id,
+    });
+    agents.save({ ...agents.get(a.id)!, vectorMemory: 'auto' });
+    turn(a.id, [saidBy('I prefer meetings after 10am.'), answered('Got it.')], { chatId: chat.id });
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(2);
+    expect(asked[1].user).toMatch(/after 10am/);
+    expect(asked[1].user).not.toMatch(/interviewing/);
+    // off for the whole project
+    await memories.setProjectMemory(false);
+    turn(a.id, [saidBy('My salary is the reason I am looking around.'), answered('Okay.')], { chatId: chat.id });
+    await catchUp();
+    await memories.setProjectMemory(true);
+    turn(a.id, [saidBy('Use metric units in every report.'), answered('Metric it is.')], { chatId: chat.id });
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(3);
+    expect(asked[2].user).toMatch(/metric units/);
+    expect(asked[2].user).not.toMatch(/salary/);
+  });
+
+  it('leaves out a turn where an OpenCode agent kept something itself (its tools are named dashboard_…)', async () => {
+    const a = newAgent({ name: 'Coder', engine: 'opencode' });
+    turn(a.id, [
+      saidBy('Remember that the repo uses pnpm, please.'),
+      { type: 'tool', id: 't', name: 'dashboard_memory_save', args: {}, status: 'done' },
+      answered('Saved.'),
+    ]);
+    turn(a.id, [
+      saidBy('Remember that CI runs on Buildkite, please.'),
+      { type: 'tool', id: 't', name: 'mcp__dashboard__memory_add', args: {}, status: 'done' },
+      answered('Saved.'),
+    ]);
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(0);
+  });
+
+  it("counts only passes that asked the model toward the day's limit", async () => {
+    const a = newAgent({ name: 'Busy' });
+    const chat = turn(a.id, [saidBy('Daily: tidy the inbox', 'routine "Inbox"'), answered('Done.')]);
+    await capture.flushMemoryCapture();
+    // sixty more passes with nothing a person said: none of them asks the model
+    for (let i = 0; i < 60; i++) {
+      turn(a.id, [saidBy(`Daily: tidy the inbox ${i}`, 'routine "Inbox"'), answered('Done.')], { chatId: chat.id });
+      await capture.flushMemoryCapture();
+    }
+    expect(asked).toHaveLength(0);
+    turn(a.id, [saidBy('The user wants the inbox tidied before 9am.'), answered('Before 9am.')], { chatId: chat.id });
+    await capture.flushMemoryCapture();
+    expect(asked).toHaveLength(1);
   });
 });
