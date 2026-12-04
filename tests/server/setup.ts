@@ -46,6 +46,7 @@ afterAll(async () => {
   const { eveCoordinator } = await import('../../server/eve/coordinator.ts');
   const { eveRuntime } = await import('../../server/eve/runtime.ts');
   await stopAllRuns(1000);
-  await Promise.allSettled([eveCoordinator.close(), eveRuntime.close()]);
+  const { closeRunBoards } = await import('../../server/workruns.ts');
+  await Promise.allSettled([eveCoordinator.close(), eveRuntime.close(), closeRunBoards()]);
   fs.rmSync(dir, { recursive: true, force: true });
 });

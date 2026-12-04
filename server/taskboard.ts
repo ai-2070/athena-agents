@@ -332,6 +332,11 @@ export function savedBoardTask(projectId: string, id: string): ProjectTask | nul
   return withProject(projectOf(projectId), () => read().tasks.find((x) => x.id === id) || null);
 }
 
+/** A project's tasks as they are saved, work and all. */
+export function savedBoardTasks(projectId: string): ProjectTask[] {
+  return withProject(projectOf(projectId), () => read().tasks);
+}
+
 /** Every project's tasks that have work going (starting, working or waiting). */
 export function tasksWithWork(): { projectId: string; task: ProjectTask }[] {
   return listProjects().flatMap((p) =>

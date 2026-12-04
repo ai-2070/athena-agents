@@ -48,6 +48,7 @@ import * as skills from './skills.ts';
 import * as learning from './learning.ts';
 import { startMemoryCapture } from './memories/capture.ts';
 import { closeAllIndexes } from './memories/sqlite.ts';
+import { closeRunBoards } from './workruns.ts';
 import * as uploads from './uploads.ts';
 import * as files from './files.ts';
 import * as routinesMod from './routines.ts';
@@ -847,7 +848,7 @@ const shutdown = () => {
   webhookTunnel.stopTunnel();
   // agents' CLIs are stopped too: they would go on writing into the project with no dashboard to see it
   void Promise.allSettled([gatewaySupervisor.stop(), engines.stopAllRuns(), webhookListener.stopListener()])
-    .finally(() => Promise.allSettled([eveCoordinator.close(), eveRuntime.close()]))
+    .finally(() => Promise.allSettled([eveCoordinator.close(), eveRuntime.close(), closeRunBoards()]))
     .finally(() => {
       try {
         saveToolStats();

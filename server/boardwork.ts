@@ -28,6 +28,7 @@ import {
 import { ask, history, stopAsks } from './overseer.ts';
 import { tagLabel } from '../shared/boardtags.ts';
 import { taskFilePath, workerFiles } from './boardfiles.ts';
+import { syncRuns } from './workruns.ts';
 import type { BoardTag, BoardTask, Project, ProjectTask, ServerEvent, TaskFile, TaskWork } from '../shared/types.ts';
 
 /** How the board signs what it sends (the chat and the team thread show it). */
@@ -476,7 +477,8 @@ export function checkWork(projectId: string, taskId: string, operationId: unknow
   });
 }
 
-/** The loop that follows every task's work: wakes on runs, teams, briefs, approvals and the board, and every second. */
+/** The loop that follows every task's work: wakes on runs, teams, briefs, approvals and the board, and every second.
+ *  Each pass also brings the run board up to date (workruns.ts). */
 class BoardWorkLoop {
   private pending: Promise<void> | undefined;
   private again = false;
@@ -516,6 +518,8 @@ class BoardWorkLoop {
         } catch {
           /* the next pass tries again */
         }
+        // (the runs on the run board follow what the pass saved on the cards)
+        await syncRuns().catch(() => {});
       } while (this.again);
     })().finally(() => {
       this.pending = undefined;
