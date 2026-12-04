@@ -1284,6 +1284,17 @@ export type SidebarPanel = 'status' | 'limits';
 /** How freely the Brain acts: full runs everything, ask sends anything that changes something to Needs you,
  *  read only answers and looks things up. */
 export type BrainAccess = 'full' | 'ask' | 'read';
+/** Keeps the computer from sleeping: always, while an agent works, or never (the system's own sleep). */
+export type KeepAwake = 'on' | 'agent' | 'off';
+/** Whether the computer is being kept awake right now (server/keepawake.ts). */
+export interface KeepAwakeStatus {
+  /** the wake lock is held now */
+  held: boolean;
+  /** this computer can be kept awake (an older system, or the helper failed and is tried again later: false) */
+  available: boolean;
+  /** the screen is kept on too: Windows laptops with Modern Standby go to sleep when it turns off */
+  screen?: boolean;
+}
 
 export interface Settings {
   defaults: {
@@ -1316,6 +1327,8 @@ export interface Settings {
   /** An agent's chat window opens on its own terminal screen (its CLI's TUI) instead of the chat, where it has one.
    *  Each window can still switch. Off by default. */
   agentTui: boolean;
+  /** For the whole app, not one project. Off by default. */
+  keepAwake: KeepAwake;
   look: LookSetting;
   telegram: { chatId: string };
   maxToolSteps: number;
@@ -1802,6 +1815,8 @@ export interface AppState {
   dataDir: string;
   /** the desktop app started this server (files open with their own programs there) */
   desktop?: boolean;
+  /** whether the computer is kept awake now (Settings › Keep computer awake); an older server: missing */
+  awake?: KeepAwakeStatus;
 }
 
 // ---------- skills and presets ----------

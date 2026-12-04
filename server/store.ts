@@ -88,6 +88,7 @@ const DEFAULT_SETTINGS: Settings = {
   brainAccess: 'full',
   sessionSearch: false,
   agentTui: false,
+  keepAwake: 'off',
   look: {
     theme: 'system',
     scale: 100,

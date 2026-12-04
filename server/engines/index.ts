@@ -526,6 +526,8 @@ const steering = new Set<string>();
 
 /** Whether this run is going now (in this dashboard). */
 export const runActive = (runId: string): boolean => active.has(runId);
+/** Whether any agent or the Brain is working now, in any project. */
+export const anyRunActive = (): boolean => active.size > 0;
 
 // (the Brain's own turns show in the Brain chat, not as an agent at work)
 const agentRuns = () => [...active.entries()].filter(([, r]) => r.agentId !== BRAIN_ID);
@@ -1812,6 +1814,9 @@ interface ChatLoop extends LoopInfo {
   runId: string | null;
 }
 const loops = new Map<string, ChatLoop>();
+
+/** Whether a /loop is going in any chat of any project (a timed one waits between its turns). */
+export const anyLoop = (): boolean => loops.size > 0;
 
 export function loopOf(chatId: string, projectId: string = here()): LoopInfo | null {
   const l = loops.get(chatKey(projectId, chatId));

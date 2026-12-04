@@ -16,6 +16,7 @@ import { newAgent } from '../../server/library.ts';
 import { chats, saveSettings, workflows } from '../../server/store.ts';
 import {
   activeRuns,
+  anyLoop,
   askAgent,
   editQueued,
   loopOf,
@@ -275,6 +276,8 @@ describe('steering an agent chat: a message while it works', () => {
     const a = agent('Looper');
     const c = chats.create(a.id);
     startLoop(a, c, { text: 'improve the tests', every: null, times: 2 });
+    // (Keep computer awake counts a loop as work, between its turns too)
+    expect(anyLoop()).toBe(true);
     await until(() => waiting.length > 0);
     const cut = waiting.shift()!;
     await steerChat(a, c, 'focus on the parser');
@@ -284,6 +287,7 @@ describe('steering an agent chat: a message while it works', () => {
     await until(() => !running(c.id) && !loopOf(c.id));
     expect(userTexts(a.id, c.id)).toEqual(['improve the tests', 'focus on the parser', 'improve the tests']);
     expect(chats.get(a.id, c.id)!.items.some((i) => i.type === 'meta' && i.text.startsWith('Loop done'))).toBe(true);
+    expect(anyLoop()).toBe(false);
     cut.release();
   });
 

@@ -33,6 +33,8 @@ export interface TerminalSession extends Terminal {
   /** Claude Code saved that conversation (once true, it stays so), and when that was last looked for */
   saved?: boolean;
   savedLooked?: number;
+  /** when it last printed something */
+  lastOutput?: number;
   /** the agent's chat whose Claude Code conversation it carries on: what is said here goes back into that chat */
   chatId?: string;
   /** how far into the conversation's file the chat has been given what was said */
@@ -72,6 +74,20 @@ export function send(ws: Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'clos
   if (ws.bufferedAmount > MAX_BEHIND) return void ws.close(4008, 'fell behind');
   ws.send(d);
 }
+
+/** Whether one of these is an agent's own terminal (its program's screen) that printed something within `ms`: its
+ *  program is likely working. (Keep computer awake: work there runs outside the dashboard's runs.) */
+export function agentPrintedWithin(
+  list: Iterable<Pick<TerminalSession, 'agentId' | 'exited' | 'lastOutput'>>,
+  ms: number,
+  now = Date.now(),
+): boolean {
+  for (const s of list)
+    if (s.agentId && !s.exited && s.lastOutput !== undefined && now - s.lastOutput < ms) return true;
+  return false;
+}
+/** An agent's terminal printed something within `ms` (default a minute). */
+export const agentTerminalBusy = (ms = 60_000): boolean => agentPrintedWithin(sessions.values(), ms);
 
 /** A terminal's process id (for checks that it really ended). */
 export const terminalPid = (id: string): number | null => sessions.get(id)?.pty.pid ?? null;
@@ -392,6 +408,7 @@ async function openTerminal({
     chats.save(fresh);
   }
   p.onData((d) => {
+    s.lastOutput = Date.now();
     s.buffer += d;
     if (s.buffer.length > MAX_BUFFER) s.buffer = s.buffer.slice(-MAX_BUFFER);
     for (const ws of s.clients) send(ws, d);

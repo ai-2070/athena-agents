@@ -21,6 +21,7 @@ import { listApprovals } from '../approvals.ts';
 import { aboutInfo } from '../about.ts';
 import { overview } from '../overview.ts';
 import { toolStats } from '../toolstats.ts';
+import { keepAwakeStatus } from '../keepawake.ts';
 import { codexModelList } from '../models.ts';
 import { PROVIDERS, listModels } from '../providers.ts';
 import { gateways as gatewaySupervisor } from '../gateways/supervisor.ts';
@@ -62,6 +63,7 @@ export function appState(): AppState {
     home: HOME,
     dataDir: dataPath(),
     desktop: !!process.env.DASH_DESKTOP,
+    awake: keepAwakeStatus(),
   };
 }
 
