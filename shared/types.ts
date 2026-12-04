@@ -1290,8 +1290,10 @@ export type KeepAwake = 'on' | 'agent' | 'off';
 export interface KeepAwakeStatus {
   /** the wake lock is held now */
   held: boolean;
-  /** this computer can be kept awake (an older system, or the helper failed to start: false) */
+  /** this computer can be kept awake (an older system, or the helper failed and is tried again later: false) */
   available: boolean;
+  /** the screen is kept on too: Windows laptops with Modern Standby go to sleep when it turns off */
+  screen?: boolean;
 }
 
 export interface Settings {
