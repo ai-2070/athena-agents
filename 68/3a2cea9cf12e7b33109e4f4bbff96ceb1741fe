@@ -1,0 +1,41 @@
+server/taskboard.ts
+  s_d0c533d76348fa::t_3d522ba12111c6 335-339
+server/workruns.ts
+  s_d0c533d76348fa::t_2dcde0521e1788 41-44,189
+  s_d0c533d76348fa::t_3372794c8e957a 1-40,45-188,190-262
+tests/server/workruns.test.ts
+  s_d0c533d76348fa::t_cfab9152a90580 1-54,56-63,73-126,131-148,150-201
+  s_d0c533d76348fa::t_2dcde0521e1788 55,64-72,127-130,149
+server/index.ts
+  s_d0c533d76348fa::t_2f70fb830d7c14 51,851
+tests/server/setup.ts
+  s_d0c533d76348fa::t_3d522ba12111c6 49-50
+server/boardwork.ts
+  s_d0c533d76348fa::t_3d522ba12111c6 31,480-481,521-522
+AGENTS.md
+  s_d0c533d76348fa::t_0eed21972d88c0 53-56
+docs/guide.md
+  s_d0c533d76348fa::t_0eed21972d88c0 220
+package.json
+  s_d0c533d76348fa::t_6ba3eaa572f9c4 91
+docs/internal/plans/VERCEL_BOARD_RUNS_2026-12-04.md
+  s_d0c533d76348fa::t_65ae8567fdadd5 1-70
+bun.lock
+  s_d0c533d76348fa::t_666959463229a4 36,548-554,760-761,808-809,864-865,896-897,1002-1003,1070-1071,1106-1107,1122-1123,1130-1131,1266-1267,1296-1297,1426-1429,1450-1451,1466-1469
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "683a2cea9cf12e7b33109e4f4bbff96ceb1741fe",
+  "prompts": {},
+  "sessions": {
+    "s_d0c533d76348fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6ea19813-04dc-44f9-8f63-b006d64bb42f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
