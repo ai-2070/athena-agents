@@ -1440,7 +1440,7 @@ function ModelSection({ a }: { a: Agent }) {
           <div className="hint">{mi.where}</div>
         </div>
       </div>
-      <div className="grid grid-cols-[90px_1fr] items-center gap-2 [&_.model-chip]:[justify-self:start]">
+      <div className="grid grid-cols-[90px_minmax(0,1fr)] items-center gap-2 [&_.model-chip]:max-w-full [&_.model-chip]:[justify-self:start]">
         <span className="hint">Switch</span>
         <DomNode
           as="span"
@@ -1450,7 +1450,7 @@ function ModelSection({ a }: { a: Agent }) {
         />
       </div>
       {a.engine === 'claude-code' ? (
-        <div className="grid grid-cols-[90px_1fr] items-center gap-2">
+        <div className="grid grid-cols-[90px_minmax(0,1fr)] items-center gap-2">
           <span className="hint">Sign in with</span>
           <SelectControl
             className="py-1.5 text-[13px]"

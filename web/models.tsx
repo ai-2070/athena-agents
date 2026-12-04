@@ -307,7 +307,8 @@ function ChipFace({
           }
         />
       )}
-      <span>{label}</span>
+      {/* (the name gives way first when the chip is squeezed) */}
+      <span className="min-w-0 truncate">{label}</span>
       <EffortTag effort={effort} />
       {latest ? <span className="model-latest">latest</span> : null}
       <Icon name="chevron-down" size={12} />
