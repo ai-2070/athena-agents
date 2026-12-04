@@ -4,11 +4,11 @@ import { randomUUID } from 'node:crypto';
 import pty from '@lydell/node-pty';
 import type { IPty } from '@lydell/node-pty';
 import type { WebSocket } from 'ws';
-import type { Agent, Terminal } from '../shared/types.ts';
+import type { Agent, Chat, Terminal } from '../shared/types.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { which, uid, IS_WIN, HOME, shimTarget, dataPath, ensureDir } from './util.ts';
-import { activeProject, emit, log } from './store.ts';
+import { activeProject, chats, emit, log, projectById, withProject } from './store.ts';
 import { prepareFiles, claudeArgs, claudeEnv } from './engines/claude.ts';
 import { hermesArgs } from './engines/hermes.ts';
 import { codexLaunch, terminalPromptFile } from './engines/codex.ts';
@@ -16,7 +16,8 @@ import { terminalArgs as piTerminalArgs } from './engines/pi.ts';
 import { bridgeEnv } from './engines/cli.ts';
 import { openclawTerminalArgs } from './engines/openclaw.ts';
 import { terminalLaunch as opencodeTerminal } from './engines/opencode.ts';
-import { buildSystemPrompt } from './engines/index.ts';
+import { buildSystemPrompt, isChatBusy, liveChat, onChatTurn } from './engines/index.ts';
+import { addTranscript, claudeTranscript, readTranscript, transcriptSize } from './claude-transcript.ts';
 import { withPtyReader } from './ptyread.ts';
 import { workspaceOf } from './tools.ts';
 
@@ -32,6 +33,10 @@ export interface TerminalSession extends Terminal {
   /** Claude Code saved that conversation (once true, it stays so), and when that was last looked for */
   saved?: boolean;
   savedLooked?: number;
+  /** the agent's chat whose Claude Code conversation it carries on: what is said here goes back into that chat */
+  chatId?: string;
+  /** how far into the conversation's file the chat has been given what was said */
+  transcriptAt?: number;
 }
 
 export interface CreateTerminalOptions {
@@ -47,6 +52,9 @@ export interface CreateTerminalOptions {
    *  on one that ended): it is ended first, and a Claude Code conversation carries on in the new one when both are
    *  Claude Code */
   replaces?: string | null;
+  /** the agent's chat it opens from (a Claude Code agent): it carries on that chat's conversation, and what is said in
+   *  it goes back into the chat */
+  chat?: Chat | null;
 }
 
 const sessions = new Map<string, TerminalSession>();
@@ -82,11 +90,12 @@ function resumable(s: TerminalSession): boolean {
 
 export function listTerminals(): Terminal[] {
   return [...sessions.values()].map((s) => {
-    const { id, title, agentId, launch, createdAt, exited, exitCode, command, projectId } = s;
+    const { id, title, agentId, launch, createdAt, exited, exitCode, command, projectId, chatId } = s;
     return {
       id,
       title,
       agentId,
+      ...(chatId ? { chatId } : {}),
       ...(launch ? { launch } : {}),
       ...(resumable(s) ? { resumes: true } : {}),
       createdAt,
@@ -98,17 +107,69 @@ export function listTerminals(): Terminal[] {
   });
 }
 
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Claude Code saved this conversation (it does once something was said): only then can --resume open it. */
-export function claudeSessionSaved(id: string): boolean {
-  if (!SESSION_ID.test(id)) return false;
-  const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude'), 'projects');
+export const claudeSessionSaved = (id: string): boolean => claudeTranscript(id) !== null;
+
+/** What was said in a terminal since the chat it carries on last heard, added to that chat (`chat`: the copy to add
+ *  to, else the saved one, saved again). ended: the terminal is ending, so a tool it was still using never finishes.
+ *  Returns whether the chat changed. */
+function bringBack(s: TerminalSession, { chat, ended = false }: { chat?: Chat; ended?: boolean } = {}): boolean {
+  if (!s.chatId || !s.claudeSession || !s.agentId) return false;
+  const { text, next } = readTranscript(s.claudeSession, s.transcriptAt || 0);
+  s.transcriptAt = next;
+  const add = (c: Chat): boolean => {
+    let changed = !!text && addTranscript(c.items, text) > 0;
+    const first = c.items.find((i) => i.type === 'user');
+    if (changed && c.title === 'New chat' && first?.type === 'user')
+      c.title = first.text.replace(/\s+/g, ' ').slice(0, 60);
+    if (ended)
+      for (const it of c.items)
+        if (it.type === 'tool' && it.status === 'running') {
+          Object.assign(it, { status: 'error', isError: true, result: '(stopped)' });
+          changed = true;
+        }
+    return changed;
+  };
+  if (chat) return add(chat);
+  if (!text && !ended) return false;
+  const { agentId, chatId } = s;
   try {
-    return fs.readdirSync(projects).some((d) => fs.existsSync(path.join(projects, d, `${id}.jsonl`)));
-  } catch {
+    return withProject(projectById(s.projectId || activeProject().id), () => {
+      // (a run writing to the chat has the copy to add to, and its own tools going: it saves it)
+      const live = liveChat(chatId);
+      const c = live || chats.get(agentId, chatId);
+      if (!c || !(live ? text && addTranscript(c.items, text) > 0 : add(c))) return false;
+      if (!live) chats.save(c);
+      emit('chat-note', { agentId, chatId, projectId: s.projectId });
+      return true;
+    });
+  } catch (e) {
+    log('terminal', `Couldn't add what was said in the terminal to its chat: ${e instanceof Error ? e.message : e}`);
     return false;
   }
 }
+
+/** The chat shows what was said in its terminal so far (the tab switched back to the chat). */
+export function syncTerminal(id: string): boolean {
+  const s = sessions.get(id);
+  return !!s && bringBack(s);
+}
+
+// A message sent in a chat whose conversation a terminal carries on: the chat takes it back first (what was said
+// there, then the terminal is ended), so one program at a time writes the conversation. Opening the terminal again
+// carries it on with the chat's turns too.
+onChatTurn((projectId, chat) => {
+  const s = [...sessions.values()].find(
+    (x) => x.chatId === chat.id && x.agentId === chat.agentId && x.projectId === projectId,
+  );
+  if (!s) return null;
+  bringBack(s, { chat, ended: true });
+  // (nothing said in it yet: no conversation to carry on)
+  if (s.claudeSession && chat.sessionId === s.claudeSession && !claudeSessionSaved(s.claudeSession))
+    chat.sessionId = null;
+  delete s.chatId;
+  return endTerminal(s);
+});
 
 /** What a terminal starts for a command: the program and its arguments (see the .cmd note below). */
 export function ptyCommand(command: string, args: string[]): { file: string; argv: string[] } {
@@ -179,6 +240,7 @@ async function openTerminal({
   cols,
   rows,
   replaces = null,
+  chat = null,
 }: CreateTerminalOptions): Promise<{ id: string; title: string }> {
   let cmd: string;
   let argv: string[] = [];
@@ -193,15 +255,39 @@ async function openTerminal({
   const replaced = old && agent && old.agentId === agent.id && old.projectId === activeProject().id ? old : undefined;
   let claudeSession: string | undefined;
   let resumed = false;
+  // the chat whose conversation it carries on (see CreateTerminalOptions.chat)
+  let chatId: string | undefined;
   if (kind === 'agent' && agent) {
     dir = workspaceOf(agent);
     if (agent.engine === 'claude-code') {
+      const mine = chat && chat.agentId === agent.id && !chat.teamId && !chat.conversationId ? chat : null;
+      if (mine) {
+        // one program at a time writes a conversation: the chat's own terminal if it has one, never a second
+        const open = [...sessions.values()].find(
+          (x) => x.chatId === mine.id && x !== replaced && x.projectId === activeProject().id && !x.exited,
+        );
+        if (open) return { id: open.id, title: open.title };
+        if (isChatBusy(mine.id))
+          throw new Error(
+            `${agent.name} is still answering in this chat. Wait for it or stop it, then open the terminal.`,
+          );
+      }
       const files = prepareFiles(agent, buildSystemPrompt(agent), '', fileTag);
       cmd = 'claude';
       argv = claudeArgs(agent, { ...files, interactive: true });
       env = claudeEnv(agent);
+      // the chat's conversation, when Claude Code has it; a chat with nothing said yet takes the terminal's new one.
+      // (a chat whose conversation is gone, or was on another engine, keeps its own: the terminal starts afresh)
+      const said = mine?.items.some((i) => i.type === 'user' || i.type === 'assistant');
+      const theirs =
+        mine?.sessionId && mine.sessionEngine === 'claude-code' && claudeSessionSaved(mine.sessionId)
+          ? mine.sessionId
+          : undefined;
+      if (mine && (theirs || !said)) chatId = mine.id;
+      else if (replaced?.chatId) chatId = replaced.chatId;
       // its own session id, so a restart on another model carries on with the same conversation
-      const earlier = replaced?.claudeSession;
+      const earlier =
+        replaced?.claudeSession && claudeSessionSaved(replaced.claudeSession) ? replaced.claudeSession : theirs;
       if (earlier && claudeSessionSaved(earlier)) {
         claudeSession = earlier;
         resumed = true;
@@ -292,7 +378,19 @@ async function openTerminal({
       : {}),
     // (a conversation carried on is saved already)
     ...(claudeSession ? { claudeSession, ...(resumed ? { saved: true } : {}) } : {}),
+    // (the chat has heard what was said before it starts)
+    ...(chatId && claudeSession ? { chatId, transcriptAt: transcriptSize(claudeSession) } : {}),
   };
+  // a chat with nothing said yet carries on the terminal's conversation from now on
+  // (read again: a terminal it replaced may have just added to it)
+  const fresh = chatId && claudeSession && chat?.id === chatId ? chats.get(chat.agentId, chatId) : null;
+  if (fresh && fresh.sessionId !== claudeSession) {
+    fresh.sessionId = claudeSession!;
+    fresh.sessionEngine = 'claude-code';
+    delete fresh.reseed;
+    delete fresh.context;
+    chats.save(fresh);
+  }
   p.onData((d) => {
     s.buffer += d;
     if (s.buffer.length > MAX_BUFFER) s.buffer = s.buffer.slice(-MAX_BUFFER);
@@ -301,6 +399,7 @@ async function openTerminal({
   p.onExit(({ exitCode }) => {
     s.exited = true;
     s.exitCode = exitCode;
+    bringBack(s, { ended: true });
     const msg = `\r\n\x1b[90m[process exited with code ${exitCode}]\x1b[0m\r\n`;
     s.buffer += msg;
     for (const ws of s.clients) if (ws.readyState === 1) ws.send(msg);
@@ -400,6 +499,7 @@ export function closeTerminal(id: string): boolean {
       /* gone */
     }
   for (const ws of s.clients) ws.close();
+  bringBack(s, { ended: true });
   if (s.agentId && s.fileTag) removeFiles(s.agentId, s.fileTag);
   sessions.delete(id);
   emit('terminals');

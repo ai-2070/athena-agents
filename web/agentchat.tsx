@@ -3,7 +3,8 @@
 // on, and a composer with Stop. Its earlier chats open beside its tasks; the bar above starts a new one, opens its MEMORY.md or the full page.
 // An agent whose program has a terminal screen of its own (Claude Code, Codex…) can switch the tab to it and back
 // (Settings › Agent windows picks which one a tab opens on). The terminal is the agent's one on the Terminals page:
-// it keeps running when the tab switches back or closes, and opening it again picks it up.
+// it keeps running when the tab switches back or closes, and opening it again picks it up. A Claude Code agent's
+// terminal carries on the chat's own conversation: what is said in either shows in the other (terminals.ts).
 // React; renderAgentChat() puts it into the window's tab (plain DOM) and hands back focus and destroy.
 import { StrictMode, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createAppRoot } from './ui/root.tsx';
@@ -64,12 +65,15 @@ interface FocusAsk {
 function AgentTerminal({
   agentId,
   agent,
+  chatId,
   projectId,
   onFail,
   onOpen,
   edge,
 }: {
   agentId: string;
+  /** the chat shown in the tab: a Claude Code terminal carries on its conversation (its own terminal, not another) */
+  chatId: string | null;
   /** the agent as it is now: a terminal started on other settings offers a restart on these */
   agent: Agent;
   projectId?: string;
@@ -91,6 +95,8 @@ function AgentTerminal({
     seen.current = false;
     setId(null);
     const replaces = fresh.replaces;
+    // (a Claude Code one carries on a chat's conversation: only that chat's own will do)
+    const linked = agent.engine === 'claude-code';
     const open = fresh.restart
       ? null
       : state.data?.terminals?.find(
@@ -98,17 +104,23 @@ function AgentTerminal({
             t.agentId === agentId &&
             !t.exited &&
             t.id !== replaces &&
+            (linked ? t.chatId === chatId : true) &&
             (t.projectId || state.data?.project?.id) === project,
         );
     if (open) {
       setId(open.id);
       return;
     }
-    const key = `${project}\n${agentId}\n${replaces || ''}`;
+    const key = `${project}\n${agentId}\n${replaces || ''}\n${chatId || ''}`;
     let made = starting.get(key);
     if (!made) {
       made = attempt(() =>
-        rpcAt(at).terminals.create({ kind: 'agent', agentId, ...(replaces ? { replaces } : {}) }),
+        rpcAt(at).terminals.create({
+          kind: 'agent',
+          agentId,
+          ...(replaces ? { replaces } : {}),
+          ...(chatId ? { chatId } : {}),
+        }),
       ).then((t) => t?.id || null);
       starting.set(key, made);
       void made.finally(() => starting.get(key) === made && starting.delete(key));
@@ -121,7 +133,7 @@ function AgentTerminal({
     });
     return () => void (live = false);
     // (onFail changes with every draw of the tab; what to open doesn't)
-  }, [agentId, at, project, fresh]);
+  }, [agentId, at, project, fresh, chatId]);
   // (the bar's Full page link opens this terminal on the Terminals page)
   useEffect(() => onOpen(id), [id]);
   const info = id ? d?.terminals?.find((t) => t.id === id) : undefined;
@@ -267,6 +279,26 @@ function AgentChatPane({
     return true;
   };
   const chats = { load: listChats, onOpen: (c: ChatListItem) => openOne(c.id), onRemove: removeOne };
+  // a Claude Code terminal carries on the chat's conversation: a tab with no chat yet makes one for it to carry on
+  const needsChat = tui && !!pick && !chatId && agent?.engine === 'claude-code';
+  const making = useRef(false);
+  useEffect(() => {
+    if (!needsChat || making.current) return;
+    making.current = true;
+    void attempt(() => rpcAt(at).agents.chats.create({ id: agentId })).then((c) => {
+      making.current = false;
+      if (c?.id) openOne(c.id);
+      else setTui(false);
+    });
+  }, [needsChat]);
+  // back to the chat: it shows what was said in the terminal meanwhile
+  const switchView = () => {
+    if (tui && termId)
+      void rpcAt(at)
+        .terminals.sync({ id: termId })
+        .catch(() => {});
+    setTui(!tui);
+  };
   const chip = useMemo(
     () => (agent ? modelChip(agent, { compact: true, at }) : null),
     [agent?.id, agent?.model, agent?.engine, agent?.provider, at],
@@ -285,7 +317,7 @@ function AgentChatPane({
             variant="ghost"
             className="agent-tui-switch"
             title={tui ? 'Back to the chat' : `Open ${agent?.name || 'the agent'}'s own terminal screen here`}
-            onClick={() => setTui(!tui)}
+            onClick={switchView}
           >
             <Icon name={tui ? 'message-square' : 'terminal'} size={13} />
             {tui ? 'Chat' : 'Terminal'}
@@ -318,10 +350,11 @@ function AgentChatPane({
           </ButtonLink>
         )}
       </div>
-      {tui && agent ? (
+      {tui && agent && pick && !needsChat ? (
         <AgentTerminal
           agentId={agentId}
           agent={agent}
+          chatId={chatId}
           projectId={projectId}
           onFail={() => setTui(false)}
           onOpen={setTermId}

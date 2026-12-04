@@ -254,14 +254,24 @@ describe('the agent tab', () => {
 describe("the agent tab's terminal", () => {
   const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
   let made: unknown[];
-  const stub = () => {
+  let synced: string[];
+  // (the agent's latest chat is c1: a Claude Code terminal carries on its conversation)
+  const stub = ({ chats = [{ id: 'c1', title: 'Chat' }] }: { chats?: unknown[] } = {}) => {
     made = [];
+    synced = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
       if (url === '/api/terminals' && init.method === 'POST') {
         made.push(JSON.parse(String(init.body)));
         return json({ id: 't-new', title: 'Coder' });
       }
-      return json(url.endsWith('/chats') || url.endsWith('/commands') ? [] : {});
+      if (url.endsWith('/sync')) {
+        synced.push(url);
+        return json({ ok: true });
+      }
+      if (url === '/api/agents/a1/chats' && init.method === 'POST')
+        return json({ id: 'c-made', title: 'New chat', items: [] });
+      if (/\/chats\/c[\w-]+$/.test(url)) return json({ id: url.split('/').pop(), title: 'Chat', items: [] });
+      return json(url.endsWith('/chats') ? chats : url.endsWith('/commands') ? [] : {});
     });
   };
   const button = (el: HTMLElement, text: string) =>
@@ -290,7 +300,7 @@ describe("the agent tab's terminal", () => {
     expect(shown(el)).toBeNull();
     await act(async () => button(el, 'Terminal')!.click());
     for (let i = 0; i < 50 && !shown(el); i++) await settle();
-    expect(made).toEqual([{ kind: 'agent', agentId: 'a1' }]);
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', chatId: 'c1' }]);
     expect(shown(el)).toBe('terminal t-new');
     expect(button(el, 'New chat')).toBeUndefined();
     expect(el.querySelector('a[title="Open the terminal on the Terminals page"]')!.getAttribute('href')).toBe(
@@ -299,14 +309,43 @@ describe("the agent tab's terminal", () => {
     await act(async () => button(el, 'Chat')!.click());
     expect(shown(el)).toBeNull();
     expect(button(el, 'New chat')).toBeDefined();
+    // (the chat shows what was said in the terminal meanwhile)
+    expect(synced).toEqual(['/api/terminals/t-new/sync']);
+    act(() => tab.destroy());
+  });
+
+  it("a Claude Code agent's terminal is the chat's own: one open for another chat, or none, isn't picked up", async () => {
+    state.data = data(true, [
+      { id: 't-loose', agentId: 'a1', exited: false, projectId: 'p1' },
+      { id: 't-c2', agentId: 'a1', chatId: 'c2', exited: false, projectId: 'p1' },
+    ]);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', chatId: 'c1' }]);
+    expect(shown(el)).toBe('terminal t-new');
+    act(() => tab.destroy());
+  });
+
+  it('a tab with no chat yet makes one for the terminal to carry on', async () => {
+    state.data = data(true);
+    stub({ chats: [] });
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', chatId: 'c-made' }]);
+    expect(shown(el)).toBe('terminal t-new');
     act(() => tab.destroy());
   });
 
   it('opens on the terminal when that is the default, picking up the one already open', async () => {
     state.data = data(true, [
-      { id: 't-old', agentId: 'a1', exited: true, projectId: 'p1' },
+      { id: 't-old', agentId: 'a1', chatId: 'c1', exited: true, projectId: 'p1' },
       { id: 't-other', agentId: 'a1', exited: false, projectId: 'p9' },
-      { id: 't-open', agentId: 'a1', exited: false, projectId: 'p1' },
+      { id: 't-open', agentId: 'a1', chatId: 'c1', exited: false, projectId: 'p1' },
     ]);
     stub();
     const el = document.createElement('div');
@@ -323,6 +362,7 @@ describe("the agent tab's terminal", () => {
       {
         id: 't-open',
         agentId: 'a1',
+        chatId: 'c1',
         exited: false,
         projectId: 'p1',
         launch: { engine: 'claude-code', model: 'haiku', effort: '' },
@@ -340,7 +380,7 @@ describe("the agent tab's terminal", () => {
     expect(bar.textContent).toContain('the conversation carries on');
     await act(async () => button(el, 'Restart')!.click());
     for (let i = 0; i < 50 && shown(el) !== 'terminal t-new'; i++) await settle();
-    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', replaces: 't-open' }]);
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', replaces: 't-open', chatId: 'c1' }]);
     expect(shown(el)).toBe('terminal t-new');
     act(() => tab.destroy());
   });
@@ -350,6 +390,7 @@ describe("the agent tab's terminal", () => {
       {
         id: 't-open',
         agentId: 'a1',
+        chatId: 'c1',
         exited: false,
         projectId: 'p1',
         launch: { engine: 'claude-code', model: 'haiku', effort: '' },
@@ -369,6 +410,7 @@ describe("the agent tab's terminal", () => {
       {
         id: 't-open',
         agentId: 'a1',
+        chatId: 'c1',
         exited: false,
         projectId: 'p1',
         // (Claude Code's least effort is low: minimal goes as low)
@@ -387,7 +429,7 @@ describe("the agent tab's terminal", () => {
   });
 
   it('Start again picks up the terminal another tab started in its place, rather than a second one', async () => {
-    const live = { id: 't-open', agentId: 'a1', exited: false, projectId: 'p1' };
+    const live = { id: 't-open', agentId: 'a1', chatId: 'c1', exited: false, projectId: 'p1' };
     state.data = data(true, [live]);
     stub();
     const el = document.createElement('div');
@@ -408,20 +450,20 @@ describe("the agent tab's terminal", () => {
   });
 
   it('Start again on one that ended, with none open, starts a new one in its place', async () => {
-    state.data = data(true, [{ id: 't-open', agentId: 'a1', exited: false, projectId: 'p1' }]);
+    state.data = data(true, [{ id: 't-open', agentId: 'a1', chatId: 'c1', exited: false, projectId: 'p1' }]);
     stub();
     const el = document.createElement('div');
     document.body.append(el);
     const tab = renderAgentChat(el, 'a1');
     for (let i = 0; i < 50 && !shown(el); i++) await settle();
     await act(async () => {
-      state.data = data(true, [{ id: 't-open', agentId: 'a1', exited: true, projectId: 'p1' }]);
+      state.data = data(true, [{ id: 't-open', agentId: 'a1', chatId: 'c1', exited: true, projectId: 'p1' }]);
       for (const f of state.listeners) f(state.data);
     });
     await act(async () => button(el, 'Start again')!.click());
     for (let i = 0; i < 50 && shown(el) !== 'terminal t-new'; i++) await settle();
     // (the server closes the ended one, and a saved Claude Code conversation carries on)
-    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', replaces: 't-open' }]);
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', replaces: 't-open', chatId: 'c1' }]);
     expect(shown(el)).toBe('terminal t-new');
     act(() => tab.destroy());
   });
@@ -438,7 +480,8 @@ describe("the agent tab's terminal", () => {
         if (!body.replaces) await new Promise<void>((r) => (release = r));
         return json({ id: body.replaces ? 't-restarted' : 't-slow', title: 'Coder' });
       }
-      return json(url.endsWith('/chats') || url.endsWith('/commands') ? [] : {});
+      if (url.endsWith('/chats/c1')) return json({ id: 'c1', title: 'Chat', items: [] });
+      return json(url.endsWith('/chats') ? [{ id: 'c1', title: 'Chat' }] : url.endsWith('/commands') ? [] : {});
     });
     const one = document.createElement('div');
     document.body.append(one);
@@ -449,6 +492,7 @@ describe("the agent tab's terminal", () => {
       {
         id: 't-open',
         agentId: 'a1',
+        chatId: 'c1',
         exited: false,
         projectId: 'p1',
         launch: { engine: 'claude-code', model: 'haiku', effort: '' },
@@ -461,8 +505,8 @@ describe("the agent tab's terminal", () => {
     await act(async () => button(two, 'Restart')!.click());
     for (let i = 0; i < 50 && shown(two) !== 'terminal t-restarted'; i++) await settle();
     expect(posts).toEqual([
-      { kind: 'agent', agentId: 'a1' },
-      { kind: 'agent', agentId: 'a1', replaces: 't-open' },
+      { kind: 'agent', agentId: 'a1', chatId: 'c1' },
+      { kind: 'agent', agentId: 'a1', replaces: 't-open', chatId: 'c1' },
     ]);
     expect(shown(two)).toBe('terminal t-restarted');
     await act(async () => release());
@@ -477,6 +521,7 @@ describe("the agent tab's terminal", () => {
       {
         id: 't-open',
         agentId: 'a1',
+        chatId: 'c1',
         exited: false,
         projectId: 'p1',
         launch: { engine: 'claude-code', model: 'sonnet', effort: '' },
