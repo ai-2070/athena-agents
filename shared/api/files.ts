@@ -19,6 +19,11 @@ export const files = {
   /** Shows it in Explorer or Finder; open: with its own program (the desktop app). */
   reveal: oc.route({ method: 'POST', path: '/files/reveal' }).input(onePath).output(ok),
   open: oc.route({ method: 'POST', path: '/files/open' }).input(onePath).output(ok),
+  /** Opens a web link in the default browser (the desktop app, whose window doesn't open links itself). */
+  openLink: oc
+    .route({ method: 'POST', path: '/files/open-link' })
+    .input(z.object({ url: z.string({ error: 'url must be a web link.' }) }))
+    .output(ok),
 };
 
 export const uploads = {

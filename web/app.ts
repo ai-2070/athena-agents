@@ -42,6 +42,7 @@ import { mountDrawerQuestions } from './questions.tsx';
 import { guardPageDrops } from './attach.tsx';
 import { applyLook, applySavedLook } from './look.ts';
 import { autosizeTextareas } from './autosize.ts';
+import { followDesktopLinks } from './desktoplinks.ts';
 import { navLimits, panelSwitch, sidebarPanel } from './navlimits.tsx';
 import { gatewayStatusLinks } from './gateway-status.ts';
 
@@ -500,6 +501,8 @@ onEvent((ev) => {
 window.addEventListener('hashchange', route);
 // files dropped where nothing takes them must not open in the tab (from the start, not once the state loads)
 guardPageDrops();
+// the desktop app: links that leave the page open in the default browser
+followDesktopLinks();
 await refreshState();
 if (state.data?.settings?.look) applyLook(state.data.settings.look);
 connectEvents();

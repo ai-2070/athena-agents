@@ -83,6 +83,24 @@ export function reveal(p: unknown): void {
   revealInShell(real);
 }
 
+/** Opens a web link in the default browser: the desktop app's page asks, as its window doesn't open links in the
+ *  browser itself. Only there (a browser opens its own links), and only http and https: never a file or another
+ *  scheme that could run something. */
+export function openLink(url: unknown): void {
+  if (!process.env.DASH_DESKTOP)
+    throw Object.assign(new Error('Links open from here only in the desktop app.'), { status: 404 });
+  const text = String(url ?? '');
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(text);
+  } catch {
+    /* not a link */
+  }
+  if (!parsed || !/^https?:$/.test(parsed.protocol) || text.length > 4096 || /[\s]/.test(text))
+    throw Object.assign(new Error('Only web links (http or https) open from here.'), { status: 400 });
+  openWithShell(parsed.href);
+}
+
 /** Opens the file with its default program (a folder in Explorer / Finder). Programs and scripts are
  *  never started this way: agents write files here, and opening one must not run it. */
 export function open(p: unknown): void {

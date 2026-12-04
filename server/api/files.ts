@@ -33,6 +33,7 @@ export const filesRouter = f.router({
   info: f.info.handler(({ input }) => files.fileInfo(input.paths)),
   reveal: f.reveal.handler(({ input }) => (files.reveal(input.path), { ok: true as const })),
   open: f.open.handler(({ input }) => (files.open(input.path), { ok: true as const })),
+  openLink: f.openLink.handler(({ input }) => (files.openLink(input.url), { ok: true as const })),
 });
 
 export const uploadsRouter = u.router({

@@ -60,6 +60,10 @@ Quitting closes the server's stdin. With `DASH_DESKTOP` set, the server takes th
 
 The window only shows the dashboard and its start page. Other `http(s)`/`mailto` links and every new
 window (`target=_blank`, `window.open`) open in the default browser; other schemes (`file:`…) are dropped.
+On macOS those new windows did nothing, so the page doesn't rely on the window for web links: in the app
+(`desktop` in the app state) a web link that opens a new tab or leaves the page, and `window.open`, go to
+`POST /api/files/open-link` (`web/desktoplinks.ts`), and the server opens the `http(s)` link in the default browser.
+That route answers only in the desktop app.
 A second launch shows and focuses the open window. Size and position are remembered.
 
 ### What the window takes from Settings › Appearance
