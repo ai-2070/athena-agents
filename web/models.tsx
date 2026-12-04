@@ -214,7 +214,7 @@ export const effortOf = (a: ModelTarget): Effort | '' =>
       : ''
     : effortFor(a.engine, a.effort, a.provider);
 /** "Claude Opus 5.5" or "Claude Opus 5.5 (high effort)" */
-const withEffort = (a: ModelTarget) => {
+export const withEffort = (a: ModelTarget): string => {
   const e = effortOf(a);
   return `${modelInfo(a).name}${e ? ` (${EFFORT_NAMES[e].toLowerCase()} effort)` : ''}`;
 };

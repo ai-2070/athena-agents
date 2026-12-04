@@ -1,5 +1,6 @@
 // Live terminals in the browser (like Agent Office's desks): PowerShell, Claude Code, Hermes, Orca or an agent.
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import pty from '@lydell/node-pty';
 import type { IPty } from '@lydell/node-pty';
 import type { WebSocket } from 'ws';
@@ -26,6 +27,8 @@ export interface TerminalSession extends Terminal {
   clients: Set<WebSocket>;
   /** what the names of its own files in runtime/<agent id> have in them (an agent's terminal) */
   fileTag?: string;
+  /** a Claude Code agent's terminal: its conversation's session id, so a restart can carry on with it */
+  claudeSession?: string;
 }
 
 export interface CreateTerminalOptions {
@@ -37,6 +40,9 @@ export interface CreateTerminalOptions {
   cwd?: string | null;
   cols?: number;
   rows?: number;
+  /** an agent's terminal this one takes the place of (a restart on the agent's new engine or model): it is closed,
+   *  and a Claude Code conversation carries on in the new one when both are Claude Code */
+  replaces?: string | null;
 }
 
 const sessions = new Map<string, TerminalSession>();
@@ -54,16 +60,31 @@ export function send(ws: Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'clos
 export const terminalPid = (id: string): number | null => sessions.get(id)?.pty.pid ?? null;
 
 export function listTerminals(): Terminal[] {
-  return [...sessions.values()].map(({ id, title, agentId, createdAt, exited, exitCode, command, projectId }) => ({
-    id,
-    title,
-    agentId,
-    createdAt,
-    exited,
-    exitCode,
-    command,
-    ...(projectId ? { projectId } : {}),
-  }));
+  return [...sessions.values()].map(
+    ({ id, title, agentId, launch, createdAt, exited, exitCode, command, projectId }) => ({
+      id,
+      title,
+      agentId,
+      ...(launch ? { launch } : {}),
+      createdAt,
+      exited,
+      exitCode,
+      command,
+      ...(projectId ? { projectId } : {}),
+    }),
+  );
+}
+
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Claude Code saved this conversation (it does once something was said): only then can --resume open it. */
+export function claudeSessionSaved(id: string): boolean {
+  if (!SESSION_ID.test(id)) return false;
+  const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude'), 'projects');
+  try {
+    return fs.readdirSync(projects).some((d) => fs.existsSync(path.join(projects, d, `${id}.jsonl`)));
+  } catch {
+    return false;
+  }
 }
 
 /** What a terminal starts for a command: the program and its arguments (see the .cmd note below). */
@@ -122,6 +143,7 @@ export function createTerminal({
   cwd = null,
   cols,
   rows,
+  replaces = null,
 }: CreateTerminalOptions): { id: string; title: string } {
   let cmd: string;
   let argv: string[] = [];
@@ -131,6 +153,10 @@ export function createTerminal({
   // the files an agent's terminal reads its brief and settings from are its own (another project's copy of the
   // agent, or a terminal opened later, writes its own), and go when it is closed
   const fileTag = `terminal-${uid()}`;
+  // the agent's terminal this one replaces: only one of the same agent, in the project this one opens in
+  const old = replaces ? sessions.get(replaces) : undefined;
+  const replaced = old && agent && old.agentId === agent.id && old.projectId === activeProject().id ? old : undefined;
+  let claudeSession: string | undefined;
   if (kind === 'agent' && agent) {
     dir = workspaceOf(agent);
     if (agent.engine === 'claude-code') {
@@ -138,6 +164,15 @@ export function createTerminal({
       cmd = 'claude';
       argv = claudeArgs(agent, { ...files, interactive: true });
       env = claudeEnv(agent);
+      // its own session id, so a restart on another model carries on with the same conversation
+      const earlier = replaced?.claudeSession;
+      if (earlier && claudeSessionSaved(earlier)) {
+        claudeSession = earlier;
+        argv.push('--resume', earlier);
+      } else {
+        claudeSession = randomUUID();
+        argv.push('--session-id', claudeSession);
+      }
     } else if (agent.engine === 'hermes') {
       cmd = 'hermes';
       argv = hermesArgs(agent, { interactive: true });
@@ -184,6 +219,8 @@ export function createTerminal({
     name ||= 'PowerShell';
   }
   if (!which(cmd) && !IS_WIN) throw new Error(`${cmd} was not found.`);
+  // (the old one ends first: a conversation carried on isn't written by two programs at once)
+  if (replaced) closeTerminal(replaced.id);
   const p = spawnPty(cmd, argv, { cwd: dir, env, cols, rows });
   const id = uid('t');
   const s: TerminalSession = {
@@ -198,7 +235,10 @@ export function createTerminal({
     exited: false,
     exitCode: null,
     projectId: activeProject().id,
-    ...(kind === 'agent' && agent ? { fileTag } : {}),
+    ...(kind === 'agent' && agent
+      ? { fileTag, launch: { engine: agent.engine, model: agent.model || '', effort: agent.effort || '' } }
+      : {}),
+    ...(claudeSession ? { claudeSession } : {}),
   };
   p.onData((d) => {
     s.buffer += d;

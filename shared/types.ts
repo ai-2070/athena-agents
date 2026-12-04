@@ -1681,10 +1681,19 @@ export interface Accounts {
   redditAppConfigured: boolean;
 }
 
+/** What an agent's terminal started with (its agent's settings then): a change since needs a restart to show. */
+export interface TerminalLaunch {
+  engine: EngineId;
+  model: string;
+  effort: string;
+}
+
 export interface Terminal {
   id: string;
   title: string;
   agentId: string | null;
+  /** an agent's terminal: the engine, model and effort it started with */
+  launch?: TerminalLaunch;
   createdAt: number;
   exited: boolean;
   exitCode: number | null;
