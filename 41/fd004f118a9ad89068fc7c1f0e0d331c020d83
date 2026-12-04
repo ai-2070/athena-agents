@@ -1,0 +1,36 @@
+docs/guide.md
+  s_1d5aa77445f15c::t_095412c4c8a5c7 13,264-277,574,576,584,586
+server/memories/memories.ts
+  s_1d5aa77445f15c::t_cb75bc3d621ba7 279-288
+web/memories.tsx
+  s_1d5aa77445f15c::t_cb75bc3d621ba7 230-242
+server/index.ts
+  s_1d5aa77445f15c::t_cb75bc3d621ba7 152
+server/api/memories.ts
+  s_1d5aa77445f15c::t_cb75bc3d621ba7 37
+shared/api/memories.ts
+  s_1d5aa77445f15c::t_cb75bc3d621ba7 60-64
+README.md
+  s_1d5aa77445f15c::t_095412c4c8a5c7 153
+tests/server/vector-memory.test.ts
+  s_1d5aa77445f15c::t_df1f0c47a0e42e 184-193
+  s_1d5aa77445f15c::t_66215e7b998594 194
+docs/internal/plans/MEM0_MEMORY_2026-11-19.md
+  s_1d5aa77445f15c::t_2c7085643419db 5,573-575,679-681
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "41fd004f118a9ad89068fc7c1f0e0d331c020d83",
+  "prompts": {},
+  "sessions": {
+    "s_1d5aa77445f15c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ac5b23d8-11ba-45f7-8608-a19811e4f4e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
