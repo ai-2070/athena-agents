@@ -17,6 +17,9 @@ export class RetryingFdReader extends Readable {
   private wait = MIN_WAIT;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private reading = false;
+  // a read is under way: the descriptor is closed once it comes back, never under it (its number could be reused)
+  private busy = false;
+  private closeLater: (() => void) | undefined;
 
   constructor(fd: number) {
     super();
@@ -29,8 +32,10 @@ export class RetryingFdReader extends Readable {
 
   private pull(): void {
     this.reading = true;
+    this.busy = true;
     fs.read(this.fd, this.chunk, 0, this.chunk.length, null, (err, n) => {
-      if (this.destroyed) return;
+      this.busy = false;
+      if (this.destroyed) return void this.closeLater?.();
       if (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code === 'EAGAIN' || code === 'EWOULDBLOCK') {
@@ -54,9 +59,13 @@ export class RetryingFdReader extends Readable {
     });
   }
 
+  // tty.ReadStream closed the terminal's descriptor when it was destroyed, and node-pty counts on that: nothing else
+  // closes it, so without this every terminal would keep one open until the server stops
   override _destroy(err: Error | null, done: (err: Error | null) => void): void {
     clearTimeout(this.timer);
-    done(err);
+    const close = () => fs.close(this.fd, () => done(err));
+    if (this.busy) this.closeLater = close;
+    else close();
   }
 }
 
