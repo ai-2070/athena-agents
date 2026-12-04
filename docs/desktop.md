@@ -21,8 +21,13 @@ The installed app carries three things:
   `node_modules` (about 500 MB). `BRIDGE_SCRIPT` in `server/util.ts` picks the `.js` bridge when it exists.
 - **The page**: `public/` after `bun run build`, without source maps.
 - **`skills/` and `library/`**, which the server reads from its own folder.
-- **The terminal's native module** (`@lydell/node-pty` and its package for the target OS and CPU). It is
-  installed from `bun.lock` into `src-tauri/.cache/`, so cross-builds get the right one.
+- **The native modules**: the terminal's (`@lydell/node-pty` and its package for the target OS and CPU), and vector
+  memory's tokenizer (`@anush008/tokenizers`) and ONNX runtime (`onnxruntime-node`, only the target's binaries).
+  They are installed from `bun.lock` into `src-tauri/.cache/`, so cross-builds get the right ones. Windows on ARM has
+  no tokenizer build: it gets neither, and vector memory searches by keyword only there.
+- **Vector memory's embedding model** (`models/bge-small-en-v1.5/`, about 67 MB), fetched once at a pinned revision
+  and checked against SHA-256 hashes (`server/memories/model.ts`, `scripts/memory-model.ts`). Nothing is downloaded
+  after install.
 - **The Bun runtime** for the target, checked against Bun's `SHASUMS256.txt` and cached in the same folder.
   x64 uses Bun's _baseline_ build, which runs on CPUs without AVX2. Offline, a build for this machine
   falls back to the Bun that is running.
@@ -103,7 +108,7 @@ boundaries and during an unfinished model call. The pinned local store and its p
 [`runtime/eve-world`](../runtime/eve-world/README.md). Eve adds no second runtime installation or download.
 
 - Everything the server imports must bundle with `Bun.build` (`target: 'bun'`). Native modules can't be
-  bundled: add them to `external` in `build-desktop.ts` and copy them like node-pty.
+  bundled: add them to `external` in `build-desktop.ts` and copy them in `copyNativeModules()`.
 - Files the server reads relative to `ROOT` must be copied into the app by `copyStatic()`. `VENDOR` paths in
   `server/index.ts` (`node_modules/...`) count too.
 - The app's folder is read-only once installed (Program Files, the macOS app bundle, the AppImage).

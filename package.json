@@ -52,7 +52,8 @@
     "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
-    "desktop:smoke": "bun scripts/desktop-smoke.ts"
+    "desktop:smoke": "bun scripts/desktop-smoke.ts",
+    "memory:model": "bun scripts/memory-model.ts"
   },
   "engines": {
     "bun": ">=1.4",
@@ -61,6 +62,7 @@
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.99",
     "@ai-sdk/react": "4.0.195",
+    "@anush008/tokenizers": "0.6.0",
     "@athena/eve-world": "file:./runtime/eve-world",
     "@base-ui/react": "1.9.0",
     "@emoji-mart/data": "1.2.1",
@@ -95,6 +97,7 @@
     "fflate": "0.8.3",
     "just-bash": "3.6.2",
     "marked": "18.4.0",
+    "onnxruntime-node": "1.21.0",
     "quickjs-emscripten-core": "0.32.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
