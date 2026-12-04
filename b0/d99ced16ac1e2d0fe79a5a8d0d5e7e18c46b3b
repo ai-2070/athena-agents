@@ -1,0 +1,21 @@
+web/models.tsx
+  s_a5506b645910c7::t_ca027c39aae90a 310-311
+web/views/stationpanel.tsx
+  s_a5506b645910c7::t_ca027c39aae90a 1443,1453
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0d99ced16ac1e2d0fe79a5a8d0d5e7e18c46b3b",
+  "prompts": {},
+  "sessions": {
+    "s_a5506b645910c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8aa3a518-5be3-4fec-a10f-693ca3b588f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
