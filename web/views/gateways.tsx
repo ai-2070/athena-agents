@@ -338,7 +338,12 @@ function GatewayForm({
   const tokenHint = (set: boolean | undefined) => (set ? 'Saved. Type a new one to replace it.' : undefined);
   return (
     <Section
-      title={g ? `Edit ${g.name}` : `New ${PLATFORM[platform]} gateway`}
+      title={
+        <span className="flex items-center gap-2">
+          <PlatformLogo platform={platform} size={15} />
+          {g ? `Edit ${g.name}` : `New ${PLATFORM[platform]} gateway`}
+        </span>
+      }
       description={
         <span className="flex flex-col gap-2">
           {STEPS[platform].map((s) => (
@@ -355,6 +360,7 @@ function GatewayForm({
         hint={tokenHint(g?.credentials.botToken)}
       >
         <input
+          className="code"
           type="password"
           autoComplete="off"
           value={botToken}
@@ -365,6 +371,7 @@ function GatewayForm({
       {platform === 'slack' ? (
         <FieldRow label="App-level token (xapp-…)" hint={tokenHint(g?.credentials.appToken)}>
           <input
+            className="code"
             type="password"
             autoComplete="off"
             value={appToken}
@@ -397,7 +404,7 @@ function GatewayForm({
               : 'Empty: everyone in the channels below, and no direct messages (anyone who shares a server with the bot could write).'
         }
       >
-        <input value={users} placeholder="123456789" onChange={(e) => setUsers(e.target.value)} />
+        <input className="code" value={users} placeholder="123456789" onChange={(e) => setUsers(e.target.value)} />
       </FieldRow>
       {platform !== 'telegram' ? (
         <FieldRow
@@ -409,6 +416,7 @@ function GatewayForm({
           }
         >
           <input
+            className="code"
             value={channels}
             placeholder={platform === 'slack' ? 'C0123ABCD' : '1234567890'}
             onChange={(e) => setChannels(e.target.value)}
