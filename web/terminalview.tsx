@@ -75,6 +75,13 @@ export function XTerm({ id, className = 'flex-1 min-h-0 px-4 py-3 bg-bg' }: { id
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = host.current!;
+    // where the keys went when it opened: it takes them on its first connection only if they still go there (or
+    // nowhere), never on a reconnect, so it doesn't take what is being typed in another box on the page
+    const before = document.activeElement;
+    const mayFocus = () => {
+      const now = document.activeElement;
+      return !now || now === document.body || now === before || el.contains(now);
+    };
     // the host's padding is painted in the terminal's own background, so it doesn't show as a frame around it
     const paint = (theme: ITheme) => {
       term.options.theme = theme;
@@ -126,7 +133,7 @@ export function XTerm({ id, className = 'flex-1 min-h-0 px-4 py-3 bg-bg' }: { id
       ws.onopen = () => {
         tries = 0;
         sendSize();
-        term.focus();
+        if (!again && mayFocus()) term.focus();
       };
       ws.onmessage = (m: MessageEvent<string | ArrayBuffer>) => {
         if (fresh) {
