@@ -1,11 +1,14 @@
 // The gateways: keeps every enabled bot connected, takes in the messages its people send, runs each with the Brain, a
 // team or an agent (run.ts) and sends the answer back, with any files the agent chose. Each message is saved before
 // anything is done with it (store.ts), so a restart loses none: one that was being worked on is marked failed for you
-// to retry (never run twice on its own), and a retry sends only what didn't arrive yet.
+// to retry (never run twice on its own), and a retry sends only what didn't arrive yet. Commands (/resume, /allow…:
+// commands.ts) are answered at once, also while the chat's last message is still being worked on; and what needs you
+// goes out to the chats that should see it (needs.ts).
 import { bus, emit, getGatewaySecrets, log } from '../store.ts';
 import { newBatch, receiveSource } from '../uploads.ts';
 import {
   addMessage,
+  commandPrefix,
   conversationOf,
   getChat,
   getInstance,
@@ -20,11 +23,14 @@ import {
   readState,
   rememberChat,
   removeMessage,
+  sessionOf,
   targetName,
   updateMessage,
   writeState,
 } from './store.ts';
 import { runGatewayMessage } from './run.ts';
+import { parseCommand, runCommand } from './commands.ts';
+import { sendNeeds } from './needs.ts';
 import { DiscordTransport } from './discord.ts';
 import { SlackTransport } from './slack.ts';
 import { TelegramTransport } from './telegram.ts';
@@ -33,13 +39,23 @@ import type { ChatRef, Incoming, Transport } from './transport.ts';
 import type {
   GatewayFile,
   GatewayHealth,
+  GatewayChatListing,
   GatewayInstance,
   GatewayListing,
   GatewayMessage,
   GatewayPlatform,
+  GatewaySession,
   GatewayStatus,
+  GatewayTranscript,
   ServerEvent,
 } from '../../shared/types.ts';
+import { currentConversation, resumables, transcript } from './sessions.ts';
+
+/** What changes what needs you, or where it goes. */
+const NEEDS_EVENTS = new Set(['approvals', 'questions', 'chat-gateways', 'gateway-chats']);
+
+/** How long before what needs you is sent again when a chat app didn't take it. */
+const NEEDS_RETRY = 60_000;
 
 /** Biggest file taken in from a chat. */
 const MAX_FILE = 100 * 1024 * 1024;
@@ -95,6 +111,14 @@ export function admits(
     : { ok: false, refused: { kind: 'channel', id: m.chat.parentId || m.chat.chatId, name: m.chat.title } };
 }
 
+/** Where a message talks, as one place: two messages for one place never run at once. */
+function placeOf(instance: GatewayInstance, session: GatewaySession): string {
+  if (session.kind === 'private') return `private:${session.conversationId}`;
+  if (session.kind === 'chat') return `chat:${instance.projectId}:${session.chatId}`;
+  const t = instance.target;
+  return `app:${instance.projectId}:${t.kind}:${t.kind === 'brain' ? '' : t.id}`;
+}
+
 const chatKeyOf = (chat: ChatRef) => (chat.threadId ? `${chat.chatId}:${chat.threadId}` : chat.chatId);
 const chatOfKey = (key: string): ChatRef => {
   const [chatId, threadId] = key.split(':');
@@ -112,13 +136,19 @@ type Refused = GatewayListing['refused'][number];
 export class GatewaySupervisor {
   private readonly connections = new Map<string, Connection>();
   // messages being worked on, by id, and the conversation each runs in (send_gateway_files finds it by that)
-  private readonly working = new Map<string, { instanceId: string; conversationId: string }>();
+  /** Messages being worked on: their gateway, private conversation ('' for a chat of the app) and place (placeOf). */
+  private readonly working = new Map<string, { instanceId: string; conversationId: string; place: string }>();
   private readonly refused = new Map<string, Refused[]>();
   private controller = new AbortController();
   private started = false;
+  private needsTimer: ReturnType<typeof setTimeout> | undefined;
+  private needsRetry: ReturnType<typeof setTimeout> | undefined;
+  private needsRunning = false;
+  private needsAgain = false;
   private readonly changed = (event: ServerEvent) => {
     // (an instance or its tokens changed)
     if (event.type === 'chat-gateways' || event.type === 'gateways') this.sync();
+    if (NEEDS_EVENTS.has(event.type)) this.needsSoon();
   };
 
   /** Connects every enabled gateway and picks up the messages a restart left. */
@@ -135,12 +165,15 @@ export class GatewaySupervisor {
           });
     bus.on('event', this.changed);
     this.sync();
+    this.needsSoon();
   }
 
   async stop(): Promise<void> {
     if (!this.started) return;
     this.started = false;
     bus.off('event', this.changed);
+    clearTimeout(this.needsTimer);
+    clearTimeout(this.needsRetry);
     this.controller.abort();
     for (const id of [...this.connections.keys()]) this.disconnect(id);
   }
@@ -266,6 +299,7 @@ export class GatewaySupervisor {
       title: m.chat.title,
       lastAt: now,
     });
+    const command = !m.files.length && parseCommand(m.text);
     const added = addMessage({
       id: messageId(instanceId, chatKey, m.sourceId),
       instanceId,
@@ -276,36 +310,150 @@ export class GatewaySupervisor {
       text: m.text,
       files: m.files.map((f) => ({ name: f.name, ...(f.size ? { size: f.size } : {}), ref: f.ref })),
       status: 'queued',
+      ...(command ? { command: true } : {}),
       createdAt: now,
       updatedAt: now,
     });
     if (added) this.pump(instanceId);
   }
 
-  /** Starts the next waiting messages: in order, one at a time in each chat. */
+  /** Starts the next waiting messages: in order, one at a time in each chat and in each conversation (two chats can
+   *  talk in one after /resume, also of two gateways). Commands go at once, in order in each chat (an /allow mustn't
+   *  wait for the message whose agent waits for it). A message starts where its chat talks then: a /resume sent
+   *  after it, while the one before still runs, takes it along. */
   private pump(instanceId: string): void {
     if (!this.started) return;
     const instance = instances.get(instanceId);
     if (!instance?.enabled) return;
     const list = listMessages(instanceId);
-    const busyChats = new Set(list.filter((m) => m.status === 'working').map((m) => m.chatKey));
+    const busyChats = new Set(list.filter((m) => m.status === 'working' && !m.command).map((m) => m.chatKey));
+    const commanding = new Set(list.filter((m) => m.status === 'working' && m.command).map((m) => m.chatKey));
+    const busyPlaces = new Set([...this.working.values()].map((w) => w.place));
     let running = busyChats.size;
     for (const m of list) {
-      if (running >= AT_ONCE) return;
-      if (m.status !== 'queued' || busyChats.has(m.chatKey)) continue;
+      if (m.status !== 'queued') continue;
+      if (m.command) {
+        if (commanding.has(m.chatKey)) continue;
+        commanding.add(m.chatKey);
+        updateMessage(instanceId, m.id, { status: 'working' });
+        void this.command(instance, m.id);
+        continue;
+      }
+      if (running >= AT_ONCE || busyChats.has(m.chatKey)) continue;
+      // (the conversation is known before anything awaits: send_gateway_files may come at once)
+      const session = this.sessionFor(instanceId, m.chatKey);
+      const place = placeOf(instance, session);
       busyChats.add(m.chatKey);
+      if (busyPlaces.has(place)) continue;
+      busyPlaces.add(place);
       running++;
       updateMessage(instanceId, m.id, { status: 'working' });
-      // (the conversation is known before anything awaits: send_gateway_files may come at once)
-      this.working.set(m.id, { instanceId, conversationId: conversationOf(instanceId, m.chatKey) });
+      this.working.set(m.id, {
+        instanceId,
+        conversationId: session.kind === 'private' ? session.conversationId : '',
+        place,
+      });
       void this.work(instance, m.id);
     }
   }
 
+  /** Every gateway's next messages (one that waited for a conversation another gateway's chat was talking in). */
+  private pumpAll(): void {
+    for (const i of instances.list()) if (i.enabled) this.pump(i.id);
+  }
+
+  private sessionFor(instanceId: string, chatKey: string) {
+    const chat = listChats(instanceId).find((c) => c.key === chatKey);
+    return chat ? sessionOf(chat) : { kind: 'private' as const, conversationId: conversationOf(instanceId, chatKey) };
+  }
+
+  /** Answers a command and sends what it says back. */
+  private async command(instance: GatewayInstance, id: string): Promise<void> {
+    let transport = nothing;
+    const before = getMessage(instance.id, id);
+    try {
+      transport = this.transportFor(instance);
+      let message = before;
+      if (message.answer === undefined) {
+        const cmd = parseCommand(message.text);
+        const answer = cmd
+          ? await inInstanceProject(instance, () =>
+              runCommand(
+                {
+                  instance: getInstance(instance.id),
+                  chat: getChat(instance.id, message.chatKey),
+                  sender: message.sender,
+                },
+                cmd,
+              ),
+            )
+          : '(Not a command.)';
+        message = updateMessage(instance.id, id, { answer });
+      }
+      await this.deliver(instance, message, transport);
+      if (listMessages(instance.id).some((m) => m.id === id))
+        updateMessage(instance.id, id, { status: 'done', error: undefined });
+    } catch (e) {
+      const now = listMessages(instance.id).find((m) => m.id === id);
+      if (now && !this.controller.signal.aborted) {
+        updateMessage(instance.id, id, { status: 'failed', error: errorText(e) });
+        // (it couldn't be done: the person hears why, once; one whose answer didn't arrive waits for Retry)
+        if (!before.error && now.answer === undefined)
+          await transport
+            .send(chatOfKey(now.chatKey), `That didn't work: ${errorText(e)}`, now.sourceId)
+            .catch(() => {});
+      }
+    } finally {
+      this.pump(instance.id);
+    }
+  }
+
+  // ---------- what needs you ----------
+  /** Sends what needs you soon (changes come in bursts). */
+  private needsSoon(wait = 300): void {
+    if (!this.started) return;
+    clearTimeout(this.needsTimer);
+    this.needsTimer = setTimeout(() => void this.sendNeedsNow(), wait);
+    this.needsTimer.unref?.();
+  }
+
+  private async sendNeedsNow(): Promise<void> {
+    if (this.needsRunning) {
+      this.needsAgain = true;
+      return;
+    }
+    this.needsRunning = true;
+    try {
+      const { failed } = await sendNeeds((instance, chatKey, text) => this.sendText(instance, chatKey, text));
+      clearTimeout(this.needsRetry);
+      // (a chat app that didn't take it, say offline for a moment: tried again even if nothing else changes)
+      if (failed && this.started) {
+        this.needsRetry = setTimeout(() => this.needsSoon(0), NEEDS_RETRY);
+        this.needsRetry.unref?.();
+      }
+    } catch (e) {
+      log('gateway', `What needs you couldn't be sent: ${errorText(e)}`);
+    } finally {
+      this.needsRunning = false;
+      if (this.needsAgain) {
+        this.needsAgain = false;
+        this.needsSoon();
+      }
+    }
+  }
+
+  private async sendText(instance: GatewayInstance, chatKey: string, text: string): Promise<void> {
+    if (!this.started) throw new Error('The gateways stopped.');
+    const transport = this.transportFor(instance);
+    for (const piece of splitText(text, transport.maxText)) await transport.send(chatOfKey(chatKey), piece);
+  }
+
   private async work(instance: GatewayInstance, id: string): Promise<void> {
     const signal = this.controller.signal;
-    const chat = chatOfKey(getMessage(instance.id, id).chatKey);
-    const conversationId = conversationOf(instance.id, getMessage(instance.id, id).chatKey);
+    const chatKey = getMessage(instance.id, id).chatKey;
+    const chat = chatOfKey(chatKey);
+    const conversationId = conversationOf(instance.id, chatKey);
+    const session = this.sessionFor(instance.id, chatKey);
     let transport = nothing;
     let typing: ReturnType<typeof setInterval> | undefined;
     try {
@@ -325,6 +473,8 @@ export class GatewaySupervisor {
             {
               projectId: project.id,
               conversationId,
+              session,
+              bang: commandPrefix(instance),
               target: getInstance(instance.id).target,
               text: text || '(files only)',
               attachments: files.flatMap((f) => (f.path && !f.error ? [f.path] : [])),
@@ -356,7 +506,7 @@ export class GatewaySupervisor {
     } finally {
       clearInterval(typing);
       this.working.delete(id);
-      this.pump(instance.id);
+      this.pumpAll();
     }
   }
 
@@ -523,6 +673,34 @@ export class GatewaySupervisor {
           refused: this.refused.get(instance.id) || [],
         };
       });
+  }
+
+  /** The chats a gateway talked in, and where each talks now. */
+  chatListing(instanceId: string): GatewayChatListing[] {
+    const instance = getInstance(instanceId);
+    return inInstanceProject(instance, () => {
+      const list = resumables(instance);
+      return listChats(instanceId).map((c) => {
+        const now = currentConversation(instance, c, list);
+        const conversation = now
+          ? {
+              id: now.id,
+              title: now.title,
+              where: now.where,
+              updatedAt: now.updatedAt,
+              count: now.count,
+              ...(now.open ? { open: now.open } : {}),
+            }
+          : null;
+        return { key: c.key, title: c.title, lastAt: c.lastAt, conversation };
+      });
+    });
+  }
+
+  /** What was said in the conversation a chat talks in now. */
+  transcript(instanceId: string, chatKey: string): GatewayTranscript {
+    const instance = getInstance(instanceId);
+    return inInstanceProject(instance, () => transcript(instance, getChat(instanceId, chatKey)));
   }
 
   /** Messages, newest first, without the platforms' file handles. */

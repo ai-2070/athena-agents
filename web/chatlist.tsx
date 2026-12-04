@@ -4,7 +4,7 @@
 // list is long. Each place says how its chats are listed, opened and deleted. (New chat is a button of its own.)
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { ago, confirmBox, dayGroups, dayOf } from './core.ts';
+import { ago, confirmBox, copy, dayGroups, dayOf } from './core.ts';
 import { latestLoad } from './brainqueue.ts';
 import { TaskPanel } from './tasks.tsx';
 import { CollapsePanel, CollapseRoot } from './ui/collapse.tsx';
@@ -167,17 +167,29 @@ export function TasksAndChats({
                   <div key={c.id} className="chat-list-row group/row relative flex items-center">
                     <button
                       type="button"
-                      className={`st-menu-item min-w-0 flex-1 pr-9! ${c.open ? 'on' : ''}`}
+                      className={`st-menu-item min-w-0 flex-1 pr-16! ${c.open ? 'on' : ''}`}
                       aria-current={c.open ? 'true' : undefined}
                       title={`${c.title} · ${c.count} message${c.count === 1 ? '' : 's'}`}
                       onClick={() => pick(c)}
                     >
                       <span className="min-w-0 flex-1 truncate">{c.title}</span>
-                      {/* (the bin takes the time's place while you point at the row) */}
+                      {/* (the bin and Copy ID take the time's place while you point at the row) */}
                       <span className="flex-none text-[11px] text-faint tabular-nums group-hover/row:invisible group-focus-within/row:invisible">
                         {c.count ? ago(c.updatedAt) : 'empty'}
                       </span>
                     </button>
+                    {/* (an empty one can't be gone on in: /resume lists only chats something was said in) */}
+                    {c.id && c.id !== 'open' && c.count > 0 ? (
+                      <IconButton
+                        variant="quiet"
+                        className="chat-list-copy absolute right-8 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100"
+                        title="Copy the chat ID, to go on in it from a gateway with /resume"
+                        aria-label={`Copy the ID of ${c.title}`}
+                        onClick={() => copy(c.id)}
+                      >
+                        <Icon name="copy" size={14} />
+                      </IconButton>
+                    ) : null}
                     <IconButton
                       variant="quiet"
                       className="chat-list-remove absolute right-1 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100"

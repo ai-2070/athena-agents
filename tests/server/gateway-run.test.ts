@@ -106,6 +106,52 @@ describe('running a gateway message', () => {
     expect(getThread(team.id).messages).toEqual([]);
   });
 
+  it('goes on in the app after /resume: the agent chat, the Brain chat and the team chat', async () => {
+    const signal = new AbortController().signal;
+    const agent = newAgent({ name: 'Resumed', engine: 'eve', toolGroups: [] });
+    const own = chats.create(agent.id, 'Mine');
+    await runGatewayMessage(
+      { ...input({ kind: 'agent', id: agent.id }, 'gw-x'), session: { kind: 'chat', chatId: own.id } },
+      signal,
+    );
+    expect(fake.runs.at(-1)?.chat.id).toBe(own.id);
+    await expect(
+      runGatewayMessage(
+        { ...input({ kind: 'agent', id: agent.id }, 'gw-x'), session: { kind: 'chat', chatId: 'gone' } },
+        signal,
+      ),
+    ).rejects.toThrow('/new');
+
+    await runGatewayMessage({ ...input({ kind: 'brain' }, 'gw-y'), session: { kind: 'app' } }, signal);
+    expect(history(activeProject().id).some((m) => m.role === 'user' && m.text === 'Hello from the phone')).toBe(true);
+    expect(history(activeProject().id, 'gw-y')).toEqual([]);
+
+    const member = newAgent({ name: 'Crew member', engine: 'eve', toolGroups: [] });
+    const team = workflows.save({
+      name: 'Open crew',
+      members: [member.id],
+      lead: member.id,
+      steps: [],
+      access: { toolGroups: [], mcpServers: [] },
+      skills: [],
+    } as Partial<Team>);
+    await runGatewayMessage({ ...input({ kind: 'team', id: team.id }, 'gw-z'), session: { kind: 'app' } }, signal);
+    expect(getThread(team.id).messages[0]).toMatchObject({ text: 'Hello from the phone' });
+
+    // (where a chat went with who answered before doesn't fit who answers now: never the app's shared chats)
+    const before = getThread(team.id).messages.length;
+    await expect(
+      runGatewayMessage(
+        { ...input({ kind: 'team', id: team.id }, 'gw-z'), session: { kind: 'chat', chatId: own.id }, bang: '!' },
+        signal,
+      ),
+    ).rejects.toThrow('who answered before. Send !new to start afresh.');
+    expect(getThread(team.id).messages).toHaveLength(before);
+    await expect(
+      runGatewayMessage({ ...input({ kind: 'agent', id: agent.id }, 'gw-x'), session: { kind: 'app' } }, signal),
+    ).rejects.toThrow('who answered before');
+  });
+
   it('stops waiting when the gateway stops', async () => {
     const agent = newAgent({ name: 'Slow', engine: 'eve', toolGroups: [] });
     const stop = new AbortController();

@@ -73,7 +73,7 @@ import type { ToolContext, ToolResult } from './tools.ts';
 import type { BrainVerdict } from './approvals.ts';
 import { think, brainModel, parseJSON } from './brain.ts';
 import type { ThinkPart } from './brain.ts';
-import { readJSON, writeJSON, run, dataPath, exists, insideRoots, uid } from './util.ts';
+import { readJSON, writeJSON, run, dataPath, exists, insideRoots, listFiles, uid } from './util.ts';
 import { deleteThread, filePast, listThreads, newThreadId, readPast, reopenThread, startThread } from './pastchats.ts';
 import type { ThreadMeta, ThreadOwner, ThreadPlace } from './pastchats.ts';
 import { describeAttachmentsRead, attachmentNames } from './uploads.ts';
@@ -781,6 +781,20 @@ export function history(pid?: string, conversationId?: string): BrainChatMessage
     throw new Error('The private Brain conversation is unreadable.');
   return saved?.messages || [];
 }
+/** The project's private Brain conversations that chat gateways had (gw-…: /resume lists them). */
+export function gatewayBrainConversations(pid: string): { conversationId: string; messages: BrainChatMessage[] }[] {
+  checkConversationId(pid);
+  const dir = privateDataPath('runtime', 'brain-conversations', pid);
+  return listFiles(dir, (n) => /^gw-[\w-]{1,190}\.json$/.test(n)).flatMap((n) => {
+    const conversationId = n.slice(0, -5);
+    try {
+      return [{ conversationId, messages: history(pid, conversationId) }];
+    } catch {
+      // (an unreadable one isn't offered)
+      return [];
+    }
+  });
+}
 function remember(msgs: BrainChatMessage[], pid?: string, conversationId?: string) {
   const file = histFile(pid, conversationId);
   // (the Brain chat's conversation keeps its id and when it started, for its list of chats: pastchats.ts)
@@ -923,6 +937,8 @@ function unanswered(pid: string): Asking[] {
     (a) => !a.filed && (a.past || (a.steered ? !a.goal : stopCount(key) === a.stopsAt)),
   );
 }
+/** Whether the Brain is still answering in the Brain chat's open conversation (opening another would cut it off). */
+export const brainAnswering = (pid = activeProject().id): boolean => unanswered(pid).length > 0;
 const NOT_ANSWERED = '(not answered here: another chat was opened while the Brain was thinking)';
 const CUT_OFF = '(stopped before answering: the user sent a new message)';
 // The open conversation goes with the others, with the questions still being answered in it (their answers

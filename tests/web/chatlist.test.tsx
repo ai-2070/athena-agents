@@ -88,6 +88,10 @@ describe('the earlier chats beside the tasks', () => {
     });
     await openList();
     expect(rows().map((t) => t?.replace(/\s+/g, ' '))).toEqual(['Today’s planempty', 'Social media team1m ago']);
+    // (an ID to /resume from a gateway only for one something was said in)
+    expect([...document.querySelectorAll('.chat-list-copy')].map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Copy the ID of Social media team',
+    ]);
     expect(
       [...document.querySelectorAll('.chat-list [role="group"]')].map((g) => g.getAttribute('aria-label')),
     ).toEqual(['Open now', 'Today']);

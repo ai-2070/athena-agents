@@ -1,6 +1,7 @@
 // A gateway message goes to the Brain, a team or an agent like one typed in the dashboard, in a private conversation of
-// its own per chat (private-conversations.ts), and the gateway waits for the finished answer: including work the Brain
-// handed on, or helpers an agent started, so the person gets the result and not "I've asked the team".
+// its own per chat (private-conversations.ts), or where /resume took the chat (one of their chats in the app, or another
+// gateway chat's conversation), and the gateway waits for the finished answer: including work the Brain handed on, or
+// helpers an agent started, so the person gets the result and not "I've asked the team".
 import { activeProject, agents, bus, chats, withProject } from '../store.ts';
 import { hasBackgroundWork, isChatBusy, startRun } from '../engines/index.ts';
 import { readExecution } from '../execution.ts';
@@ -9,11 +10,16 @@ import { getTeam, getThread, isTeamBusy, postUserMessage } from '../teams.ts';
 import { pickMember } from '../brain.ts';
 import { listBriefs } from '../briefs.ts';
 import { privateAgentChat, privateTeamId } from '../private-conversations.ts';
-import type { GatewayTarget } from '../../shared/types.ts';
+import type { GatewaySession, GatewayTarget } from '../../shared/types.ts';
 
 export interface GatewayRunInput {
   projectId: string;
+  /** The chat's own private conversation. */
   conversationId: string;
+  /** Where the chat talks now, when not in conversationId (/resume). */
+  session?: GatewaySession;
+  /** What starts a command in the chat (/new, or !new in Slack), for what to tell the person. */
+  bang?: string;
   target: GatewayTarget;
   text: string;
   attachments: string[];
@@ -97,11 +103,23 @@ function teamAnswer(teamId: string, messageId: string, signal: AbortSignal) {
 
 /** Runs the message in its conversation and gives the answer to send back. Call it in the instance's project. */
 export async function runGatewayMessage(input: GatewayRunInput, signal: AbortSignal): Promise<string> {
-  const { projectId, conversationId, target, text, attachments, from } = input;
+  const { projectId, target, text, attachments, from } = input;
+  const session = input.session ?? { kind: 'private', conversationId: input.conversationId };
+  // (undefined: the Brain's or team's chat in the app)
+  const conversationId = session.kind === 'private' ? session.conversationId : undefined;
+  const fresh = `Send ${input.bang || '/'}new to start afresh.`;
+  // (a chat of the app is an agent's; the Brain's or a team's chat in the app is theirs)
+  if (session.kind !== 'private' && (session.kind === 'chat') !== (target.kind === 'agent'))
+    throw new Error(`This chat was resumed in a conversation of who answered before. ${fresh}`);
   if (target.kind === 'agent') {
     const agent = agents.get(target.id);
     if (!agent) throw new Error('The agent that answers is gone from the project.');
-    const chat = privateAgentChat(conversationId, target.id);
+    const chat = conversationId
+      ? privateAgentChat(conversationId, target.id)
+      : session.kind === 'chat'
+        ? chats.get(target.id, session.chatId)
+        : null;
+    if (!chat) throw new Error(`The chat this one was resumed in is gone. ${fresh}`);
     // (the last message's background work is still going: this one waits its turn)
     await waitFor(() => (isChatBusy(chat.id, projectId) ? undefined : true), signal);
     const run = startRun(agent, chats.get(target.id, chat.id) || chat, text, {
@@ -113,7 +131,7 @@ export async function runGatewayMessage(input: GatewayRunInput, signal: AbortSig
     return agentAnswer(projectId, target.id, chat.id, run.runId, signal);
   }
   if (target.kind === 'team') {
-    const teamId = privateTeamId(conversationId, target.id);
+    const teamId = conversationId ? privateTeamId(conversationId, target.id) : target.id;
     const message = await postUserMessage(teamId, text, { attachments, sender: from, route: pickMember, signal });
     return teamAnswer(teamId, message.id, signal);
   }
