@@ -81,6 +81,8 @@ describe('agent tool cards', () => {
         </Handoffs.Provider>,
       ),
     );
+    // (past two calls in a row, the rest are folded)
+    await act(async () => el.querySelector<HTMLButtonElement>('.tool-more')!.click());
     const summaries = [...el.querySelectorAll('details.tool summary')];
     const agents = (s: Element) => [...s.querySelectorAll('.tool-agent')].map((a) => a.textContent);
     expect(agents(summaries[0])).toEqual(['🎨Maker']);

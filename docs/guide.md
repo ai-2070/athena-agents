@@ -109,7 +109,7 @@ To arrange the windows, use the **Arrange** button in a window's title bar or th
 
 Minimized windows come back when you arrange them. If Rectangle or Magnet is installed on your Mac, it takes **Ctrl+⌥** + arrows first; the Arrange button still works. A new chat opens in the window you used last, and the windows and their tabs are remembered in this browser. Type **@** in a chat to pick another agent; it shows as a pill while you write (Backspace takes the whole pill away). In the Brain chat, **@** offers the project's agents, teams and skills. An agent with **Delegate** enabled can hand that agent part of the work. Handing off doesn't make it wait: the other agent starts at once, so an agent can hand out several tasks side by side and collect each answer when it's ready, however long the work takes.
 
-Each tool call an agent makes shows in the chat as a line you can open to see what went in and what came back. When it makes more than four in a row, the first three show and the rest fold under **Show N more tool calls**; one still running stays in view.
+Each tool call an agent makes shows in the chat as a line you can open to see what went in and what came back. When it makes more than two in a row, the first two show and the rest fold under **Show N more tool calls**, with a dot on it while one of them runs. A question waiting for your answer always stays in view.
 
 Type **/** in an agent, team or Brain chat to see the commands. They work while the agent is busy:
 

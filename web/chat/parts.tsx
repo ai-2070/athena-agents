@@ -325,12 +325,16 @@ export function ToolCard({
   );
 }
 
-// a run of tool calls shows this many; the rest fold under "Show N more" (when that hides at least two)
-const TOOLS_SHOWN = 3;
+// a run of tool calls shows this many; the rest fold under "Show N more"
+const TOOLS_SHOWN = 2;
 // the runs you unfolded (by their first call), still open when a long chat draws the message again
 const openRuns = new Set<string>();
 
-/** Back-to-back tool calls: the first few, then the rest on request. One still running stays in view. */
+const isDone = (p: DynamicToolUIPart): boolean => p.state === 'output-available' || p.state === 'output-error';
+
+/** Back-to-back tool calls: the first few, then the rest on request. A new call folds right away (showing it
+ *  while it runs, then folding it, made the chat jump); the button's dot says one is running. Only a question
+ *  waiting for your answer stays out, since you answer it there. */
 function ToolRun({
   parts,
   variant,
@@ -352,13 +356,21 @@ function ToolRun({
     else openRuns.delete(id);
     setAll(now);
   };
-  const running = (p: DynamicToolUIPart) => busy && p.state !== 'output-available' && p.state !== 'output-error';
+  const asks = (p: DynamicToolUIPart) => p.toolName === 'ask_user' && !isDone(p);
   const rest = parts.slice(TOOLS_SHOWN);
-  const hidden = rest.filter((p) => !running(p));
-  if (hidden.length < 2) return <>{parts.map(card)}</>;
+  const hidden = rest.filter((p) => !asks(p));
+  if (!hidden.length) return <>{parts.map(card)}</>;
+  const working = busy && hidden.some((p) => !isDone(p));
   const more = (
     <Button variant="plain" size="tiny" className="tool-more self-start" onClick={() => toggle(!all)}>
-      {all ? 'Show fewer' : `Show ${hidden.length} more tool calls`}
+      {all ? (
+        'Show fewer'
+      ) : (
+        <>
+          {working ? <Dot tone="busy" /> : null}
+          {`Show ${hidden.length} more tool ${hidden.length === 1 ? 'call' : 'calls'}`}
+        </>
+      )}
     </Button>
   );
   if (all)
@@ -372,7 +384,7 @@ function ToolRun({
     <>
       {parts.slice(0, TOOLS_SHOWN).map(card)}
       {more}
-      {rest.filter(running).map(card)}
+      {rest.filter(asks).map(card)}
     </>
   );
 }
