@@ -1,0 +1,41 @@
+server/engines/eve.ts
+  s_c1e6b93eef579b::t_a0aaf85b36a31f 32,37
+server/eve/admission.ts
+  s_c1e6b93eef579b::t_a0aaf85b36a31f 25-26,146-149,153-177,239-241,252,288,298-299,310-319,358
+  s_c1e6b93eef579b::t_73c96c4979958d 150-152
+tests/server/vector-memory-recall.test.ts
+  s_c1e6b93eef579b::t_05baefa4af7042 37-43,45-47,50-54,146-161,163
+  s_c1e6b93eef579b::t_e75b6189cd58a6 130,134,136
+  s_c1e6b93eef579b::t_fa9c59db1df5c5 14-15,17,19-24,26-29,125-129,131-133,135,137-145,162
+  s_c1e6b93eef579b::t_9ee3e5c4d27175 44,48-49
+  s_c1e6b93eef579b::t_16f9328e4b5a61 164
+shared/types.ts
+  s_c1e6b93eef579b::t_a0aaf85b36a31f 1599-1600
+server/memories/recall.ts
+  s_c1e6b93eef579b::t_cd27aeca723c77 47-49,51,90-98
+  s_c1e6b93eef579b::t_73c96c4979958d 60-61,66
+server/engines/index.ts
+  s_c1e6b93eef579b::t_cd27aeca723c77 53,107-108,874-875,927,997-998,1038,1051-1061
+  s_c1e6b93eef579b::t_73c96c4979958d 999
+tests/server/eve-admission.test.ts
+  s_c1e6b93eef579b::t_fa9c59db1df5c5 15,17,129-150
+  s_c1e6b93eef579b::t_b816937dfee302 151
+docs/internal/plans/MEM0_MEMORY_2026-11-19.md
+  s_c1e6b93eef579b::t_fcc534e6702e87 407-409,420-423
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "369aa128dab6c2232c20a8b095b1eaffbff84784",
+  "prompts": {},
+  "sessions": {
+    "s_c1e6b93eef579b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52221318-a904-49a8-b007-e0c49f5e1d43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
