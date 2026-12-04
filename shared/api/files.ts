@@ -91,9 +91,16 @@ export const terminals = {
         rows: z.number().optional(),
         /** an agent's terminal this one replaces (closed first; a Claude Code conversation carries on) */
         replaces: z.string().optional(),
+        /** the agent's chat it opens from: a Claude Code terminal carries on that chat's conversation */
+        chatId: z.string({ error: 'The chat id must be text.' }).optional(),
       }),
     )
     .output(type<{ id: string; title: string }>()),
+  /** The chat a terminal carries on shows what was said in it so far. ok: false when there was nothing new. */
+  sync: oc
+    .route({ method: 'POST', path: '/terminals/{id}/sync' })
+    .input(z.object({ id: z.string() }))
+    .output(type<{ ok: boolean }>()),
   /** ok: false when it had closed already. */
   close: oc
     .route({ method: 'DELETE', path: '/terminals/{id}' })

@@ -1776,6 +1776,8 @@ export interface Terminal {
   launch?: TerminalLaunch;
   /** a Claude Code agent's terminal whose conversation Claude Code saved: a restart on Claude Code carries it on */
   resumes?: boolean;
+  /** the agent's chat whose conversation it carries on (opened from that chat's window) */
+  chatId?: string;
   createdAt: number;
   exited: boolean;
   exitCode: number | null;

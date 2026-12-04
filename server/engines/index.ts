@@ -823,6 +823,9 @@ export function startRun(
     toolSave ??= setTimeout(persist, 1000);
   };
 
+  // a terminal carrying on this chat's conversation: what was said there comes in before this message, and the engine
+  // starts once that terminal has ended
+  const handedBack = inProject(() => chatTurnHook?.(project.id, chat) ?? null);
   // the turn before this one was stopped partway: the agent is told, so it builds on what it did
   const cut = stoppedBefore(chat.items);
   const reset = chat.items.findLastIndex((i) => i.type === 'meta' && i.reset);
@@ -952,6 +955,7 @@ export function startRun(
   let suspended = false;
   const promise = inProject(async () => {
     try {
+      if (handedBack) await handedBack;
       const systemPrompt = buildSystemPrompt(agent) + (await richSection(agent, chat, depth));
       // (the memory meter counts its instructions the same way: see memoryOf)
       chat.rich = richFor(agent, chat, depth);
@@ -1771,6 +1775,12 @@ let runEndHook: ((e: RunEnd) => void) | null = null;
 let userWorkHook: ((agent: Agent, chat: Chat, text: string) => void) | null = null;
 export function onUserWork(fn: typeof userWorkHook): void {
   userWorkHook = fn;
+}
+let chatTurnHook: ((projectId: string, chat: Chat) => Promise<void> | null) | null = null;
+/** Called as a turn starts in a chat, before its message goes in: what it gives back is waited for before the engine
+ *  starts (a terminal carrying on the chat's conversation hands it back: see terminals.ts). One listener. */
+export function onChatTurn(fn: typeof chatTurnHook): void {
+  chatTurnHook = fn;
 }
 /** Called (in the run's project) whenever a run ends. One listener. */
 export function onRunEnd(fn: ((e: RunEnd) => void) | null): void {

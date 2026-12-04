@@ -10,7 +10,7 @@ import {
   terminals as terminalsContract,
   uploads as uploadsContract,
 } from '../../shared/api/files.ts';
-import { agents, artifacts as artifactStore, emit, log, projectData } from '../store.ts';
+import { agents, artifacts as artifactStore, chats, emit, log, projectData } from '../store.ts';
 import * as files from '../files.ts';
 import * as uploads from '../uploads.ts';
 import * as memory from '../memory.ts';
@@ -81,11 +81,13 @@ export const layoutRouter = l.router({
 
 export const terminalsRouter = t.router({
   list: t.list.handler(() => terms.listTerminals()),
-  create: t.create.handler(({ input: { agentId, ...options } }) =>
+  create: t.create.handler(({ input: { agentId, chatId, ...options } }) =>
     terms.createTerminal({
       ...options,
       agent: agentId ? agents.get(agentId) || refuse('That agent is unavailable.', 404) : null,
+      chat: agentId && chatId ? chats.get(agentId, chatId) || refuse('That chat is gone.', 404) : null,
     }),
   ),
+  sync: t.sync.handler(({ input }) => ({ ok: terms.syncTerminal(input.id) })),
   close: t.close.handler(({ input }) => ({ ok: terms.closeTerminal(input.id) })),
 });
