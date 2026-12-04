@@ -22,7 +22,7 @@ import {
   setSession,
 } from '../../server/gateways/store.ts';
 import { gateways } from '../../server/gateways/supervisor.ts';
-import { parseCommand, runCommand } from '../../server/gateways/commands.ts';
+import { parseCommand, resumeCommand, runCommand } from '../../server/gateways/commands.ts';
 import { decideByCode, needText, readSent, sendNeeds } from '../../server/gateways/needs.ts';
 import { currentConversation, findResumable, resumables } from '../../server/gateways/sessions.ts';
 import type { GatewayInstance, Team } from '../../shared/types.ts';
@@ -141,6 +141,15 @@ describe('reading commands', () => {
   it('takes /word, !word (Slack) and /word@bot, and leaves anything else to the agents', () => {
     expect(parseCommand('/resume 1a2b3c4d')).toEqual({ name: 'resume', arg: '1a2b3c4d' });
     expect(parseCommand('!resume')).toEqual({ name: 'resume', arg: '' });
+    // (one tap in Telegram: the ID joined on with _)
+    expect(parseCommand('/resume_1a2b3c4d')).toEqual({ name: 'resume', arg: '1a2b3c4d' });
+    expect(parseCommand('!resume_1a2b3c4d')).toEqual({ name: 'resume', arg: '1a2b3c4d' });
+    expect(parseCommand('/resume_1a2b3c4d and more')).toBeNull();
+    expect(parseCommand('/allow_4f2a')).toBeNull();
+    expect(resumeCommand('/', 'c-mo3k1a2b3c4d')).toBe('/resume_1a2b3c4d');
+    expect(resumeCommand('!', 'c-mo3k1a2b3c4d')).toBe('!resume_1a2b3c4d');
+    // (an ID that can't be joined on goes after a space)
+    expect(resumeCommand('/', 'gw-x-1a2b-3c4')).toBe('/resume 1a2b-3c4');
     expect(parseCommand('/allow 4f2a  fine by me')).toEqual({ name: 'allow', arg: '4f2a  fine by me' });
     expect(parseCommand('/start from-the-link')).toEqual({ name: 'start', arg: 'from-the-link' });
     expect(parseCommand('/compact')).toBeNull();
@@ -255,9 +264,14 @@ describe('/new and /resume', () => {
     gateways.start();
     say('/resume');
     await until(answered(1));
-    expect(texts()[0]).toContain(`${mine.id.slice(-8)} · Plan the launch · Athena`);
+    // one block each, with a command that goes on in it (one tap in Telegram)
+    expect(texts()[0]).toMatch(
+      /^Conversations with Writer, newest first:\n\n1\. “Plan the launch”\nAthena · just now\n/,
+    );
+    expect(texts()[0]).toContain(`\n/resume_${mine.id.slice(-8)}\n`);
+    expect(texts()[0].endsWith('Send one of the /resume commands to go on in that conversation.')).toBe(true);
     expect(texts()[0]).not.toContain('Team: Crew');
-    say(`/resume ${mine.id.slice(-8)}`);
+    say(`/resume_${mine.id.slice(-8)}`);
     await until(answered(2));
     expect(texts()[1]).toContain('Going on in “Plan the launch” (Athena, 1 message).');
     say('Go on');

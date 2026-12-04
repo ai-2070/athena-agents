@@ -31,16 +31,22 @@ export interface Command {
 /** Commands that take nothing after them: with words after, it is a message for the agents ("/new idea: …"). */
 const BARE: CommandName[] = ['help', 'status', 'new', 'needs'];
 
-/** A command the gateway knows ("/resume 1a2b3c4d", "!resume"), or null: a message for the agents. (Telegram takes
- *  "@this_bot" out of "/resume@this_bot"; one for another bot isn't ours.) */
+/** A command the gateway knows ("/resume 1a2b3c4d", "!resume"), or null: a message for the agents. "/resume_1a2b3c4d"
+ *  is "/resume 1a2b3c4d" (Telegram makes it one tap). (Telegram takes "@this_bot" out of "/resume@this_bot"; one for
+ *  another bot isn't ours.) */
 export function parseCommand(text: string): Command | null {
-  const m = /^[/!]([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  const m = /^[/!]([a-z]+)(?:_([a-z0-9]+))?(?:\s+([\s\S]*))?$/i.exec(text.trim());
   const name = m?.[1].toLowerCase();
   if (!m || !name || !(COMMANDS as readonly string[]).includes(name)) return null;
-  const arg = (m[2] || '').trim();
+  if (m[2] && (name !== 'resume' || m[3])) return null;
+  const arg = (m[2] || m[3] || '').trim();
   if (arg && BARE.includes(name as CommandName)) return null;
   return { name: name as CommandName, arg };
 }
+
+/** How to go on in a conversation: "/resume_1a2b3c4d", one tap in Telegram (typed elsewhere, or "/resume 1a2b3c4d"). */
+export const resumeCommand = (bang: string, id: string): string =>
+  /^[a-z0-9]+$/i.test(shortId(id)) ? `${bang}resume_${shortId(id)}` : `${bang}resume ${shortId(id)}`;
 
 export interface CommandContext {
   instance: GatewayInstance;
@@ -91,7 +97,7 @@ export async function runCommand(ctx: CommandContext, cmd: Command): Promise<str
       if (!now) return `This chat talks with ${who}, in a conversation that is gone. ${bang}new starts afresh.`;
       return [
         `This chat talks with ${who} in “${now.title}” (${now.where}${now.count ? `, ${messages(now.count)}` : ''}).`,
-        now.id ? `ID: ${shortId(now.id)}. ${bang}resume ${shortId(now.id)} goes on in it from another chat.` : '',
+        now.id ? `ID: ${shortId(now.id)}. ${resumeCommand(bang, now.id)} goes on in it from another chat.` : '',
       ]
         .filter(Boolean)
         .join('\n');
@@ -104,7 +110,7 @@ export async function runCommand(ctx: CommandContext, cmd: Command): Promise<str
       });
       return [
         `Started a new conversation with ${who}.`,
-        before?.id && before.count ? `${bang}resume ${shortId(before.id)} goes back to the last one.` : '',
+        before?.id && before.count ? `${resumeCommand(bang, before.id)} goes back to the last one.` : '',
       ]
         .filter(Boolean)
         .join(' ');
@@ -114,16 +120,21 @@ export async function runCommand(ctx: CommandContext, cmd: Command): Promise<str
       const now = currentConversation(instance, chat, list);
       if (!cmd.arg) {
         if (!list.length) return `There is no conversation with ${who} to go on in yet.`;
+        // one short block each, apart from the next: a chat app wraps one long line into a wall of text. (The title in
+        // quotes: a title like "/start" would be a command link.)
         return [
           `Conversations with ${who}, newest first:`,
           ...list
             .slice(0, RESUME_LIST)
-            .map(
-              (r) =>
-                `${shortId(r.id)} · ${r.title} · ${r.where} · ${ago(r.updatedAt)}${now && r.id === now.id ? ' (this chat)' : ''}`,
+            .map((r, i) =>
+              [
+                `${i + 1}. “${r.title}”${now && r.id === now.id ? ' (this chat)' : ''}`,
+                `${r.where} · ${ago(r.updatedAt)}`,
+                resumeCommand(bang, r.id),
+              ].join('\n'),
             ),
-          `Send ${bang}resume and an ID to go on in one.`,
-        ].join('\n');
+          `Send one of the ${bang}resume commands to go on in that conversation.`,
+        ].join('\n\n');
       }
       const found = findResumable(list, cmd.arg);
       if (found === 'many') return `Several conversations end in ${cmd.arg}: give more of the ID.`;

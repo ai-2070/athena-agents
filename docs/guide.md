@@ -505,8 +505,9 @@ easiest way to set it up is to leave the list empty, write to the bot yourself, 
 - `/status`: where this chat talks now, and its ID.
 - `/new`: start a new conversation. The last one stays, to go back to.
 - `/resume`: the conversations with the bot's Brain, team or agent you can go on in, newest first: your chats with them
-  in Athena and the conversations of every gateway in the same project. `/resume` and an ID goes on in one (the last
-  8 characters of the ID are enough); what is said next shows in Athena as it goes. **Copy chat ID** in a chat's menu,
+  in Athena and the conversations of every gateway in the same project, each with its own `/resume_` command (one tap
+  in Telegram). That command, or `/resume` and an ID, goes on in one (the last 8 characters of the ID are enough);
+  what is said next shows in Athena as it goes. **Copy chat ID** in a chat's menu,
   or the copy button in a list of chats, gives the ID of a chat in Athena. Opening an earlier conversation of the
   Brain or a team makes it the open one in Athena, as opening it there would; while they still work in the one open
   now, the bot says to try again later instead of stopping that work. Changing who answers starts every chat of the
