@@ -43,6 +43,18 @@ describe('settings and keys over oRPC', () => {
     );
   });
 
+  it('agent windows open in the chat until you turn the terminal on', async () => {
+    expect(getSettings().agentTui).toBe(false);
+    expect((await send<Settings>('PUT', '/api/settings', { agentTui: true })).json.agentTui).toBe(true);
+    expect(getSettings().agentTui).toBe(true);
+    expect(await send('PUT', '/api/settings', { agentTui: 'yes' })).toEqual({
+      status: 400,
+      json: { error: 'agentTui must be on or off.' },
+    });
+    expect(getSettings().agentTui).toBe(true);
+    saveSettings({ agentTui: false });
+  });
+
   it('refuse a field of the wrong kind in plain words, and save nothing of that change', async () => {
     const before = getSettings();
     expect(await send('PUT', '/api/settings', { allowedFolders: 'C:/', maxToolSteps: 5 })).toEqual({

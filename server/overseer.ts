@@ -1143,7 +1143,7 @@ read_skill {"name":"<skill id>"}   (you get the skill's whole text)
 {"do":"build","object":"name (a new name makes a new object)","anchor":"world"|"brain"|"team:<team id>","position":[x,y,z],"voxel_size":0.25,"units":"map","steps":[STEP,…]}   (builds in the project's voxel world; position in map units from the anchor, new objects only; "units":"map" puts the steps in map units too; "prefab":"name" instead of "object" builds a prefab, with "description")
 {"do":"station_look","look":"world"|"scene"|"classic"}   (how the Station looks, for every project: "world" draws the voxel world, "scene" shows the project's scene page (agents with the Station scene tools make it), "classic" is the dark map; only when the user asks for it, or asks for a world while the Station is classic)
 {"do":"scene_restore","version":"<a version id from scene_versions, or a template: 'starter', 'garden' (underwater garden), 'solar' (solar system)>","path":"<only this file>"}   (puts an earlier version of the Station's scene back, or replaces it with a template; it is kept as a new version, so it can be undone; only when the user asks)
-{"do":"background","image":"<path of a PNG, JPG, WebP or GIF: a file the user attached, or one in the project folder>"}  or  {"do":"background","clear":true}   (the picture behind the Station's map in this project, in the classic and the voxel look, where it takes the sky's place; only when the user asks)
+{"do":"background","image":"<path of a PNG, JPG, WebP or GIF picture, or a WebM or MP4 video (it plays muted, on a loop): a file the user attached, or one in the project folder>"}  or  {"do":"background","clear":true}   (the picture or video behind the Station's map in this project, in the classic and the voxel look, where it takes the sky's place; only when the user asks)
 {"do":"background","opacity":40,"dots":20}   (how strong that picture and the classic map's floor dots are in this project, in percent: 0 hides it, 100 is full; "default" puts one back; either one alone is fine, and they go with "image" too; only when the user asks)
 {"do":"world_env","preset":"station|day|golden|dusk|night|overcast|snow","sun":{"elevation":8},"fog":{"density":0.4},"weather":"none|snow|rain|petals|leaves|dust","wind":[1,0,0.5]}   (the world's time of day, sky, sun, fog, weather and wind; only what changes)
 {"do":"world_light","op":"add|change|remove","light":"name (change, remove)","name":"…","kind":"point|spot","color":"#ffb860","intensity":0-10,"range":12,"anchor":"world","object":"object name","position":[x,y,z],"flicker":0.3}   (glowing voxels light their surroundings by themselves; add lights for doorways, spotlights, fires)
@@ -2850,8 +2850,8 @@ function applyAsBrain(
           log('project', `The Brain took the background away in "${p.name}"`);
           done.push({ kind: 'note', text: 'Took the Station background away' });
         } else if (raw || !Object.keys(opacity).length) {
-          if (!raw) throw new Error('give "image": the path of a picture, "clear": true, "opacity" or "dots"');
-          // only pictures the dashboard may show anyway: the project folder, attached files, outputs, allowed folders
+          if (!raw) throw new Error('give "image": the path of a picture or video, "clear": true, "opacity" or "dots"');
+          // only files the dashboard may show anyway: the project folder, attached files, outputs, allowed folders
           const file = viewable(path.isAbsolute(raw) ? raw : path.join(p.brainPath, raw), [
             ensureBrain(p),
             ...viewRoots(),

@@ -23,7 +23,7 @@ import {
 import { onThemeChange } from '../theme.ts';
 import { Row, Section, Segmented } from '../ui/controls.tsx';
 import { Icon, reactPage, useAppState } from '../ui/react.tsx';
-import { backgroundUrl, pickBackground, removeBackground } from '../projectlogo.ts';
+import { backgroundIsVideo, backgroundUrl, pickBackground, removeBackground } from '../projectlogo.ts';
 import { showSceneVersions } from '../scene/host.ts';
 import { SCENE_TEMPLATES } from '../../shared/scene.ts';
 import type { SceneTemplate } from '../../shared/scene.ts';
@@ -178,15 +178,25 @@ function StationBackground({ look }: { look: 'classic' | 'world' }) {
   const proj = useAppState()?.project;
   if (!proj?.id) return null;
   const url = backgroundUrl(proj);
+  const video = backgroundIsVideo(proj);
   const ref = { id: proj.id, name: proj.name };
   return (
     <>
       <Row
         title="Background"
-        description={`A picture behind the map, for ${proj.name} only. Dimmed in the classic look; in the voxel world it takes the sky's place. You can also ask the Brain to set one.`}
+        description={`A picture or a video behind the map, for ${proj.name} only. A video plays muted, on a loop. Dimmed in the classic look; in the voxel world it takes the sky's place. You can also ask the Brain to set one.`}
       >
         <div className="flex flex-wrap items-center justify-end gap-2.5">
-          {url ? (
+          {url && video ? (
+            <video
+              className="look-background h-14 w-24 flex-none rounded-ctl border border-line object-cover"
+              src={url}
+              muted
+              loop
+              autoPlay
+              playsInline
+            />
+          ) : url ? (
             <img
               className="look-background h-14 w-24 flex-none rounded-ctl border border-line object-cover"
               src={url}
@@ -195,7 +205,7 @@ function StationBackground({ look }: { look: 'classic' | 'world' }) {
           ) : null}
           <Button type="button" variant="ghost" size="small" onClick={() => void pickBackground(ref)}>
             <Icon name="image" size={13} />
-            {url ? 'Change picture' : 'Add a picture'}
+            {video ? 'Change video' : url ? 'Change picture' : 'Add a picture or video'}
           </Button>
           {url ? (
             <Button type="button" variant="ghost" size="small" onClick={() => void removeBackground(ref)}>
@@ -208,9 +218,9 @@ function StationBackground({ look }: { look: 'classic' | 'world' }) {
         <OpacitySlider
           project={proj}
           field="backgroundOpacity"
-          label="Picture opacity"
+          label={video ? 'Video opacity' : 'Picture opacity'}
           value={backgroundOpacity(proj, look)}
-          hint={`How strongly the picture shows. 0% hides it. Unless you pick one, it is ${BACKGROUND_OPACITY.classic}% in the classic look and ${BACKGROUND_OPACITY.world}% in the voxel world.`}
+          hint={`How strongly the ${video ? 'video' : 'picture'} shows. 0% hides it. Unless you pick one, it is ${BACKGROUND_OPACITY.classic}% in the classic look and ${BACKGROUND_OPACITY.world}% in the voxel world.`}
         />
       ) : null}
       <OpacitySlider

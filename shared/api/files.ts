@@ -89,6 +89,8 @@ export const terminals = {
         cwd: z.string({ error: 'cwd must be a folder.' }).nullable().optional(),
         cols: z.number().optional(),
         rows: z.number().optional(),
+        /** an agent's terminal this one replaces (closed first; a Claude Code conversation carries on) */
+        replaces: z.string().optional(),
       }),
     )
     .output(type<{ id: string; title: string }>()),

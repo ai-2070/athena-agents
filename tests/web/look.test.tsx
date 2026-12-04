@@ -185,6 +185,30 @@ describe('Settings > Appearance', () => {
     ).toBe(true);
   });
 
+  it("shows the open project's background video, playing muted on a loop", async () => {
+    state.data = {
+      settings: { look: { ...DEFAULT_LOOK } },
+      project: {
+        id: 'p1',
+        name: 'Launch',
+        brainPath: '',
+        repo: '',
+        createdAt: 0,
+        backgroundAt: 42,
+        backgroundExt: 'webm',
+      },
+    } as unknown as AppState;
+    await act(async () => root.render(<LookTab />));
+    const video = el.querySelector<HTMLVideoElement>('video.look-background')!;
+    expect(video.getAttribute('src')).toContain('/projects/p1/background');
+    expect(video.muted).toBe(true);
+    expect(video.loop).toBe(true);
+    expect(el.querySelector('img.look-background')).toBeNull();
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('button')].map((b) => b.textContent || '');
+    expect(buttons.some((t) => t.includes('Change video'))).toBe(true);
+    expect(el.textContent).toContain('Video opacity');
+  });
+
   it("slides the picture's and the map dots' opacity for the open project, and puts one back to the default", async () => {
     state.data = {
       settings: { look: { ...DEFAULT_LOOK } },
@@ -219,7 +243,7 @@ describe('Settings > Appearance', () => {
     await act(async () => root.render(<LookTab />));
     expect(el.querySelector('.look-background')).toBeNull();
     const buttons = [...el.querySelectorAll<HTMLButtonElement>('button')].map((b) => b.textContent || '');
-    expect(buttons.some((t) => t.includes('Add a picture'))).toBe(true);
+    expect(buttons.some((t) => t.includes('Add a picture or video'))).toBe(true);
     expect(buttons).not.toContain('Remove');
     // no picture to fade, but the map's dots still have their slider
     expect(el.textContent).not.toContain('Picture opacity');

@@ -7,20 +7,23 @@ import { pickTerminal, terminalTheme } from '../../web/views/terminals.tsx';
 import type { AppState } from '../../shared/types.ts';
 
 // (no real terminal in happy-dom: an open terminal is just its host element here; made ones are kept, to see their theme)
-const made: { options: { theme?: Record<string, string> }; disposed: boolean }[] = [];
+const made: { options: { theme?: Record<string, string> }; disposed: boolean; focused: number }[] = [];
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     cols = 80;
     rows = 24;
     options: { theme?: Record<string, string> };
     disposed = false;
+    focused = 0;
     constructor(o: { theme?: Record<string, string> }) {
       this.options = { ...o };
       made.push(this);
     }
     loadAddon() {}
     open() {}
-    focus() {}
+    focus() {
+      this.focused++;
+    }
     write() {}
     onData() {
       return { dispose() {} };
@@ -292,5 +295,72 @@ describe('a terminal whose connection drops', () => {
     await act(async () => second.onclose?.({ code: 4004 }));
     await act(() => new Promise((r) => setTimeout(r, 1200)));
     expect(sockets).toHaveLength(0);
+  });
+});
+
+describe('a terminal taking the keys', () => {
+  type Sock = { url: string; onopen: (() => void) | null; onclose: ((e: { code: number }) => void) | null };
+  let socks: Sock[];
+  const setup = () => {
+    socks = [];
+    class FakeSocket {
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onclose: ((e: { code: number }) => void) | null = null;
+      url: string;
+      constructor(url: string) {
+        this.url = url;
+        socks.push(this);
+      }
+      send() {}
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const open = [{ id: 't1', title: 'One' }];
+    state.data = { ...state.data!, terminals: open } as unknown as AppState;
+    vi.stubGlobal(
+      'fetch',
+      async (url: string) => new Response(JSON.stringify(url === '/api/terminals' ? open : { ok: true })),
+    );
+  };
+  const mine = () => socks.filter((x) => x.url.includes('/ws/term'));
+  const other = () => {
+    const box = document.createElement('input');
+    document.body.append(box);
+    return box;
+  };
+
+  it('takes them when it first connects, but not again on a reconnect while you type elsewhere', async () => {
+    setup();
+    await act(async () => terminals.render(el, []));
+    await settle();
+    const term = made.at(-1)!;
+    await act(async () => mine().at(-1)!.onopen?.());
+    expect(term.focused).toBe(1);
+    // (typing in another box on the page when the connection drops and comes back)
+    other().focus();
+    const before = mine().length;
+    await act(async () => mine().at(-1)!.onclose?.({ code: 1006 }));
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+    expect(mine()).toHaveLength(before + 1);
+    await act(async () => mine().at(-1)!.onopen?.());
+    expect(term.focused).toBe(1);
+  });
+
+  it("doesn't take them on its first connection when you moved to another box meanwhile", async () => {
+    setup();
+    await act(async () => terminals.render(el, []));
+    await settle();
+    const term = made.at(-1)!;
+    other().focus();
+    await act(async () => mine().at(-1)!.onopen?.());
+    expect(term.focused).toBe(0);
   });
 });

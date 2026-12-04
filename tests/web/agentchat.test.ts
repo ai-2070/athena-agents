@@ -2,8 +2,14 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { state } from '../../web/core.ts';
-import { renderAgentChat } from '../../web/agentchat.tsx';
+import { launchChanged, renderAgentChat } from '../../web/agentchat.tsx';
 import type { AppState } from '../../shared/types.ts';
+
+// (xterm needs a real screen: a stand-in that says which terminal it shows)
+vi.mock('../../web/terminalview.tsx', async () => {
+  const { createElement } = await import('react');
+  return { XTerm: ({ id }: { id: string }) => createElement('div', { className: 'xterm-stand-in' }, `terminal ${id}`) };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 40)));
@@ -242,5 +248,287 @@ describe('the agent tab', () => {
     expect(full()).toBe('#/agents/a1/c8');
     act(() => tab.destroy());
     expect(el.innerHTML).toBe('');
+  });
+});
+
+describe("the agent tab's terminal", () => {
+  const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
+  let made: unknown[];
+  const stub = () => {
+    made = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url === '/api/terminals' && init.method === 'POST') {
+        made.push(JSON.parse(String(init.body)));
+        return json({ id: 't-new', title: 'Coder' });
+      }
+      return json(url.endsWith('/chats') || url.endsWith('/commands') ? [] : {});
+    });
+  };
+  const button = (el: HTMLElement, text: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text);
+  const shown = (el: HTMLElement) => el.querySelector('.xterm-stand-in')?.textContent || null;
+  const data = (agentTui: boolean, terminals: unknown[] = []) =>
+    ({
+      runs: [],
+      approvals: [],
+      project: { id: 'p1' },
+      agents: [
+        { id: 'a1', name: 'Coder', engine: 'claude-code', model: 'sonnet' },
+        { id: 'a2', name: 'Scout', engine: 'eve', model: 'm', provider: 'custom' },
+      ],
+      terminals,
+      settings: { agentTui },
+    }) as unknown as AppState;
+
+  it('opens on the chat by default, and the button switches to a new terminal of the agent and back', async () => {
+    state.data = data(false);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 100 && !el.querySelector('[role="textbox"][contenteditable="true"]'); i++) await settle();
+    expect(shown(el)).toBeNull();
+    await act(async () => button(el, 'Terminal')!.click());
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1' }]);
+    expect(shown(el)).toBe('terminal t-new');
+    expect(button(el, 'New chat')).toBeUndefined();
+    expect(el.querySelector('a[title="Open the terminal on the Terminals page"]')!.getAttribute('href')).toBe(
+      '#/terminals/t-new',
+    );
+    await act(async () => button(el, 'Chat')!.click());
+    expect(shown(el)).toBeNull();
+    expect(button(el, 'New chat')).toBeDefined();
+    act(() => tab.destroy());
+  });
+
+  it('opens on the terminal when that is the default, picking up the one already open', async () => {
+    state.data = data(true, [
+      { id: 't-old', agentId: 'a1', exited: true, projectId: 'p1' },
+      { id: 't-other', agentId: 'a1', exited: false, projectId: 'p9' },
+      { id: 't-open', agentId: 'a1', exited: false, projectId: 'p1' },
+    ]);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    expect(shown(el)).toBe('terminal t-open');
+    expect(made).toEqual([]);
+    act(() => tab.destroy());
+  });
+
+  it("offers a restart when the agent's model changed since its terminal started, in that terminal's place", async () => {
+    state.data = data(true, [
+      {
+        id: 't-open',
+        agentId: 'a1',
+        exited: false,
+        projectId: 'p1',
+        launch: { engine: 'claude-code', model: 'haiku', effort: '' },
+        resumes: true,
+      },
+    ]);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !el.querySelector('.agent-tui-changed'); i++) await settle();
+    // (the model can be switched from the terminal's own bar)
+    expect(el.querySelector('.agent-tui-model button')).not.toBeNull();
+    const bar = el.querySelector('.agent-tui-changed')!;
+    expect(bar.textContent).toContain('the conversation carries on');
+    await act(async () => button(el, 'Restart')!.click());
+    for (let i = 0; i < 50 && shown(el) !== 'terminal t-new'; i++) await settle();
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', replaces: 't-open' }]);
+    expect(shown(el)).toBe('terminal t-new');
+    act(() => tab.destroy());
+  });
+
+  it("doesn't promise the conversation carries on when Claude Code hasn't saved it yet", async () => {
+    state.data = data(true, [
+      {
+        id: 't-open',
+        agentId: 'a1',
+        exited: false,
+        projectId: 'p1',
+        launch: { engine: 'claude-code', model: 'haiku', effort: '' },
+      },
+    ]);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !el.querySelector('.agent-tui-changed'); i++) await settle();
+    expect(el.querySelector('.agent-tui-changed')!.textContent).toContain('it starts a new conversation');
+    act(() => tab.destroy());
+  });
+
+  it('says nothing when only the effort changed to one its engine sends the same', async () => {
+    state.data = data(true, [
+      {
+        id: 't-open',
+        agentId: 'a1',
+        exited: false,
+        projectId: 'p1',
+        // (Claude Code's least effort is low: minimal goes as low)
+        launch: { engine: 'claude-code', model: 'sonnet', effort: 'minimal' },
+      },
+    ]);
+    (state.data.agents[0] as { effort?: string }).effort = 'low';
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    await settle();
+    expect(el.querySelector('.agent-tui-changed')).toBeNull();
+    act(() => tab.destroy());
+  });
+
+  it('Start again picks up the terminal another tab started in its place, rather than a second one', async () => {
+    const live = { id: 't-open', agentId: 'a1', exited: false, projectId: 'p1' };
+    state.data = data(true, [live]);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    // (another tab restarted it: the old one is gone, its replacement is open)
+    await act(async () => {
+      state.data = data(true, [{ ...live, id: 't-2' }]);
+      for (const f of state.listeners) f(state.data);
+    });
+    expect(el.textContent).toContain('The terminal has ended.');
+    await act(async () => button(el, 'Start again')!.click());
+    for (let i = 0; i < 50 && shown(el) !== 'terminal t-2'; i++) await settle();
+    expect(shown(el)).toBe('terminal t-2');
+    expect(made).toEqual([]);
+    act(() => tab.destroy());
+  });
+
+  it('Start again on one that ended, with none open, starts a new one in its place', async () => {
+    state.data = data(true, [{ id: 't-open', agentId: 'a1', exited: false, projectId: 'p1' }]);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    await act(async () => {
+      state.data = data(true, [{ id: 't-open', agentId: 'a1', exited: true, projectId: 'p1' }]);
+      for (const f of state.listeners) f(state.data);
+    });
+    await act(async () => button(el, 'Start again')!.click());
+    for (let i = 0; i < 50 && shown(el) !== 'terminal t-new'; i++) await settle();
+    // (the server closes the ended one, and a saved Claude Code conversation carries on)
+    expect(made).toEqual([{ kind: 'agent', agentId: 'a1', replaces: 't-open' }]);
+    expect(shown(el)).toBe('terminal t-new');
+    act(() => tab.destroy());
+  });
+
+  it("Restart isn't swallowed by another tab's start of the agent's terminal under way", async () => {
+    // (the first tab starts a terminal, slowly)
+    state.data = data(true);
+    const posts: unknown[] = [];
+    let release!: () => void;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url === '/api/terminals' && init.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { replaces?: string };
+        posts.push(body);
+        if (!body.replaces) await new Promise<void>((r) => (release = r));
+        return json({ id: body.replaces ? 't-restarted' : 't-slow', title: 'Coder' });
+      }
+      return json(url.endsWith('/chats') || url.endsWith('/commands') ? [] : {});
+    });
+    const one = document.createElement('div');
+    document.body.append(one);
+    const first = renderAgentChat(one, 'a1');
+    for (let i = 0; i < 50 && !posts.length; i++) await settle();
+    // (the second tab shows a terminal that runs on an old model)
+    state.data = data(true, [
+      {
+        id: 't-open',
+        agentId: 'a1',
+        exited: false,
+        projectId: 'p1',
+        launch: { engine: 'claude-code', model: 'haiku', effort: '' },
+      },
+    ]);
+    const two = document.createElement('div');
+    document.body.append(two);
+    const second = renderAgentChat(two, 'a1');
+    for (let i = 0; i < 50 && !button(two, 'Restart'); i++) await settle();
+    await act(async () => button(two, 'Restart')!.click());
+    for (let i = 0; i < 50 && shown(two) !== 'terminal t-restarted'; i++) await settle();
+    expect(posts).toEqual([
+      { kind: 'agent', agentId: 'a1' },
+      { kind: 'agent', agentId: 'a1', replaces: 't-open' },
+    ]);
+    expect(shown(two)).toBe('terminal t-restarted');
+    await act(async () => release());
+    act(() => {
+      first.destroy();
+      second.destroy();
+    });
+  });
+
+  it('says nothing when the terminal runs on what the agent has now', async () => {
+    state.data = data(true, [
+      {
+        id: 't-open',
+        agentId: 'a1',
+        exited: false,
+        projectId: 'p1',
+        launch: { engine: 'claude-code', model: 'sonnet', effort: '' },
+      },
+    ]);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    await settle();
+    expect(el.querySelector('.agent-tui-changed')).toBeNull();
+    act(() => tab.destroy());
+  });
+
+  it('an API-model agent has no terminal: it opens on the chat and has no button', async () => {
+    state.data = data(true);
+    stub();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a2');
+    for (let i = 0; i < 100 && !el.querySelector('[role="textbox"][contenteditable="true"]'); i++) await settle();
+    expect(shown(el)).toBeNull();
+    expect(button(el, 'Terminal')).toBeUndefined();
+    expect(made).toEqual([]);
+    act(() => tab.destroy());
+  });
+});
+
+describe('launchChanged()', () => {
+  const launch = { engine: 'claude-code' as const, model: 'sonnet', effort: 'high' };
+  it('sees a change of engine, model or the effort the engine sends', () => {
+    expect(launchChanged(launch, { engine: 'claude-code', model: 'sonnet', effort: 'high' })).toBe(false);
+    expect(launchChanged(launch, { engine: 'claude-code', model: 'opus', effort: 'high' })).toBe(true);
+    expect(launchChanged(launch, { engine: 'codex', model: 'sonnet', effort: 'high' })).toBe(true);
+    expect(launchChanged(launch, { engine: 'claude-code', model: 'sonnet', effort: 'max' })).toBe(true);
+    expect(launchChanged(undefined, { engine: 'claude-code', model: 'opus' })).toBe(false);
+  });
+
+  it('takes two efforts the engine sends as one as no change', () => {
+    // (Claude Code starts at low; Codex stops at xhigh)
+    expect(
+      launchChanged({ ...launch, effort: 'minimal' }, { engine: 'claude-code', model: 'sonnet', effort: 'low' }),
+    ).toBe(false);
+    expect(
+      launchChanged(
+        { engine: 'codex', model: 'gpt', effort: 'xhigh' },
+        { engine: 'codex', model: 'gpt', effort: 'max' },
+      ),
+    ).toBe(false);
+    expect(
+      launchChanged({ ...launch, effort: '' }, { engine: 'claude-code', model: 'sonnet', effort: undefined }),
+    ).toBe(false);
   });
 });

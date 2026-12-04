@@ -205,6 +205,16 @@ describe('General & keys', () => {
     expect(row.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true');
   });
 
+  it('agent windows open in the chat until the terminal is turned on, and it saves at once', async () => {
+    await open();
+    const row = switchFor('Use the terminal by default');
+    expect(row.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false');
+    await act(async () => row.querySelector<HTMLElement>('.toggle-text')!.click());
+    await settle();
+    expect(requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([{ agentTui: true }]);
+    expect(row.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('what the Brain may do starts on Full and saves at once', async () => {
     await open();
     expect(el.textContent).toContain('What the Brain may do');

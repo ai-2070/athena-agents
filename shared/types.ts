@@ -656,8 +656,10 @@ export interface Project {
   /** The 3D model that replaces the logo inside the Brain's globe (.dashboard/brain-model.*): when it last changed and its file type; null = none. */
   modelAt?: number | null;
   modelExt?: string | null;
-  /** The picture behind the Station's map (.dashboard/background.*): when it last changed; null = none. Added by the server. */
+  /** The picture or video behind the Station's map (.dashboard/background.*): when it last changed and its file type
+   *  (png, jpg, webp, gif, webm, mp4); null = none. Added by the server. */
   backgroundAt?: number | null;
+  backgroundExt?: string | null;
   /** How strong that picture is, 0-100; missing: 50 in the classic look, 100 in the voxel look (shared/look.ts). */
   backgroundOpacity?: number;
   /** How strong the classic map's floor dots are, 0-100; missing: 100. */
@@ -678,6 +680,7 @@ export type ProjectWithMedia = Project & {
   modelAt: number | null;
   modelExt: string | null;
   backgroundAt: number | null;
+  backgroundExt: string | null;
   sceneAt: number | null;
 };
 /** What a project folder saved by the dashboard holds (its .dashboard/project.json), at a glance. */
@@ -1310,6 +1313,9 @@ export interface Settings {
   brainAccess: BrainAccess;
   /** Every agent, team and the Brain can search and read all saved sessions in the project. Off by default. */
   sessionSearch: boolean;
+  /** An agent's chat window opens on its own terminal screen (its CLI's TUI) instead of the chat, where it has one.
+   *  Each window can still switch. Off by default. */
+  agentTui: boolean;
   look: LookSetting;
   telegram: { chatId: string };
   maxToolSteps: number;
@@ -1742,10 +1748,21 @@ export interface Accounts {
   redditAppConfigured: boolean;
 }
 
+/** What an agent's terminal started with (its agent's settings then): a change since needs a restart to show. */
+export interface TerminalLaunch {
+  engine: EngineId;
+  model: string;
+  effort: string;
+}
+
 export interface Terminal {
   id: string;
   title: string;
   agentId: string | null;
+  /** an agent's terminal: the engine, model and effort it started with */
+  launch?: TerminalLaunch;
+  /** a Claude Code agent's terminal whose conversation Claude Code saved: a restart on Claude Code carries it on */
+  resumes?: boolean;
   createdAt: number;
   exited: boolean;
   exitCode: number | null;

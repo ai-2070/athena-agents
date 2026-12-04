@@ -30,7 +30,8 @@ import { backgroundOpacity, mapDotsOpacity } from '../../shared/look.ts';
 import { FIRST, benchSpot, teamSpots } from '../../shared/stationlayout.ts';
 import type { TeamSpot } from '../../shared/stationlayout.ts';
 import { openChat, refreshChatTabs, restoreChats, closeChatsForProject, minimizeMaximizedChats } from '../chatwin.tsx';
-import { backgroundUrl, logoUrl, modelUrl, projectMark } from '../projectlogo.ts';
+import { backgroundIsVideo, backgroundUrl, logoUrl, modelUrl, projectMark } from '../projectlogo.ts';
+import { fetchFile } from '../client/http.ts';
 import { loadModel } from '../modelviewer.ts';
 import { teamMarkUrl, DEFAULT_TEAM_MARK } from '../teammark.ts';
 import { neighbours, stepIndex, floorDirection, shortName } from '../projectnav.ts';
@@ -463,13 +464,19 @@ interface StationState {
   classic: THREE.Object3D[];
   /** the classic map's floor dots: their opacity is the project's (Settings › Appearance › Station look) */
   mapDots: THREE.PointsMaterial;
-  /** the project's background picture (tex once loaded), and the background it took over (the voxel look's sky) */
+  /** the project's background picture or video (tex once loaded), and the background it took over (the voxel look's sky) */
   backdrop?: {
     url: string;
     tex: THREE.Texture | null;
     prev: THREE.Scene['background'];
     baked?: THREE.CanvasTexture;
-    bakedFor?: { w: number; h: number; k: number; floor: string };
+    bakedFor?: { w: number; h: number; k: number; floor: string; frame: number };
+    /** a video's element, playing muted on a loop */
+    video?: HTMLVideoElement;
+    /** counts a video's or an animated GIF's new frames, so the classic look draws each one */
+    frame?: number;
+    /** stops a video or an animated GIF and frees what it holds */
+    stop?: () => void;
   } | null;
   /** the voxel look (web/voxel), while it is on */
   view?: WorldView | null;
@@ -1715,18 +1722,37 @@ function restyle(): void {
 // the voxel look sets its sky as the background, so the picture takes over each frame and gives the sky
 // back when it is removed. Dimmed in the classic look so the map's lines and names stay easy to read; each
 // project can pick how strong it is (and how strong the map's dots are) in Settings › Appearance.
+// A video plays muted on a loop, and an animated GIF or WebP moves too (where the browser can decode one
+// frame by frame; elsewhere it shows its first frame).
+
+type Backdrop = NonNullable<StationState['backdrop']>;
 
 // Load the project's picture when it changed. Cheap to call often.
 function setBackdrop(): void {
   if (!S) return;
-  const url = backgroundUrl(state.data?.project) || '';
+  const proj = state.data?.project;
+  const url = backgroundUrl(proj) || '';
   if ((S.backdrop?.url || '') === url) return;
   dropBackdrop();
   if (!url) return;
-  const b: NonNullable<StationState['backdrop']> = { url, tex: null, prev: null };
+  const b: Backdrop = { url, tex: null, prev: null };
   S.backdrop = b;
+  if (backgroundIsVideo(proj)) return playBackdrop(b);
+  const ext = proj?.backgroundExt;
+  if (ext !== 'gif' && ext !== 'webp') return loadBackdrop(b);
+  animateBackdrop(b, `image/${ext}`).then(
+    (moving) => {
+      if (!moving && S?.backdrop === b) loadBackdrop(b);
+    },
+    () => {
+      if (S?.backdrop === b) loadBackdrop(b);
+    },
+  );
+}
+
+function loadBackdrop(b: Backdrop): void {
   new THREE.TextureLoader().load(
-    url,
+    b.url,
     (tex) => {
       if (S?.backdrop !== b) return tex.dispose();
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -1740,11 +1766,118 @@ function setBackdrop(): void {
   );
 }
 
+function playBackdrop(b: Backdrop): void {
+  const v = document.createElement('video');
+  v.muted = true;
+  v.loop = true;
+  v.playsInline = true;
+  v.autoplay = true;
+  v.preload = 'auto';
+  const tex = new THREE.VideoTexture(v);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  b.video = v;
+  b.frame = 0;
+  // each new frame of the video (the classic look draws it again then)
+  let call = 0;
+  const counted = 'requestVideoFrameCallback' in v;
+  const count = () => {
+    b.frame = (b.frame || 0) + 1;
+    call = v.requestVideoFrameCallback(count);
+  };
+  if (counted) call = v.requestVideoFrameCallback(count);
+  v.addEventListener(
+    'loadeddata',
+    () => {
+      if (S?.backdrop !== b) return;
+      b.tex = tex;
+      fitBackdrop();
+    },
+    { once: true },
+  );
+  v.addEventListener('error', () => {
+    if (S?.backdrop === b) toast("Couldn't play the background video.", 'warn');
+  });
+  b.stop = () => {
+    if (counted) v.cancelVideoFrameCallback(call);
+    tex.dispose();
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+  };
+  v.src = b.url;
+  // (muted, so the browser lets it start by itself)
+  v.play().catch(() => {});
+}
+
+// An animated GIF or WebP, frame by frame onto a canvas. Resolves to false when it doesn't move (or the
+// browser can't decode it this way): then it is loaded as a plain picture.
+async function animateBackdrop(b: Backdrop, type: string): Promise<boolean> {
+  const Decoder = (globalThis as { ImageDecoder?: typeof ImageDecoder }).ImageDecoder;
+  if (!Decoder || !(await Decoder.isTypeSupported(type))) return false;
+  const data = await (await fetchFile(b.url)).arrayBuffer();
+  if (S?.backdrop !== b) return true;
+  const dec = new Decoder({ data, type });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let tex: THREE.CanvasTexture | undefined;
+  b.stop = () => {
+    clearTimeout(timer);
+    dec.close();
+    tex?.dispose();
+  };
+  // (the track is known once tracks.ready says so; its frame count once the whole file is read)
+  await dec.tracks.ready;
+  await dec.completed;
+  const track = dec.tracks.selectedTrack;
+  if (S?.backdrop !== b) return true;
+  if (!track || track.frameCount < 2) {
+    b.stop();
+    b.stop = undefined;
+    return false;
+  }
+  const count = track.frameCount;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  let i = 0;
+  const next = async (): Promise<void> => {
+    if (S?.backdrop !== b) return;
+    const { image } = await dec.decode({ frameIndex: i });
+    if (S?.backdrop !== b) return image.close();
+    if (!tex) {
+      canvas.width = image.displayWidth;
+      canvas.height = image.displayHeight;
+      tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    // (microseconds; like browsers, a GIF's 0 or 10 ms delay plays at 100 ms)
+    const ms = (image.duration ?? 0) / 1000;
+    image.close();
+    tex.needsUpdate = true;
+    b.frame = (b.frame || 0) + 1;
+    if (!b.tex) {
+      b.tex = tex;
+      fitBackdrop();
+    }
+    i = (i + 1) % count;
+    timer = setTimeout(() => void next().catch(() => {}), ms > 10 ? ms : 100);
+  };
+  await next();
+  return true;
+}
+
+// The picture's (or the video's) size, once it is known.
+function backdropSize(b: Backdrop | null | undefined): { width: number; height: number } | null {
+  if (b?.video) return b.video.videoWidth ? { width: b.video.videoWidth, height: b.video.videoHeight } : null;
+  const img = b?.tex?.image as { width?: number; height?: number } | undefined;
+  return img?.width && img.height ? { width: img.width, height: img.height } : null;
+}
+
 // Crop the picture to cover the screen: the sides of a wide one, the top and bottom of a tall one.
 function fitBackdrop(): void {
   const tex = S?.backdrop?.tex;
-  const img = tex?.image as { width?: number; height?: number } | undefined;
-  if (!S || !tex || !img?.width || !img.height) return;
+  const img = backdropSize(S?.backdrop);
+  if (!S || !tex || !img) return;
   const screen = S.w / S.h;
   const pic = img.width / img.height;
   tex.repeat.set(Math.min(1, screen / pic), Math.min(1, pic / screen));
@@ -1752,18 +1885,24 @@ function fitBackdrop(): void {
 }
 
 // The classic map's picture is cropped to fill the screen and faded into the map's floor colour as far as the project wants
-// (so on a white map it goes pale, on a dark one dim), and drawn once for each size and strength.
+// (so on a white map it goes pale, on a dark one dim), and drawn once for each size and strength (and each frame of a video
+// or an animated GIF).
 function bakedBackdrop(
-  b: NonNullable<StationState['backdrop']>,
-  img: CanvasImageSource & { width: number; height: number },
+  b: Backdrop,
+  img: CanvasImageSource,
+  size: { width: number; height: number },
   k: number,
 ): THREE.CanvasTexture | null {
   if (!S) return null;
   const scale = Math.min(1, 1600 / Math.max(S.w, S.h));
   const cw = Math.max(1, Math.round(S.w * scale));
   const ch = Math.max(1, Math.round(S.h * scale));
+  // (a video in a browser that can't say when it has a new frame: draw it each time)
+  const v = b.video;
+  const frame = v && !('requestVideoFrameCallback' in (v as object)) ? v.currentTime : b.frame || 0;
   const was = b.bakedFor;
-  if (b.baked && was && was.w === cw && was.h === ch && was.k === k && was.floor === pal.floor) return b.baked;
+  if (b.baked && was && was.w === cw && was.h === ch && was.k === k && was.floor === pal.floor && was.frame === frame)
+    return b.baked;
   let tex = b.baked;
   if (!tex || tex.image.width !== cw || tex.image.height !== ch) {
     tex?.dispose();
@@ -1777,14 +1916,14 @@ function bakedBackdrop(
   ctx.fillStyle = pal.floor;
   ctx.fillRect(0, 0, cw, ch);
   // the picture's biggest part that fits the screen's shape, in the middle
-  const cover = Math.max(cw / img.width, ch / img.height);
+  const cover = Math.max(cw / size.width, ch / size.height);
   const sw = cw / cover;
   const sh = ch / cover;
   ctx.globalAlpha = k;
-  ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, cw, ch);
+  ctx.drawImage(img, (size.width - sw) / 2, (size.height - sh) / 2, sw, sh, 0, 0, cw, ch);
   ctx.globalAlpha = 1;
   tex.needsUpdate = true;
-  b.bakedFor = { w: cw, h: ch, k, floor: pal.floor };
+  b.bakedFor = { w: cw, h: ch, k, floor: pal.floor, frame };
   return tex;
 }
 
@@ -1798,9 +1937,10 @@ function applyBackdrop(): void {
   const tex = b?.tex;
   if (!b || !tex) return;
   const k = backgroundOpacity(proj, S.view ? 'world' : 'classic') / 100;
-  const img = tex.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  const size = backdropSize(b);
+  const img = (b.video || tex.image) as CanvasImageSource | undefined;
   // (the voxel look takes the picture as it is, in place of its sky)
-  const want = S.view || !img?.width ? tex : bakedBackdrop(b, img, k) || tex;
+  const want = S.view || !size || !img ? tex : bakedBackdrop(b, img, size, k) || tex;
   if (S.scene.background !== want) {
     if (S.scene.background !== tex && S.scene.background !== b.baked) b.prev = S.scene.background;
     S.scene.background = want;
@@ -1814,7 +1954,8 @@ function dropBackdrop(): void {
   if ((b.tex && S.scene.background === b.tex) || (b.baked && S.scene.background === b.baked))
     S.scene.background = b.prev;
   S.scene.backgroundIntensity = 1;
-  b.tex?.dispose();
+  if (b.stop) b.stop();
+  else b.tex?.dispose();
   b.baked?.dispose();
   S.backdrop = null;
 }

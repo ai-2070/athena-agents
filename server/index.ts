@@ -15,6 +15,7 @@ import {
   openWithShell,
   ensureDir,
   insideRoots,
+  byteRange,
 } from './util.ts';
 import * as store from './store.ts';
 import { agents, workflows, bus, getSettings, internalToken, log, rememberAlwaysAllow } from './store.ts';
@@ -195,7 +196,7 @@ get('/api/projects/:id/logo', async ({ id }, _b, _q, res) => {
   sendFileSafely(res, f);
   return undefined;
 });
-// The picture behind the Station's map (classic and voxel look).
+// The picture or video behind the Station's map (classic and voxel look).
 get('/api/projects/:id/background', async ({ id }, _b, _q, res) => {
   const p = need(store.listProjects().find((x) => x.id === id));
   const f = projects.backgroundFile(p);
@@ -286,14 +287,25 @@ function sendFileSafely(
 ) {
   const inline = /^(image\/(png|jpeg|webp|gif)|video\/|audio\/)/.test(type);
   // the size up front: the page can tell a file too big to show before it downloads it
-  let length: Record<string, string> = {};
+  let size: number | null = null;
   try {
-    length = { 'content-length': String(fs.statSync(p).size) };
+    size = fs.statSync(p).size;
   } catch {
     /* sent without it */
   }
-  res.writeHead(200, {
-    ...length,
+  // a part of a video or a sound, when the player asks for one: Safari won't play a video without it, and
+  // the others need it to jump ahead or loop without downloading it again
+  const media = /^(video|audio)\//.test(type);
+  const part = media && size !== null ? byteRange(res.req?.headers.range, size) : null;
+  if (part === 'unsatisfiable') {
+    res.writeHead(416, { 'content-range': `bytes */${size}` });
+    res.end();
+    return;
+  }
+  res.writeHead(part ? 206 : 200, {
+    ...(size === null ? {} : { 'content-length': String(part ? part.end - part.start + 1 : size) }),
+    ...(part ? { 'content-range': `bytes ${part.start}-${part.end}/${size}` } : {}),
+    ...(media ? { 'accept-ranges': 'bytes' } : {}),
     'content-type': type,
     'x-content-type-options': 'nosniff',
     'content-security-policy': 'sandbox; default-src none',
@@ -301,7 +313,7 @@ function sendFileSafely(
       ? {}
       : { 'content-disposition': `attachment; filename="${path.basename(p).replace(/[^\w.\- ]/g, '_')}"` }),
   });
-  const stream = fs.createReadStream(p);
+  const stream = fs.createReadStream(p, part ? { start: part.start, end: part.end } : {});
   stream.on('error', () => res.destroy());
   stream.pipe(res);
 }
