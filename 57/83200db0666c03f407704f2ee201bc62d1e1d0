@@ -1,0 +1,33 @@
+docs/guide.md
+  s_f5ef2392a57dfb::t_9331647dd3209a 284
+server/rpc.ts
+  s_f5ef2392a57dfb::t_f0fb5bedd9e276 11,129-136,144-145
+tests/server/logo.test.ts
+  s_f5ef2392a57dfb::t_3c43fba501612e 154-166
+web/projectlogo.ts
+  s_f5ef2392a57dfb::t_9331647dd3209a 231-233,235
+  s_f5ef2392a57dfb::t_f0fb5bedd9e276 158,160
+tests/server/rpc-projects.test.ts
+  s_f5ef2392a57dfb::t_d039a988c61974 47-48,55,58
+  s_f5ef2392a57dfb::t_78b68e4780bf5b 49-54,56-57
+  s_f5ef2392a57dfb::t_3c43fba501612e 35-46,59-61
+server/projects.ts
+  s_f5ef2392a57dfb::t_3c43fba501612e 565-566
+  s_f5ef2392a57dfb::t_ac6b7f4b6e4a5f 530-531,533,560-561,563-564,589-590
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5783200db0666c03f407704f2ee201bc62d1e1d0",
+  "prompts": {},
+  "sessions": {
+    "s_f5ef2392a57dfb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8a092b7-ed25-4a1f-91c4-b5f166839776",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
