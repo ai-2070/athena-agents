@@ -807,6 +807,8 @@ export type ChatItem = (
       ts?: number;
       teamMessageId?: string;
       runId?: string;
+      /** Vector memory recalled for this message (they went in front of it, never into its text). */
+      recalled?: RecalledMemory[];
     }
   | { type: 'assistant'; text: string; ts?: number }
   /** A message sent while the agent worked that it took into the turn going on (it didn't stop):
@@ -839,6 +841,12 @@ export type ChatItem = (
   | { type: 'meta'; text: string; ts?: number; reset?: boolean; billing?: RunBilling }
   | CompactionItem
 ) & { sourceId?: string };
+
+/** One memory recall put in front of a message: which, and whose (server/memories/recall.ts). */
+export interface RecalledMemory {
+  id: string;
+  owner: string;
+}
 
 /** Full messages imported from the team's shared transcript before a member answers. */
 export interface TeamContextMessage {
@@ -994,6 +1002,8 @@ export interface Chat {
   rich?: boolean;
   /** When the agent's MEMORY.md had last changed as of its last run here (see engines/index.ts). */
   memoryAt?: number;
+  /** Vector memories already sent to its engine session (not sent again until the session starts over). */
+  recalled?: { session: string | null; ids: string[] };
   /** A fingerprint of the instructions its session last got (the Brain on Codex, Hermes or OpenClaw, which hear them
    *  only when a session starts: changed ones are sent with the next message). */
   instructions?: string;

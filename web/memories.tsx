@@ -16,7 +16,13 @@ import { openModal } from './ui/overlays.tsx';
 import { domButton } from './ui/dom.ts';
 import { icon } from './icons.ts';
 import { MEMORY_CATEGORIES, MEMORY_TEXT_MAX } from '../shared/memories.ts';
-import type { MemoryCategory, MemoryListing, MemoryRecord, VectorMemoryStatus } from '../shared/types.ts';
+import type {
+  MemoryCategory,
+  MemoryListing,
+  MemoryRecord,
+  RecalledMemory,
+  VectorMemoryStatus,
+} from '../shared/types.ts';
 
 const PAGE = 50;
 type Show = 'live' | 'replaced' | 'removed';
@@ -299,6 +305,75 @@ export function openMemories(owner: string, name: string, { projectId }: { proje
     ),
   );
   m.el.classList.add('[&_.modal]:w-[min(760px,100%)]');
+}
+
+/** The memories recalled for a chat message ("Used 3 memories"), with whose they are. */
+export function openRecalled(recalled: RecalledMemory[], projectId?: string): void {
+  openModal(
+    <span className="flex items-center gap-2">
+      <Icon name="brain" size={16} /> Remembered for this message
+    </span>,
+    (shut) => (
+      <>
+        <div className="modal-body">
+          <RecalledList recalled={recalled} projectId={projectId} />
+        </div>
+        <div className="modal-foot">
+          <Button variant="ghost" onClick={shut}>
+            Close
+          </Button>
+        </div>
+      </>
+    ),
+  );
+}
+
+function RecalledList({ recalled, projectId }: { recalled: RecalledMemory[]; projectId?: string }): ReactNode {
+  const [rows, setRows] = useState<(MemoryRecord | null)[] | null>(null);
+  useEffect(() => {
+    const at = projectAt(projectId);
+    void Promise.all(
+      recalled.map((m) =>
+        rpcAt(at)
+          .memories.get(m)
+          .catch(() => null),
+      ),
+    ).then(setRows);
+  }, [recalled, projectId]);
+  if (!rows) return <p className="hint m-0">Loading…</p>;
+  return (
+    <ul className="recalled-list m-0 flex list-none flex-col gap-2 p-0">
+      {rows.map((r, i) => (
+        <li key={recalled[i].id} className="flex flex-col gap-1 rounded-box border border-line px-3.5 py-2.5">
+          {r ? (
+            <>
+              <span className="text-[13.5px] leading-normal text-ink">{r.text}</span>
+              <span className="flex flex-wrap items-center gap-2 text-[12px] text-dim">
+                <Pill>{CATEGORY_LABEL[r.category]}</Pill>
+                {r.removedAt ? 'Forgotten since' : r.supersededBy ? 'Replaced since' : `Remembered ${day(r.createdAt)}`}
+                <Button
+                  variant="ghost"
+                  size="tiny"
+                  type="button"
+                  onClick={() =>
+                    openMemories(
+                      r.owner,
+                      r.owner === 'brain' ? 'The Brain' : r.owner.startsWith('team:') ? 'The team' : 'The agent',
+                      { projectId },
+                    )
+                  }
+                >
+                  All its memories
+                </Button>
+              </span>
+            </>
+          ) : (
+            <span className="text-[13px] text-dim">This memory isn’t there any more.</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** A button that opens them. */

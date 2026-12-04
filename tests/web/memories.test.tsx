@@ -159,3 +159,26 @@ describe('vector memory in Settings', () => {
     expect(button(el, 'Rebuild')).toBeDefined();
   });
 });
+
+describe('"Used 3 memories" under a message', () => {
+  it('comes with the message that had memories recalled, and shows the memories when clicked', async () => {
+    const { toUIMessages } = await import('../../web/chat/messages.ts');
+    const { MessageView } = await import('../../web/chat/parts.tsx');
+    const [m] = toUIMessages([{ type: 'user', text: 'Write the report', recalled: [{ id: 'm1', owner: 'a1' }] }]);
+    expect(m.metadata?.recalled).toEqual([{ id: 'm1', owner: 'a1' }]);
+    expect(toUIMessages([{ type: 'user', text: 'Hi' }])[0].metadata?.recalled).toBeUndefined();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(live[0])));
+    const el = document.createElement('div');
+    document.body.append(el);
+    flushSync(() =>
+      createAppRoot(el).render(
+        <MessageView m={m} variant="full" busy={false} streaming={false} dim={false} onSend={() => {}} />,
+      ),
+    );
+    const note = el.querySelector<HTMLButtonElement>('.recalled-note')!;
+    expect(note.textContent).toBe('Used 1 memory');
+    flushSync(() => note.click());
+    await tick();
+    expect(document.querySelector('.recalled-list')?.textContent).toContain('The client is called Northwind.');
+  });
+});

@@ -31,6 +31,8 @@ import * as openclaw from './openclaw.ts';
 import { pi, omp } from './pi.ts';
 import { opencode } from './opencode.ts';
 import * as contextInfo from '../context.ts';
+import { noteSent, recallFor, sentThisSession } from '../memories/recall.ts';
+import type { Recall } from '../memories/recall.ts';
 import { defaultModelForEngine } from '../../shared/modeldefaults.ts';
 import { keepToolImages } from '../toolimages.ts';
 import { SessionGone } from './cli.ts';
@@ -834,7 +836,13 @@ export function startRun(
     pushItem(chat, { type: 'user', text: m.text, from: m.from, ts: m.ts, teamMessageId: m.id });
   }
   // the chat shows what was written (with the files as chips); the agent also gets where the files are
-  pushItem(chat, { type: 'user', text, from, runId, ...(attachments.length ? { attachments } : {}) });
+  const userItem: Extract<ChatItem, { type: 'user' }> = pushItem(chat, {
+    type: 'user',
+    text,
+    from,
+    runId,
+    ...(attachments.length ? { attachments } : {}),
+  });
   if (chat.title === 'New chat')
     chat.title = (text || attachmentNames(attachments)).replace(/\s+/g, ' ').slice(0, 60) || 'New chat';
   persist();
@@ -909,6 +917,8 @@ export function startRun(
     } else if (ev.kind === 'compacted') {
       // the engine compacted its own memory (Claude Code): mark the spot, keep everything else as it is
       current = null;
+      // (the vector memories it was sent may be gone from it now: they can be recalled again)
+      delete chat.recalled;
       const item = pushItem(chat, {
         type: 'compaction',
         id: uid('k'),
@@ -964,6 +974,9 @@ export function startRun(
           ? `<memory-update>\nYour MEMORY.md changed since your last message here. It now says:\n${readMemory(agent.id).trim() || '(empty)'}\n</memory-update>\n\n`
           : '';
       chat.memoryAt = memoryAt;
+      // vector memory recalled for this turn, and what the session had been sent before it
+      let recall = null as Recall | null;
+      let sentBefore: string[] = [];
       // (prompt: the message with its attachments, as the engine gets it)
       const seeded = async () => {
         // API models can't open files without the Files tools: small text files and documents' text go along
@@ -974,15 +987,29 @@ export function startRun(
           signal: controller.signal,
         });
         controller.signal.throwIfAborted();
-        if (!cli) return prompt;
+        // the memories that fit this message go in front of it: never into its saved text or the instructions
+        sentBefore = sentThisSession(chat);
+        recall = await recallFor(agent, chat, text).catch(() => null);
+        controller.signal.throwIfAborted();
+        if (recall) userItem.recalled = recall.memories;
+        else delete userItem.recalled;
+        if (!cli) return (recall?.block ?? '') + prompt;
         const window = await contextInfo.contextWindow(agent, chat);
-        const input = chat.reseed
-          ? contextInfo.seedPrompt(chat.items, prompt, window, systemPrompt)
-          : instructionsNote +
-            memoryNote +
-            (cut ? STOP_NOTE[cut] : '') +
-            (added.length ? `${added.map((m) => m.text).join('\n\n')}\n\n` : '') +
-            prompt;
+        const build = (p: string) =>
+          chat.reseed
+            ? contextInfo.seedPrompt(chat.items, p, window, systemPrompt)
+            : instructionsNote +
+              memoryNote +
+              (cut ? STOP_NOTE[cut] : '') +
+              (added.length ? `${added.map((m) => m.text).join('\n\n')}\n\n` : '') +
+              p;
+        let input = build((recall?.block ?? '') + prompt);
+        // near the model's limit the turn goes on without them
+        if (recall && contextInfo.estimateTokens(systemPrompt + input) > window * 0.85) {
+          recall = null;
+          delete userItem.recalled;
+          input = build(prompt);
+        }
         if (contextInfo.estimateTokens(systemPrompt + input) > window * 0.85)
           throw new Error(
             'The full request does not fit this model. Choose a larger-context model or clear memory. No original messages were discarded.',
@@ -1013,6 +1040,8 @@ export function startRun(
       if (controller.signal.aborted) throw new Error('Stopped.');
       // the new CLI session has the saved original conversation now
       if (cli && chat.sessionId) delete chat.reseed;
+      const sentNow = recall as Recall | null;
+      if (sentNow) noteSent(chat, sentBefore, sentNow.memories);
       // (what it wrote to its own memory meanwhile, it knows)
       if (memoryAt) chat.memoryAt = memoryStamp(agent.id);
       if (instructions) chat.instructions = instructions;

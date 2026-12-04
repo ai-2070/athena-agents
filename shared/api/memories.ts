@@ -36,6 +36,8 @@ export const memories = {
       }),
     )
     .output(type<MemoryListing>()),
+  /** One memory (a chat's "Used 3 memories" opens them). */
+  get: oc.route({ method: 'GET', path: '/memories/{owner}/{id}' }).input(oneMemory).output(type<MemoryRecord>()),
   /** One fact you want kept. */
   add: oc
     .route({ method: 'POST', path: '/memories/{owner}' })

@@ -26,6 +26,7 @@ export const vectorMemoryRouter = v.router({
 
 export const memoriesRouter = m.router({
   list: m.list.handler(({ input: { owner, ...opts } }) => memories.listMemories(owner, opts)),
+  get: m.get.handler(({ input }) => memories.getMemory(input.owner, input.id)),
   add: m.add.handler(async ({ input }) => {
     const saved = await memories.saveMemory(present(input.owner), input.text, { by: 'user', category: input.category });
     return saved.record;

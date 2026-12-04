@@ -97,6 +97,14 @@ export function listMemories(
   };
 }
 
+/** One memory, live or not. */
+export function getMemory(owner: string, id: string, pid?: string): MemoryRecord {
+  if (!isOwner(owner)) throw fail('Not a memory owner.');
+  const r = readRecords(owner, pid).find((x) => x.id === id);
+  if (!r) throw fail('That memory isn’t there any more.', 404);
+  return r;
+}
+
 /** Search these owners' live memories (the tools, the Brain, recall). Empty while the project's switch is off. */
 export async function recallMemories(owners: string[], query: string, opts: SearchOptions = {}): Promise<MemoryHit[]> {
   if (!projectMemoryOn(opts.pid)) return [];

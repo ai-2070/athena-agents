@@ -10,7 +10,7 @@
 // A live run streams in as one assistant message (server/uistream.ts) and is replaced by the saved
 // items once it ends.
 import type { DynamicToolUIPart, UIMessage } from 'ai';
-import type { ChatItem, CompactionItem } from '../../shared/types.ts';
+import type { ChatItem, CompactionItem, RecalledMemory } from '../../shared/types.ts';
 import { fileUrl } from '../client/connection.ts';
 
 export interface MessageMeta {
@@ -18,6 +18,8 @@ export interface MessageMeta {
   seq?: number;
   /** a message from another agent or a team: who sent it */
   from?: string | null;
+  /** vector memories recalled for this message */
+  recalled?: RecalledMemory[];
 }
 export interface MessageData {
   status: { text: string };
@@ -191,7 +193,7 @@ export function toUIMessages(items: readonly ChatItem[], from = 0, to = items.le
         id: `m-${seq}`,
         role: 'user',
         parts: userParts(it.text, it.attachments),
-        metadata: { seq, from: it.from || null },
+        metadata: { seq, from: it.from || null, ...(it.recalled?.length ? { recalled: it.recalled } : {}) },
       });
     else
       out.push({
