@@ -1,0 +1,50 @@
+tests/server/terminal-chat.test.ts
+  s_db39584cf4e26d::t_464fd7fccb79b6 188,190-191,198
+  s_db39584cf4e26d::t_2b14ba7f89dfd4 71-72,87-91,97-101,129-131
+  s_db39584cf4e26d::t_b5b11c60fd7296 1-70,73,75-77,79-86,92-96,102-128,132-187,189,192-197,199-224
+  s_db39584cf4e26d::t_8d73463b81311e 74,78
+server/terminals.ts
+  s_db39584cf4e26d::t_4cd0b44f192fd5 7,11,19-20,36-39,55-57,93,98,111-113,117-120,122,132-133,135,137,139-140,142-147,152-165,167,170-173,243,258-259,263-270,274,279-287,381-382,384,393
+  s_db39584cf4e26d::t_ab45869320ecb7 168-169,271-273,289-290
+  s_db39584cf4e26d::t_5c089d3063ed50 114-116,121,123-131,134,138,141,166,385-392,402,502
+tests/web/agentchat.test.ts
+  s_db39584cf4e26d::t_312b66b46ac83b 271-272,312-340,483-484
+  s_db39584cf4e26d::t_583a4fad8a6f9a 257-259,261,267-270,273-274,303,346,348,365,383,393,413,432,453,460,466,495,508-509,524
+web/agentchat.tsx
+  s_db39584cf4e26d::t_9a23d157cfd4ed 6-7,68,75-76,98-99,107,114,118-123,136,282-289,291-295,300-301,320,353,357
+  s_db39584cf4e26d::t_583a4fad8a6f9a 290
+  s_db39584cf4e26d::t_ab45869320ecb7 296-299
+shared/types.ts
+  s_db39584cf4e26d::t_01c45def44befa 1766-1767
+server/engines/index.ts
+  s_db39584cf4e26d::t_ea03404b5e7404 824-826,956,1777-1781
+  s_db39584cf4e26d::t_df7240846ad692 1782
+README.md
+  s_db39584cf4e26d::t_9d5d9346f0e538 157
+shared/api/files.ts
+  s_db39584cf4e26d::t_7eccba41519e44 94-95,99-103
+server/api/files.ts
+  s_db39584cf4e26d::t_01c45def44befa 13
+  s_db39584cf4e26d::t_7eccba41519e44 84,88,91
+server/claude-transcript.ts
+  s_db39584cf4e26d::t_ab45869320ecb7 113-117
+  s_db39584cf4e26d::t_e594c228aaacea 1-112,118-150
+docs/guide.md
+  s_db39584cf4e26d::t_9d5d9346f0e538 108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "544297a0d137cfe2f16bb4abc31dd650354e4cc7",
+  "prompts": {},
+  "sessions": {
+    "s_db39584cf4e26d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d1c319-4bec-4b1b-a9fa-e95152d52026",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
