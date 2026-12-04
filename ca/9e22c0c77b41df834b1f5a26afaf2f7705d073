@@ -1,0 +1,57 @@
+server/index.ts
+  s_348595aa4092e6::t_cf71e1c2a3328e 197,288,290,294-306,314
+  s_348595aa4092e6::t_e6affecdc26381 18
+server/overseer.ts
+  s_348595aa4092e6::t_fa9b14dc840bca 1137,2847-2848
+shared/api/projects.ts
+  s_348595aa4092e6::t_ead31c98e77fc5 19-21,36
+web/views/station.ts
+  s_348595aa4092e6::t_0136a65e494bf8 1904
+  s_348595aa4092e6::t_24ac205111115e 1901-1902
+  s_348595aa4092e6::t_34e43f48b56324 33-34,467,473-479,1725-1728,1733-1734,1738,1740-1753,1755,1769-1826,1829-1875,1879-1880,1888-1889,1891-1893,1900,1905,1919,1923,1926,1940-1941,1943,1957-1958
+  s_348595aa4092e6::t_13fa06c82971cf 1827-1828
+docs/guide.md
+  s_348595aa4092e6::t_312aa2a8bf9596 267,569
+tests/server/logo.test.ts
+  s_348595aa4092e6::t_0136a65e494bf8 129
+  s_348595aa4092e6::t_c5eab16857f49f 20,24,105-128,130-176
+  s_348595aa4092e6::t_ac0f7ec2cf1b38 177
+tests/web/look.test.tsx
+  s_348595aa4092e6::t_0136a65e494bf8 191-199
+  s_348595aa4092e6::t_c5eab16857f49f 188-190,200-211,246
+server/projects.ts
+  s_348595aa4092e6::t_0136a65e494bf8 491-495,554
+  s_348595aa4092e6::t_34faa1fe1fae86 448,476-480,482,489-490,496,522-535,538,545-553,555-559,562,567,578-579,587
+server/backup.ts
+  s_348595aa4092e6::t_fa9b14dc840bca 28
+  s_348595aa4092e6::t_ead31c98e77fc5 116,357-358,369,1113,1117
+web/projectlogo.ts
+  s_348595aa4092e6::t_fda7c84f2086fd 10,145,152-155,158-161,163,209-218,221,225-226,229-231,233
+  s_348595aa4092e6::t_6edd2fbaf824b6 171-175,191-208
+tests/server/backup.test.ts
+  s_348595aa4092e6::t_0136a65e494bf8 361-373
+web/views/stationpanel.tsx
+  s_348595aa4092e6::t_3694b5c0df45ba 645
+server/util.ts
+  s_348595aa4092e6::t_9c9c01ba2ad014 743-763
+web/views/look.tsx
+  s_348595aa4092e6::t_6edd2fbaf824b6 26,181,187,190-199,208,221,223
+shared/types.ts
+  s_348595aa4092e6::t_ead31c98e77fc5 652-653,655,674
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca9e22c0c77b41df834b1f5a26afaf2f7705d073",
+  "prompts": {},
+  "sessions": {
+    "s_348595aa4092e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a1310d9-dedc-41a3-b5f3-8c883188e9b9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
