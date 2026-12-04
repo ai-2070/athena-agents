@@ -15,6 +15,8 @@ process.env.HOME = home;
 process.env.USERPROFILE = home;
 // pi prefers this over the home folder: an inherited one would let pi's tests write your real mcp.json
 process.env.PI_CODING_AGENT_DIR = path.join(home, '.pi', 'agent');
+// vector memory's model: none, unless a test asks for one (a fake, or the real one in vector-memory-model.test.ts)
+process.env.DASH_MEMORY_MODEL = path.join(dir, 'no-model');
 // lock ports (server/ownershipport.ts): a block for this test worker within this run's share (tests/lock-ports.ts),
 // handed out one key at a time, so two folders never meet on one port, not even another run's; the processes a test
 // starts inherit it and find the same ports. (The busiest file takes under a hundred.)

@@ -235,6 +235,11 @@ export interface Agent {
   skills: string[];
   /** Rich answers: in your own chats it answers in OpenUI Lang, shown as live components (cards, tables, charts, forms). */
   richAnswers?: boolean;
+  /** Vector memory: 'auto' follows the project's switch, 'off' never. Missing: 'off' for Hermes and OpenClaw (they
+   *  bring their own memory), else 'auto'. */
+  vectorMemory?: 'auto' | 'off';
+  /** Vector memory learns from its Tasks board work too. Missing: true. */
+  learnFromTasks?: boolean;
   source: AgentSource;
   pinned: boolean;
   lastModel?: string;
@@ -662,6 +667,8 @@ export interface Project {
   sceneAt?: number | null;
   /** What the bottom of the sidebar last showed in this project; missing: Settings > Appearance's choice. */
   sidebar?: SidebarPanel;
+  /** Vector memory (server/memories/): agents, teams and the Brain recall and keep facts. Missing: off. */
+  vectorMemory?: boolean;
 }
 /** A project as the server sends it: when its logo, 3D model and background last changed (null: it has none). */
 export type ProjectWithMedia = Project & {
@@ -717,6 +724,7 @@ export interface SavedProjectSettings {
   brainPath?: string;
   backgroundOpacity?: number;
   mapDotsOpacity?: number;
+  vectorMemory?: boolean;
 }
 /** What a project folder saved by the dashboard brought back when it was added. */
 export interface RestoreResult {
@@ -1950,6 +1958,57 @@ export interface DeletedItem {
   name: string;
   at: number;
   by: VersionAuthor;
+}
+
+// ---------- vector memory (server/memories/) ----------
+export type MemoryCategory = 'preference' | 'fact' | 'decision' | 'procedure' | 'person' | 'other';
+
+/** One remembered fact. Owner: an agent's id, "team:<team id>" or "brain". */
+export interface MemoryRecord {
+  id: string;
+  owner: string;
+  /** one self-contained fact, at most MEMORY_TEXT_MAX characters (shared/memories.ts) */
+  text: string;
+  category: MemoryCategory;
+  /** who wrote it: auto (taken from a chat after a turn), the agent itself, you, or the Brain */
+  by: 'auto' | 'agent' | 'user' | 'brain';
+  /** whom it is about (Mem0's attributed_to) */
+  about?: 'user' | 'assistant';
+  /** where it was learned */
+  source?: { chatId?: string; teamId?: string; conversationId?: string; itemIds?: string[]; via?: string };
+  /** of the normalised text, to find the same fact twice */
+  hash: string;
+  createdAt: number;
+  updatedAt: number;
+  /** replaced by this newer record: left out of recall, kept for history */
+  supersededBy?: string;
+  /** forgotten on the page: kept so it can be restored, purged after 30 days */
+  removedAt?: number;
+  recalledAt?: number;
+  recalls?: number;
+}
+
+/** A page of one owner's memories (the Memories section). */
+export interface MemoryListing {
+  owner: string;
+  /** whose they are: an agent's name, a team's, or "The Brain" */
+  name: string;
+  records: MemoryRecord[];
+  /** how many match, before offset and limit */
+  total: number;
+  /** live ones in all (not replaced or forgotten) */
+  live: number;
+}
+
+/** What Settings shows about vector memory in a project. */
+export interface VectorMemoryStatus {
+  on: boolean;
+  /** the embedding model, or why searches use keywords only */
+  embedder: { ready: boolean; model: string; reason?: string };
+  /** the search index (one SQLite file), or why it can't open */
+  index: { ready: boolean; rows: number; reason?: string; rebuilding?: { done: number; total: number } };
+  /** live memories in the project, by owner */
+  owners: { owner: string; name: string; live: number }[];
 }
 
 // ---------- MEMORY.md ----------

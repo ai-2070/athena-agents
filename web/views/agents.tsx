@@ -9,7 +9,9 @@ import { rpc } from '../client/rpc.ts';
 import { skillPicker } from '../skillpick.ts';
 import { historyButton, deletedButton } from '../history.tsx';
 import { memoryEditor } from '../memory.tsx';
-import { ChipSet, Field, SearchBox, Switch } from '../ui/controls.tsx';
+import { MemoriesPanel } from '../memories.tsx';
+import { agentMemoryMode } from '../../shared/memories.ts';
+import { ChipSet, Field, SearchBox, Segmented, Switch } from '../ui/controls.tsx';
 import { FormSection } from '../ui/formsection.tsx';
 import { buttonClass, chipClass } from '../ui/classes.ts';
 import { Dot, Pill } from '../ui/marks.tsx';
@@ -447,6 +449,62 @@ interface EditorData {
   teams: Team[];
 }
 
+/** Vector memory on the agent's page: Auto (the project's switch) or Off, learning from Tasks board work, and its
+ *  Memories (shown while it is on or has memories). Hermes and OpenClaw start at Off: they bring their own memory. */
+function VectorMemoryPart({
+  a,
+  set,
+  projectOn,
+}: {
+  a: Agent;
+  set: <K extends keyof Agent>(k: K, v: Agent[K]) => void;
+  projectOn: boolean;
+}) {
+  const mode = agentMemoryMode(a);
+  const on = projectOn && mode === 'auto';
+  const own = a.engine === 'hermes' || a.engine === 'openclaw';
+  return (
+    <FormSection
+      icon="lightbulb"
+      title="Vector memory"
+      hint={
+        projectOn
+          ? 'The small facts it learns, kept and recalled when they fit a message.'
+          : 'Off in this project: turn it on in Settings › General.'
+      }
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          label="Vector memory"
+          value={mode}
+          onChange={(v) => set('vectorMemory', v)}
+          options={[
+            { value: 'auto', label: projectOn ? 'Auto: on' : 'Auto: off', title: 'Follows the project’s switch' },
+            { value: 'off', label: 'Off', title: 'Never for this agent' },
+          ]}
+        />
+        {own && !a.vectorMemory ? (
+          <span className="text-[12.5px] text-dim">
+            {a.engine === 'hermes' ? 'Hermes' : 'OpenClaw'} brings its own memory, so it starts at Off.
+          </span>
+        ) : null}
+      </div>
+      <Switch
+        checked={a.learnFromTasks !== false}
+        disabled={!on}
+        onChange={(v) => set('learnFromTasks', v)}
+        className="flex-nowrap! items-start! gap-3.5! rounded-box border border-line bg-panel-2/40 px-4 py-3.5 [&_.switch]:mt-0.5 [&_.switch]:flex-none"
+      >
+        <span className="block text-[13.5px] font-medium text-ink">Learn from Tasks board work</span>
+        <span className="mt-0.5 block text-[12.5px] leading-normal text-dim">
+          Keeps what it learns while it works on tasks from the board, as it does in chats.
+        </span>
+      </Switch>
+      <MemoriesPanel owner={a.id} />
+    </FormSection>
+  );
+}
+
 function AgentEditor({ id }: { id: string }) {
   const d = useAppState();
   const [data, setData] = useState<EditorData | null>(null);
@@ -683,6 +741,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
               <FormSection icon="brain" title="MEMORY.md" end={<Pill>saved on its own</Pill>}>
                 <DomNode make={() => (memory.current = memoryEditor(id, { rows: 10 })).el} deps={[id]} />
               </FormSection>
+              <VectorMemoryPart a={a} set={set} projectOn={!!d?.project?.vectorMemory} />
             </div>
           </Plate>
 

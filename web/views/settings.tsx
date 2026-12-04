@@ -9,6 +9,7 @@ import { rpc } from '../client/rpc.ts';
 import type { SettingsChange } from '../../shared/api/settings.ts';
 import { brainModelChip, openModelPicker } from '../models.tsx';
 import { memoryButton, BRAIN } from '../memory.tsx';
+import { VectorMemorySection, memoriesButton } from '../memories.tsx';
 import { FieldRow, Row, Section, Segmented, SwitchRow } from '../ui/controls.tsx';
 import { DomNode, Icon, reactPage, useAppState } from '../ui/react.tsx';
 import { logo } from '../icons.ts';
@@ -208,6 +209,7 @@ function GeneralForm({
           description="What the Brain remembers across its conversations in this project. Read or change it any time."
         >
           <DomNode make={() => memoryButton(BRAIN, 'The Brain')} deps={[]} />
+          <DomNode make={() => memoriesButton(BRAIN, 'The Brain')} deps={[]} />
         </Row>
         <SavedSwitch
           field="brainApproves"
@@ -279,6 +281,8 @@ function GeneralForm({
           description="On: every agent, every team member and the Brain get search_sessions and read_session, to find and read what was said and done in any agent chat, team thread or Brain conversation in this project. Off: agents can only look up their own chats and the teams they belong to. Chats with people writing in from Telegram, Discord and other gateways are never included."
         />
       </Section>
+
+      <VectorMemorySection />
 
       <Section
         title="Defaults for new agents"

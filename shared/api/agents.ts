@@ -73,6 +73,8 @@ const agentFields = {
   alwaysAllow: names('alwaysAllow'),
   skills: names('skills'),
   richAnswers: z.boolean({ error: 'richAnswers must be true or false.' }).optional(),
+  vectorMemory: z.enum(['auto', 'off'], { error: 'vectorMemory is auto or off.' }).optional(),
+  learnFromTasks: z.boolean({ error: 'learnFromTasks must be true or false.' }).optional(),
   pinned: z.boolean({ error: 'pinned must be true or false.' }).optional(),
 };
 /** A change to an agent's fields (also what hiring one from the library may set first). */

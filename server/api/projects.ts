@@ -34,6 +34,7 @@ export const projectsRouter = os.router({
       p = projects.updateProject(p.id, { description: restored.project.description });
     if (restored?.project.skills?.length) p = projects.updateProject(p.id, { skills: restored.project.skills });
     if (restored) p = projects.updateProject(p.id, savedOpacity(restored.project));
+    if (restored?.project.vectorMemory === true) p = projects.updateProject(p.id, { vectorMemory: true });
     if (restored) store.emit('project', { id: p.id });
     const made = { ...(enableOrcaSkill(p.id) || p), restored };
     projects.touch(made.id);

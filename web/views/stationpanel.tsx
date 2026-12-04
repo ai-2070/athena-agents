@@ -14,6 +14,7 @@ import { FileIcon, FolderIcon, VSCodeIcon } from '../ui/fileicons.tsx';
 import { openChat } from '../chatwin.tsx';
 import { skillPicker } from '../skillpick.ts';
 import { historyButton } from '../history.tsx';
+import { openMemories } from '../memories.tsx';
 import {
   projectMark,
   pickLogo,
@@ -1261,6 +1262,15 @@ function TeamSetup({ api, d, wf, color }: { api: StationPanelApi; d: AppState; w
             make={() => historyButton('team', id, () => void api.reloadTeams())}
             deps={[id]}
           />
+          <Button
+            variant="ghost"
+            size="small"
+            title="The facts the team keeps in vector memory: search, add, change and forget"
+            onClick={() => openMemories(`team:${id}`, wf.name)}
+          >
+            <Icon name="brain" size={13} />
+            Memories
+          </Button>
           <Button variant="danger" size="small" className="ml-auto" onClick={() => void remove()}>
             <Icon name="trash-2" size={13} />
             Delete team

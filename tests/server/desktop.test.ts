@@ -66,7 +66,9 @@ describe('desktop build targets', () => {
 describe('server started by the desktop app', () => {
   let tmp = '';
   afterAll(() => {
-    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+    // (status checks the server started, claude --version and the like, can still be writing into its home folder
+    // for a moment after it stopped)
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   it('runs the MCP bridge from source in a checkout', () => {

@@ -45,6 +45,7 @@ import {
 } from './versions.ts';
 import type { Version } from './versions.ts';
 import { cleanMemoryVersion, isMemoryOwner, putMemory } from './memory.ts';
+import { putRecords } from './memories/records.ts';
 import type { Preset } from './presets.ts';
 import { getWorld, newWorld, worldDir } from './voxel/store.ts';
 import { setLink } from './voxel/link.ts';
@@ -91,6 +92,7 @@ const CAP = {
   pastChats: 200 * 1024 * 1024,
   brain: 20 * 1024 * 1024,
   memory: 20 * 1024 * 1024,
+  vectorMemory: 50 * 1024 * 1024,
   skills: 50 * 1024 * 1024,
   versions: 50 * 1024 * 1024,
   world: 300 * 1024 * 1024,
@@ -108,6 +110,13 @@ const WORLD_FILE = /^(world\.json|WORLD\.md|(objects|prefabs)\/[\w-]+\.json|vers
 const WORLD_DIR = /^(objects|prefabs|versions|versions\/world-md)$/;
 // A MEMORY.md in a backup: <agent id or "brain">/MEMORY.md
 const MEMORY_PATH = /^([^/]+)\/MEMORY\.md$/;
+// Vector memory's records in a backup: brain.json, agents/<agent id>.json, teams/<team id>.json (never its index)
+const VECTOR_MEMORY_PATH = /^(brain|(agents|teams)\/([\w.-]{1,80}))\.json$/;
+const vectorMemoryOwner = (p: string): string | null => {
+  const m = VECTOR_MEMORY_PATH.exec(p);
+  if (!m || m[3]?.startsWith('.')) return null;
+  return m[1] === 'brain' ? 'brain' : m[2] === 'teams' ? `team:${m[3]}` : (m[3] ?? null);
+};
 // Files from the project folder that go in: the brief and the notes, not the whole folder (it can be a big repo)
 const BRAIN_FILES = ['PROJECT.md', 'BRAIN.md'];
 const BRAIN_DIRS = ['notes'];
@@ -158,6 +167,7 @@ export interface BackupData {
     brainPath: string;
     backgroundOpacity?: number;
     mapDotsOpacity?: number;
+    vectorMemory?: boolean;
   };
   agents: Agent[];
   teams: Team[];
@@ -174,6 +184,8 @@ export interface BackupData {
   knowledge: PackedFile[];
   /** MEMORY.md files (see MEMORY_PATH). Older backups: empty. */
   memory: PackedFile[];
+  /** Vector memory's records (see VECTOR_MEMORY_PATH). Older backups: missing. */
+  vectorMemory?: PackedFile[];
   brain: PackedFile[];
   logo: PackedFile | null;
   /** The picture behind the Station's map. Older backups: missing. */
@@ -403,6 +415,10 @@ export function packProject(p: Project): BackupData {
   const knowledge = packTree(projectDir(id, 'knowledge'), knowledgeBudget);
   const memoryBudget = budget(CAP.memory);
   const memory = packTree(projectDir(id, 'memory'), memoryBudget).filter((f) => MEMORY_PATH.test(f.path));
+  const vectorBudget = budget(CAP.vectorMemory);
+  const vectorMemory = packTree(projectDir(id, 'vector-memory'), vectorBudget, '', (r, dir) =>
+    dir ? r === 'agents' || r === 'teams' : !!vectorMemoryOwner(r),
+  );
   // the voxel world (not its undo history)
   const worldBudget = budget(CAP.world);
   const w = p.world ? getWorld(p.world.id) : null;
@@ -448,6 +464,7 @@ export function packProject(p: Project): BackupData {
       brainPath: p.brainPath,
       backgroundOpacity: p.backgroundOpacity,
       mapDotsOpacity: p.mapDotsOpacity,
+      ...(p.vectorMemory ? { vectorMemory: true } : {}),
     },
     agents: readAll<Agent>(projectDir(id, 'agents')),
     teams: readAll<Team>(projectDir(id, 'workflows')),
@@ -463,6 +480,7 @@ export function packProject(p: Project): BackupData {
     chats,
     knowledge,
     memory,
+    vectorMemory,
     brain,
     logo,
     background,
@@ -483,6 +501,7 @@ export function packProject(p: Project): BackupData {
       pastBudget.omitted +
       knowledgeBudget.omitted +
       memoryBudget.omitted +
+      vectorBudget.omitted +
       versionBudget.omitted +
       worldBudget.omitted +
       libraryOmitted +
@@ -714,6 +733,7 @@ export function decodeBackup(buf: Buffer): BackupData {
       skills: arr<unknown>(pr.skills).map(String),
       brainPath: String(pr.brainPath || ''),
       ...savedOpacity(pr),
+      ...(pr.vectorMemory === true ? { vectorMemory: true } : {}),
     },
     agents: arr<Agent>(b.agents).filter(
       (a) => a && typeof a === 'object' && typeof a.id === 'string' && ID_RE.test(a.id),
@@ -744,6 +764,7 @@ export function decodeBackup(buf: Buffer): BackupData {
     ),
     knowledge: files(b.knowledge),
     memory: files(b.memory).filter((f) => isMemoryOwner(MEMORY_PATH.exec(f.path)?.[1])),
+    vectorMemory: files(b.vectorMemory).filter((f) => !!vectorMemoryOwner(f.path)),
     brain: files(b.brain),
     logo:
       b.logo && typeof b.logo.path === 'string' && LOGO_RE.test(b.logo.path) && typeof b.logo.data === 'string'
@@ -1073,6 +1094,16 @@ export async function restoreBackup(
   const memories = b.memory.filter((f) =>
     putMemory(id, MEMORY_PATH.exec(f.path)![1], Buffer.from(f.data, 'base64').toString('utf8')),
   ).length;
+  // vector memory's records, under the owner each file was saved for (the index is made again from them)
+  for (const f of b.vectorMemory || []) {
+    const owner = vectorMemoryOwner(f.path);
+    if (!owner) continue;
+    try {
+      putRecords(id, owner, JSON.parse(Buffer.from(f.data, 'base64').toString('utf8')));
+    } catch {
+      /* not JSON: left out */
+    }
+  }
   // the voxel world: always a new world of this project's own (a clone mustn't build in the original's)
   if (b.world?.files.some((f) => f.path === 'world.json')) {
     const fresh = newWorld(id, b.world.name);
@@ -1161,8 +1192,11 @@ export async function restoreBackup(
   let project = created;
   const projSkills = known(swap(b.project.skills));
   if (projSkills.length) project = updateProject(id, { skills: projSkills });
-  // how strong its Station background picture and map dots were
-  project = updateProject(id, savedOpacity(b.project));
+  // how strong its Station background picture and map dots were, and whether vector memory was on
+  project = updateProject(id, {
+    ...savedOpacity(b.project),
+    ...(b.project.vectorMemory ? { vectorMemory: true } : {}),
+  });
   emit('project', { id });
   emit('skills');
   log(

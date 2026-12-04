@@ -141,6 +141,8 @@ export type ProjectPatch = Partial<Pick<Project, 'name' | 'description' | 'skill
   backgroundOpacity?: unknown;
   mapDotsOpacity?: unknown;
   sidebar?: unknown;
+  /** vector memory's switch (memories.ts setProjectMemory turns it on and off) */
+  vectorMemory?: boolean;
 };
 
 export function updateProject(id: string, patch: ProjectPatch): Project {
@@ -179,6 +181,10 @@ export function updateProject(id: string, patch: ProjectPatch): Project {
     if (patch.sidebar === null) delete p.sidebar;
     else if (patch.sidebar === 'status' || patch.sidebar === 'limits') p.sidebar = patch.sidebar;
     else throw new Error('The sidebar shows "status" or "limits".');
+  }
+  if (typeof patch.vectorMemory === 'boolean') {
+    if (patch.vectorMemory) p.vectorMemory = true;
+    else delete p.vectorMemory;
   }
   saveProjects(list);
   return p;
