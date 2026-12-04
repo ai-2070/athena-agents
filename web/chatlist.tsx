@@ -178,7 +178,8 @@ export function TasksAndChats({
                         {c.count ? ago(c.updatedAt) : 'empty'}
                       </span>
                     </button>
-                    {c.id && c.id !== 'open' ? (
+                    {/* (an empty one can't be gone on in: /resume lists only chats something was said in) */}
+                    {c.id && c.id !== 'open' && c.count > 0 ? (
                       <IconButton
                         variant="quiet"
                         className="chat-list-copy absolute right-8 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100"

@@ -3,7 +3,7 @@
 // each one's messages, with Retry for one that failed, and its chats: where each talks now (the id /resume takes) and
 // what was said there.
 // Links: #/settings?tab=gateways&instance=<id> opens its form, &messages=<id> its messages, &chats=<id> its chats.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, attempt, confirmBox, copy } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { Button, ButtonLink } from '../ui/button.tsx';
@@ -29,6 +29,8 @@ export const PLATFORM: Record<GatewayPlatform, string> = { telegram: 'Telegram',
 const query = () => new URLSearchParams(location.hash.split('?')[1] || '');
 const ids = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
 const GATEWAY_EVENTS = new Set(['chat-gateways', 'gateways', 'gateway-health', 'gateway-messages', 'projects']);
+/** How long Chats waits for the changes an answer brings to settle before it asks again. */
+const RELOAD_AFTER = 400;
 /** The id as /resume takes it: its last 8 characters. */
 const shortId = (id: string) => id.slice(-8);
 
@@ -560,12 +562,18 @@ function GatewayChats({ g, close }: { g: GatewayListing; close: () => void }) {
   const [list, setList] = useState<GatewayChatListing[] | null>(null);
   const load = useCallback(() => rpc.gateways.chats({ id: g.id }).then(setList), [g.id]);
   useEffect(() => void load().catch(() => setList([])), [load]);
-  // (a message answered, or /new and /resume: where a chat talks, and what was said there, changed)
+  // (a message answered, or /new and /resume: where a chat talks, and what was said there, changed; an answer comes
+  // with several changes, so they are taken together)
   const [said, setSaid] = useState(0);
+  const soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(soon.current), []);
   useServerEvents((ev) => {
     if ((ev.type === 'gateway-chats' || ev.type === 'gateway-messages') && ev.id === g.id) {
-      void load().catch(() => {});
-      setSaid((n) => n + 1);
+      clearTimeout(soon.current);
+      soon.current = setTimeout(() => {
+        void load().catch(() => {});
+        setSaid((n) => n + 1);
+      }, RELOAD_AFTER);
     }
   });
   const slash = g.platform === 'slack' ? '!' : '/';
@@ -580,7 +588,7 @@ function GatewayChats({ g, close }: { g: GatewayListing; close: () => void }) {
       }
     >
       {list?.length ? (
-        list.map((c) => <ChatRow key={c.key} g={g} c={c} said={said} />)
+        list.map((c) => <ChatRow key={c.key} g={g} c={c} said={said} slash={slash} />)
       ) : (
         <PanelNote>{list ? 'No chats yet. Write to the bot and its chat shows here.' : 'Loading…'}</PanelNote>
       )}
@@ -588,7 +596,7 @@ function GatewayChats({ g, close }: { g: GatewayListing; close: () => void }) {
   );
 }
 
-function ChatRow({ g, c, said }: { g: GatewayListing; c: GatewayChatListing; said: number }) {
+function ChatRow({ g, c, said, slash }: { g: GatewayListing; c: GatewayChatListing; said: number; slash: string }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<GatewayTranscript | null>(null);
   const [failed, setFailed] = useState('');
@@ -618,7 +626,7 @@ function ChatRow({ g, c, said }: { g: GatewayListing; c: GatewayChatListing; sai
       description={
         conv ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>{`Talks in “${conv.title}” · ${conv.where}${conv.count ? ` · ${conv.count} messages` : ''}`}</span>
+            <span>{`Talks in “${conv.title}” · ${conv.where}${conv.count ? ` · ${conv.count} message${conv.count === 1 ? '' : 's'}` : ''}`}</span>
             {conv.id ? (
               <span className="font-mono text-[12px] text-faint" title={conv.id}>
                 {shortId(conv.id)}
@@ -626,7 +634,7 @@ function ChatRow({ g, c, said }: { g: GatewayListing; c: GatewayChatListing; sai
             ) : null}
           </span>
         ) : (
-          'Talks in a conversation that is gone: /new in the chat starts afresh.'
+          `Talks in a conversation that is gone: ${slash}new in the chat starts afresh.`
         )
       }
     >

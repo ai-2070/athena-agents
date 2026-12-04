@@ -63,6 +63,7 @@ const chatList: GatewayChatListing[] = [
 
 let requests: { method: string; url: string; body: unknown }[];
 let list: GatewayListing[];
+let chatsNow: GatewayChatListing[];
 let el: HTMLElement;
 beforeEach(() => {
   document.body.innerHTML = '<div id="modal-root"></div><div id="toasts"></div><section id="view"></section>';
@@ -74,6 +75,7 @@ beforeEach(() => {
   } as unknown as AppState;
   requests = [];
   list = [gateway()];
+  chatsNow = chatList;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method || 'GET';
     requests.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : null });
@@ -85,7 +87,7 @@ beforeEach(() => {
       return json({ ...gateway({ id: 'g2', enabled: false }), ...(JSON.parse(String(init.body)) as object) });
     if (url.endsWith('/enabled')) return json(gateway({ id: 'g2' }));
     if (url === '/api/gateways/g1/messages') return json([failed]);
-    if (url === '/api/gateways/g1/chats') return json(chatList);
+    if (url === '/api/gateways/g1/chats') return json(chatsNow);
     if (url === '/api/gateways/g1/chats/42')
       return json({
         title: 'Plan the launch',
@@ -175,6 +177,19 @@ describe('Settings › Gateways › Chats', () => {
     const said = el.querySelector('.gateway-transcript')!.textContent;
     expect(said).toContain('Plan it');
     expect(said).toContain('Here is the plan');
+  });
+
+  it("writes Slack's !new, and one message as one", async () => {
+    list = [gateway({ platform: 'slack' })];
+    chatsNow = [
+      { key: 'C1:1', title: '#general', lastAt: Date.now(), conversation: null },
+      { ...chatList[0], key: 'D1', conversation: { ...chatList[0].conversation!, count: 1 } },
+    ];
+    await open('#/settings?tab=gateways&chats=g1');
+    const [gone, one] = [...el.querySelectorAll('.gateway-chat')].map((r) => r.textContent);
+    expect(gone).toContain('Talks in a conversation that is gone: !new in the chat starts afresh.');
+    expect(one).toContain('· 1 message');
+    expect(one).not.toContain('1 messages');
   });
 
   it('turns on sending what needs you, with a home chat', async () => {
