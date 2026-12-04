@@ -1,0 +1,20 @@
+web/views/gateways.tsx
+  s_0f0e88b36d7a69::t_71d0e5e2dc6dc1 363,374,407,419
+  s_0f0e88b36d7a69::t_a9682d2f49f067 341-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c5f620364d0a45069805b7975fa1ed8098b3b9bd",
+  "prompts": {},
+  "sessions": {
+    "s_0f0e88b36d7a69": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b42f4ab9-c3e6-4626-9fd8-7c26b748ed65",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
