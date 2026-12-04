@@ -20,9 +20,9 @@ const { createTerminal, closeTerminal } = await import('../../server/terminals.t
 const { newAgent } = await import('../../server/library.ts');
 
 describe("a Hermes agent's terminal", () => {
-  it('starts with the agent’s instructions as its first message, and the file goes when it closes', () => {
+  it('starts with the agent’s instructions as its first message, and the file goes when it closes', async () => {
     const agent = newAgent({ name: 'Haiku poet', engine: 'hermes', systemPrompt: 'Always answer in haiku.' });
-    const t = createTerminal({ kind: 'agent', agent });
+    const t = await createTerminal({ kind: 'agent', agent });
     const argv = started.at(-1)!.argv;
     const at = argv.indexOf('--query-file');
     expect(at).toBeGreaterThan(-1);

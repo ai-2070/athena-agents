@@ -1293,6 +1293,9 @@ export interface Settings {
   brainAccess: BrainAccess;
   /** Every agent, team and the Brain can search and read all saved sessions in the project. Off by default. */
   sessionSearch: boolean;
+  /** An agent's chat window opens on its own terminal screen (its CLI's TUI) instead of the chat, where it has one.
+   *  Each window can still switch. Off by default. */
+  agentTui: boolean;
   look: LookSetting;
   telegram: { chatId: string };
   maxToolSteps: number;
@@ -1723,10 +1726,21 @@ export interface Accounts {
   redditAppConfigured: boolean;
 }
 
+/** What an agent's terminal started with (its agent's settings then): a change since needs a restart to show. */
+export interface TerminalLaunch {
+  engine: EngineId;
+  model: string;
+  effort: string;
+}
+
 export interface Terminal {
   id: string;
   title: string;
   agentId: string | null;
+  /** an agent's terminal: the engine, model and effort it started with */
+  launch?: TerminalLaunch;
+  /** a Claude Code agent's terminal whose conversation Claude Code saved: a restart on Claude Code carries it on */
+  resumes?: boolean;
   createdAt: number;
   exited: boolean;
   exitCode: number | null;

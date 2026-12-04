@@ -87,6 +87,7 @@ const DEFAULT_SETTINGS: Settings = {
   brainFollowsUp: true,
   brainAccess: 'full',
   sessionSearch: false,
+  agentTui: false,
   look: {
     theme: 'system',
     scale: 100,

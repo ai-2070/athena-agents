@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
 import { openSocket } from './client/connection.ts';
 import { isDark, onThemeChange, themeColor } from './theme.ts';
 
@@ -74,8 +75,21 @@ export function XTerm({ id, className = 'flex-1 min-h-0 px-4 py-3 bg-bg' }: { id
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = host.current!;
+    // where the keys went when it opened: it takes them on its first connection only if they still go there (or
+    // nowhere), never on a reconnect, so it doesn't take what is being typed in another box on the page
+    const before = document.activeElement;
+    const mayFocus = () => {
+      const now = document.activeElement;
+      return !now || now === document.body || now === before || el.contains(now);
+    };
+    // the host's padding is painted in the terminal's own background, so it doesn't show as a frame around it
+    const paint = (theme: ITheme) => {
+      term.options.theme = theme;
+      el.style.backgroundColor = theme.background || '';
+    };
     const term = new Terminal({
-      fontFamily: "'JetBrains Mono', Consolas, monospace",
+      // (the page's mono font first, then what each system has: Menlo on a Mac, Consolas on Windows)
+      fontFamily: "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace",
       fontSize: 13,
       cursorBlink: true,
       allowProposedApi: true,
@@ -85,6 +99,20 @@ export function XTerm({ id, className = 'flex-1 min-h-0 px-4 py-3 bg-bg' }: { id
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
+    el.style.backgroundColor = term.options.theme?.background || '';
+    // Drawn with WebGL: block and box characters (Claude Code's mascot, TUI frames) are drawn exactly, with no
+    // gaps between rows as the font's own glyphs leave. Without WebGL, or when it is lost, xterm draws as before.
+    let webgl: WebglAddon | null = null;
+    try {
+      webgl = new WebglAddon();
+      webgl.onContextLoss(() => {
+        webgl?.dispose();
+        webgl = null;
+      });
+      term.loadAddon(webgl);
+    } catch {
+      webgl = null;
+    }
     // The connection to the terminal comes back by itself when it drops (a server restart, a sleep, falling behind):
     // the server sends what is on screen again, so the view starts over from that.
     let ws: WebSocket;
@@ -105,7 +133,7 @@ export function XTerm({ id, className = 'flex-1 min-h-0 px-4 py-3 bg-bg' }: { id
       ws.onopen = () => {
         tries = 0;
         sendSize();
-        term.focus();
+        if (!again && mayFocus()) term.focus();
       };
       ws.onmessage = (m: MessageEvent<string | ArrayBuffer>) => {
         if (fresh) {
@@ -129,9 +157,9 @@ export function XTerm({ id, className = 'flex-1 min-h-0 px-4 py-3 bg-bg' }: { id
     // (again a frame later: the accent's own two tones may switch after this does)
     let again = 0;
     const offTheme = onThemeChange((dark) => {
-      term.options.theme = terminalTheme(dark);
+      paint(terminalTheme(dark));
       cancelAnimationFrame(again);
-      again = requestAnimationFrame(() => void (term.options.theme = terminalTheme()));
+      again = requestAnimationFrame(() => paint(terminalTheme()));
     });
     return () => {
       offTheme();

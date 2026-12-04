@@ -57,7 +57,7 @@ describe('closing a terminal that never printed anything', () => {
   it('ends its program', async () => {
     const { createTerminal, closeTerminal, terminalPid } = await import('../../server/terminals.ts');
     // (a program that prints nothing and waits a minute)
-    const t = createTerminal({
+    const t = await createTerminal({
       kind: 'command',
       command: process.execPath,
       args: ['-e', 'setTimeout(() => {}, 60000)'],
