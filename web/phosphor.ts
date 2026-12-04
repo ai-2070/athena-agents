@@ -7,6 +7,7 @@ import { ArrowBendUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowBendUpL
 import { FloppyDiskIcon } from '@phosphor-icons/react/dist/csr/FloppyDisk';
 import { ApertureIcon } from '@phosphor-icons/react/dist/csr/Aperture';
 import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive';
+import { CoffeeIcon } from '@phosphor-icons/react/dist/csr/Coffee';
 import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus';
 import { KeyboardIcon } from '@phosphor-icons/react/dist/csr/Keyboard';
 import { KanbanIcon } from '@phosphor-icons/react/dist/csr/Kanban';
@@ -277,6 +278,7 @@ export const PHOSPHOR: Record<string, PhosphorIcon> = {
   upload: UploadSimpleIcon,
   archive: ArchiveIcon,
   history: ClockCounterClockwiseIcon,
+  coffee: CoffeeIcon,
   // a new chat
   'square-pen': NotePencilIcon,
   'archive-restore': TrayArrowUpIcon,

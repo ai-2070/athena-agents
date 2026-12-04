@@ -156,6 +156,7 @@ Connect agents to programs and services with the Model Context Protocol. Add ser
 - **History:** every agent, team, skill and memory keeps its last 50 versions, so any change can be undone.
 - **Chat or terminal:** an agent's window switches between the chat and its program's own terminal screen (Claude Code, Codex, Hermes…). Settings can make the terminal the default.
 - **Session search:** turn it on in Settings and every agent, team and the Brain can search and read all the project's saved chats, not only their own. Off by default.
+- **Keep computer awake:** in Settings, under the API keys: **On** keeps the computer from sleeping, **Agent** only while an agent or the Brain is working, **Off** (the default) leaves sleep to the system. It is for the whole app, not one project, and the screen can still turn off.
 - **Built-in tools:** files (read in parts, edit, find, search), the text of PDFs and Word, Excel and PowerPoint files, web pages as Markdown, commands, delegating to other agents, and more. Long results keep their start and end, with the whole text saved for the agent to read.
 
 The [full guide](docs/guide.md) covers all of it in detail.

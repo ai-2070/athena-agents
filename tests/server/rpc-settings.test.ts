@@ -55,6 +55,17 @@ describe('settings and keys over oRPC', () => {
     saveSettings({ agentTui: false });
   });
 
+  it('the computer sleeps as usual until you keep it awake, for the whole app', async () => {
+    expect(getSettings().keepAwake).toBe('off');
+    expect((await send<Settings>('PUT', '/api/settings', { keepAwake: 'agent' })).json.keepAwake).toBe('agent');
+    expect(await send('PUT', '/api/settings', { keepAwake: 'always' })).toEqual({
+      status: 400,
+      json: { error: 'Keep the computer awake: on, agent or off.' },
+    });
+    expect(getSettings().keepAwake).toBe('agent');
+    saveSettings({ keepAwake: 'off' });
+  });
+
   it('refuse a field of the wrong kind in plain words, and save nothing of that change', async () => {
     const before = getSettings();
     expect(await send('PUT', '/api/settings', { allowedFolders: 'C:/', maxToolSteps: 5 })).toEqual({

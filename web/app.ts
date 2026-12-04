@@ -472,6 +472,7 @@ const STATE_EVENTS = new Set([
   'questions',
   'runs',
   'settings',
+  'awake',
   'accounts',
   'terminals',
   'mcp',

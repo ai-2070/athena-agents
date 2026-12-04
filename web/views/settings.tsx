@@ -1,7 +1,9 @@
 // Settings > General & keys: keys, the Brain, defaults, local model servers, program paths, limits.
 // Switches about the Brain save at once; the rest is saved with "Save settings", which sends only what changed.
 import { Button } from '../ui/button.tsx';
-import { Pill } from '../ui/marks.tsx';
+import { Dot, Pill } from '../ui/marks.tsx';
+import { Radio } from '@base-ui/react/radio';
+import { RadioGroup } from '@base-ui/react/radio-group';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { attempt, toast, refreshSoon, navigate } from '../core.ts';
@@ -20,6 +22,8 @@ import type {
   BrainAccess,
   BrainToolGrant,
   EngineStatus,
+  KeepAwake,
+  KeepAwakeStatus,
   SecretKey,
   SecretStatus,
   Settings,
@@ -192,6 +196,8 @@ function GeneralForm({
           />
         </div>
       </Section>
+
+      <KeepAwakeSection initial={s.keepAwake ?? 'off'} status={data.awake} reload={reload} />
 
       <Section
         title="The Brain's model"
@@ -645,6 +651,91 @@ ${g.tool}`}
         ))}
       </ul>
     </Row>
+  );
+}
+
+const KEEP_AWAKE: { value: KeepAwake; label: string; about: string; said: string }[] = [
+  { value: 'on', label: 'On', about: 'Keep this computer awake continuously', said: 'The computer stays awake' },
+  {
+    value: 'agent',
+    label: 'Agent',
+    about: 'Stay awake while an agent is working',
+    said: 'The computer stays awake while an agent works',
+  },
+  { value: 'off', label: 'Off', about: 'Allow normal system sleep behavior', said: 'The computer sleeps as usual' },
+];
+// one choice: a dot that fills when picked, its name and a line about it
+const AWAKE_CHOICE =
+  'awake-choice flex w-full cursor-pointer items-start gap-3.5 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-panel-2 focus-visible:outline-none focus-visible:bg-panel-2';
+
+/** What the lock is doing now, beside the setting: "On · Active", "Agent · Waiting for an agent"… */
+export function awakeSaid(mode: KeepAwake, status: KeepAwakeStatus | undefined): { text: string; active: boolean } {
+  const label = KEEP_AWAKE.find((k) => k.value === mode)?.label || 'Off';
+  if (mode === 'off') return { text: label, active: false };
+  if (status && !status.available) return { text: `${label} · Not available on this computer`, active: false };
+  if (status?.held) return { text: `${label} · Active`, active: true };
+  return { text: mode === 'agent' ? `${label} · Waiting for an agent` : `${label} · Starting`, active: false };
+}
+
+/** Keep computer awake: for the whole app, not one project. Saves on its own; when saving fails it shows what is
+ *  really set again. */
+function KeepAwakeSection({
+  initial,
+  status,
+  reload,
+}: {
+  initial: KeepAwake;
+  status: KeepAwakeStatus | undefined;
+  reload: () => Promise<unknown>;
+}) {
+  const [value, setValue] = useState<KeepAwake>(initial);
+  const change = async (next: KeepAwake) => {
+    setValue(next);
+    const said = KEEP_AWAKE.find((k) => k.value === next)!.said;
+    const saved = await attempt(() => rpc.settings.save({ keepAwake: next }), said);
+    if (saved) refreshSoon(0);
+    else await reload();
+  };
+  const now = awakeSaid(value, status);
+  return (
+    <Section
+      title={<IconLabel icon="coffee">Keep computer awake</IconLabel>}
+      description="Stops this computer from going to sleep, so agents keep working while you're away. For every project. The screen can still turn off."
+    >
+      <Row title="Keep computer awake" titleId="keep-awake-label">
+        <span className="keep-awake-status inline-flex items-center gap-2 text-[13px] text-dim">
+          {now.active ? <Dot tone="on" /> : null}
+          {now.text}
+        </span>
+      </Row>
+      <RadioGroup
+        className="flex flex-col py-1.5"
+        aria-labelledby="keep-awake-label"
+        value={value}
+        onValueChange={(v) => void change(v as KeepAwake)}
+      >
+        {KEEP_AWAKE.map((k) => (
+          <Radio.Root
+            key={k.value}
+            value={k.value}
+            nativeButton
+            render={<button type="button" />}
+            className={(st) => (st.checked ? `${AWAKE_CHOICE} on` : AWAKE_CHOICE)}
+          >
+            <span
+              aria-hidden="true"
+              className="mt-[5px] grid size-3.5 flex-none place-items-center rounded-full border border-line-2 [.on>&]:border-ink"
+            >
+              <span className="hidden size-1.5 rounded-full bg-ink [.on>*>&]:block" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[14px] leading-snug font-medium text-ink">{k.label}</span>
+              <span className="mt-0.5 block text-[13px] leading-normal text-dim">{k.about}</span>
+            </span>
+          </Radio.Root>
+        ))}
+      </RadioGroup>
+    </Section>
   );
 }
 

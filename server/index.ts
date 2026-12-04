@@ -55,6 +55,7 @@ import * as webhookListener from './webhooks/listener.ts';
 import * as webhookTunnel from './webhooks/tunnel.ts';
 import { dropOldBodies, markInterruptedDeliveries } from './webhooks/store.ts';
 import * as backup from './backup.ts';
+import { startKeepAwake } from './keepawake.ts';
 import { devPage, pageCsp, viteFromArgs } from './devpage.ts';
 import { saveToolStats } from './toolstats.ts';
 import { handleRpc, JSON_LIMIT } from './rpc.ts';
@@ -818,6 +819,7 @@ projectSync.startAutoSave();
 startSceneWatch();
 programs.startProgramScan();
 programs.startRunningWatch();
+startKeepAwake(engines.anyRunActive);
 
 server.on('error', (e: NodeJS.ErrnoException) => {
   if (e.code === 'EADDRINUSE') {

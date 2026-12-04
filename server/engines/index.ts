@@ -526,6 +526,8 @@ const steering = new Set<string>();
 
 /** Whether this run is going now (in this dashboard). */
 export const runActive = (runId: string): boolean => active.has(runId);
+/** Whether any agent or the Brain is working now, in any project. */
+export const anyRunActive = (): boolean => active.size > 0;
 
 // (the Brain's own turns show in the Brain chat, not as an agent at work)
 const agentRuns = () => [...active.entries()].filter(([, r]) => r.agentId !== BRAIN_ID);
