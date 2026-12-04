@@ -1,0 +1,22 @@
+server/ptyread.ts
+  s_752e0585c2764e::t_a6073e6b28a228 20-22,35,37-38,62-63,66-68
+tests/server/ptyread.test.ts
+  s_752e0585c2764e::t_a7200d7f2cdc58 84-89,91,98,101-104,107-109
+  s_752e0585c2764e::t_bca2f270922857 3-5,7,9-36,61-83,90,92-97,99-100,105-106,110-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7aa1a2feac022062a01442d423e4c94ebbf4d98b",
+  "prompts": {},
+  "sessions": {
+    "s_752e0585c2764e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4ba03cd-c985-41be-8a02-ee699a0c2b23",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
