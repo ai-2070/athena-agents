@@ -220,7 +220,13 @@ export async function startRoutine(
       try {
         if (t.kind === 'team') {
           // (Stop reaches it while it still picks who answers: then nobody starts on it)
-          await postUserMessage(t.id, message, { route: pickMember, skills, signal: ac.signal });
+          await postUserMessage(t.id, message, {
+            route: pickMember,
+            skills,
+            signal: ac.signal,
+            sender: `routine "${r.name}"`,
+            routine: r.id,
+          });
           t.status = 'sent';
           t.output = 'Posted in the team chat.';
         } else {
