@@ -25,6 +25,11 @@
       "description": "Eve's local store carries a patch for its exact version (runtime/eve-world/README.md): an update has to move the patch with it, and @workflow/world stays on the version that store is built for",
       "matchPackageNames": ["@workflow/world-local", "@workflow/world"],
       "dependencyDashboardApproval": true
+    },
+    {
+      "description": "onnxruntime-node stays at 1.21.0 (docs/internal/plans/MEM0_MEMORY_2026-11-19.md): 1.31.1 has no Intel Mac build, its macOS build needs macOS 14 (the app supports 11) and each installer grows by 30 to 55 MB",
+      "matchPackageNames": ["onnxruntime-node"],
+      "enabled": false
     }
   ]
 }
