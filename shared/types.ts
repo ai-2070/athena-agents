@@ -1596,6 +1596,8 @@ export interface EveAdmissionRecord {
   status: 'prepared' | 'accepted' | 'cancelled';
   createdAt: number;
   selection: EveModelSelection;
+  /** Vector memory's recalled notes went in front of the message (server/memories/recall.ts). */
+  recalled?: boolean;
 }
 
 export type EveRunStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'stopped' | 'interrupted';

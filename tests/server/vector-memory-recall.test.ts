@@ -11,11 +11,22 @@ vi.mock('../../server/memories/onnx.ts', async (original) => ({
   loadOnnxEmbedder: async () => fakeEmbedder(),
 }));
 
-// Codex as a fake: it remembers what each run was sent and starts a session on the first.
+// Codex as a fake: it remembers what each run was sent and starts a session on the first. next: what the next run
+// does first (compact its session, or find its session gone).
 const runs: { text: string; systemPrompt: string }[] = [];
+const next: { compact?: boolean; gone?: boolean } = {};
 vi.mock('../../server/engines/codex.ts', () => ({
-  run: async ({ chat, text, systemPrompt }: EngineRunArgs) => {
+  run: async ({ chat, text, systemPrompt, onEvent }: EngineRunArgs) => {
+    if (next.gone) {
+      next.gone = false;
+      const { SessionGone } = await import('../../server/engines/cli.ts');
+      throw new SessionGone('the session is gone');
+    }
     runs.push({ text, systemPrompt });
+    if (next.compact) {
+      next.compact = false;
+      onEvent({ kind: 'compacted', trigger: 'auto' });
+    }
     chat.sessionId ||= 'codex-session';
     return { text: 'ok' };
   },
@@ -23,7 +34,24 @@ vi.mock('../../server/engines/codex.ts', () => ({
   terminalPromptFile: () => '',
 }));
 
-const { chats, setActiveProject, workflows } = await import('../../server/store.ts');
+// Eve as a fake that admits each turn as the real one does (what goes to Eve is what the admission saved).
+const eveSent: string[] = [];
+vi.mock('../../server/engines/eve.ts', async (original) => ({
+  ...(await original<typeof import('../../server/engines/eve.ts')>()),
+  run: async ({ runId, recall }: EngineRunArgs) => {
+    const { prepareAdmission } = await import('../../server/eve/admission.ts');
+    const { activeProject } = await import('../../server/store.ts');
+    const { recordAdmissionReceipt, settleRun } = await import('../../server/eve/state.ts');
+    const input = await prepareAdmission(runId, activeProject(), recall);
+    const first = input.message[0];
+    eveSent.push(first?.type === 'text' ? first.text : '');
+    recordAdmissionReceipt(runId, 'eve-native-session', `delivery-${runId}`, []);
+    settleRun(runId, 'completed', 'ok');
+    return { text: 'ok' };
+  },
+}));
+
+const { chats, setActiveProject, workflows, saveSettings, setSecret } = await import('../../server/store.ts');
 const { createProject } = await import('../../server/projects.ts');
 const { newAgent } = await import('../../server/library.ts');
 const { startRun } = await import('../../server/engines/index.ts');
@@ -92,6 +120,46 @@ describe('recall', () => {
     chats.save({ ...c, reseed: true, sessionId: null });
     const third = await send(a.id, chat.id, 'Write the weekly sales report again');
     expect(third.text).toContain('every report as a table');
+  });
+
+  it('recalls again what a session was sent before it compacted', async () => {
+    const a = newAgent({ name: 'Compacter', engine: 'codex' });
+    await memories.saveMemory(a.id, 'The invoices are due on the 5th of each month.', { by: 'user' });
+    await memories.saveMemory(a.id, 'The supplier is called Northwind.', { by: 'user' });
+    const chat = chats.create(a.id, 'New chat');
+    expect((await send(a.id, chat.id, 'When are the invoices due each month?')).text).toContain('5th of each month');
+    // a turn that recalls something new, during which the engine compacts its session
+    next.compact = true;
+    expect((await send(a.id, chat.id, 'Which supplier do we use again for this?')).text).toContain('Northwind');
+    // what it was sent before the compaction may be gone from it: it can come again
+    expect((await send(a.id, chat.id, 'Remind me when the invoices are due monthly')).text).toContain(
+      '5th of each month',
+    );
+  });
+
+  it('counts a memory as used once per turn that sent it, even when the session had to start over', async () => {
+    const a = newAgent({ name: 'Counter', engine: 'codex' });
+    const r = (await memories.saveMemory(a.id, 'The backups run every night at 2am.', { by: 'user' })).record;
+    const chat = chats.create(a.id, 'New chat');
+    next.gone = true;
+    expect((await send(a.id, chat.id, 'When do the nightly backups run?')).text).toContain('backups run every night');
+    expect(records.readRecords(a.id).find((x) => x.id === r.id)?.recalls).toBe(1);
+  });
+
+  it('sends Eve its memories in front of the message, once per Eve session', async () => {
+    saveSettings({ contextWindowTokens: 64000 });
+    setSecret('openrouterKey', 'unit-recall-key');
+    const a = newAgent({ name: 'Eve recaller', engine: 'eve', toolGroups: [], mcpServers: [], richAnswers: false });
+    const r = (await memories.saveMemory(a.id, 'The user signs emails as Sam.', { by: 'user' })).record;
+    const chat = chats.create(a.id, 'New chat');
+    await send(a.id, chat.id, 'How do I sign my emails to clients?');
+    expect(eveSent.at(-1)).toMatch(/^<recalled-memories>[\s\S]*signs emails as Sam[\s\S]*How do I sign my emails/);
+    expect(lastUser(a.id, chat.id).recalled?.map((m) => m.id)).toEqual([r.id]);
+    expect(records.readRecords(a.id).find((x) => x.id === r.id)?.recalls).toBe(1);
+    // the same Eve session has it already
+    await send(a.id, chat.id, 'And how should I sign emails to my team?');
+    expect(eveSent.at(-1)).not.toContain('recalled-memories');
+    expect(records.readRecords(a.id).find((x) => x.id === r.id)?.recalls).toBe(1);
   });
 
   it('adds nothing when vector memory is off for the agent or the project', async () => {
