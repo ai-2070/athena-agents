@@ -31,6 +31,8 @@ import * as openclaw from './openclaw.ts';
 import { pi, omp } from './pi.ts';
 import { opencode } from './opencode.ts';
 import * as contextInfo from '../context.ts';
+import { noteSent, recallFor, sentThisSession } from '../memories/recall.ts';
+import type { Recall } from '../memories/recall.ts';
 import { defaultModelForEngine } from '../../shared/modeldefaults.ts';
 import { keepToolImages } from '../toolimages.ts';
 import { SessionGone } from './cli.ts';
@@ -48,6 +50,7 @@ import {
 } from '../eve/state.ts';
 import { eveBillingItem, eveUsage } from '../eve/usage.ts';
 import { eveRuntime } from '../eve/runtime.ts';
+import { eveSessionKey, nextEveSession, readAdmission } from '../eve/admission.ts';
 import { missedSteers } from '../eve/steer.ts';
 import { richFor, richSection } from '../richanswers.ts';
 import { clearWork, stopChatWork } from '../briefs.ts';
@@ -101,6 +104,8 @@ export interface EngineRunArgs {
   attachments: string[];
   /** Eve: follow a turn Eve already started with a late steer's message, instead of sending one */
   adopt?: Adoption;
+  /** Eve: vector memory's recalled notes, to go in front of the message (the CLI engines get them in text) */
+  recall?: string;
 }
 
 /** A turn Eve started with a message that missed the turn before it (see takeOverSteers). */
@@ -834,7 +839,13 @@ export function startRun(
     pushItem(chat, { type: 'user', text: m.text, from: m.from, ts: m.ts, teamMessageId: m.id });
   }
   // the chat shows what was written (with the files as chips); the agent also gets where the files are
-  pushItem(chat, { type: 'user', text, from, runId, ...(attachments.length ? { attachments } : {}) });
+  const userItem: Extract<ChatItem, { type: 'user' }> = pushItem(chat, {
+    type: 'user',
+    text,
+    from,
+    runId,
+    ...(attachments.length ? { attachments } : {}),
+  });
   if (chat.title === 'New chat')
     chat.title = (text || attachmentNames(attachments)).replace(/\s+/g, ' ').slice(0, 60) || 'New chat';
   persist();
@@ -860,6 +871,8 @@ export function startRun(
 
   // (engines call this from their own callbacks: pinned again so it never depends on where they come from)
   const onEvent = (ev: RunEvent) => inProject(() => onEventIn(ev));
+  // (the engine compacted during this turn: what its session was sent before may be gone from it)
+  let compacted = false;
   const onEventIn = (ev: RunEvent) => {
     if (ev.kind === 'text' || ev.kind === 'tool') heard = true;
     if (ev.kind === 'steer') {
@@ -909,6 +922,9 @@ export function startRun(
     } else if (ev.kind === 'compacted') {
       // the engine compacted its own memory (Claude Code): mark the spot, keep everything else as it is
       current = null;
+      // (the vector memories it was sent may be gone from it now: they can be recalled again)
+      delete chat.recalled;
+      compacted = true;
       const item = pushItem(chat, {
         type: 'compaction',
         id: uid('k'),
@@ -964,6 +980,9 @@ export function startRun(
           ? `<memory-update>\nYour MEMORY.md changed since your last message here. It now says:\n${readMemory(agent.id).trim() || '(empty)'}\n</memory-update>\n\n`
           : '';
       chat.memoryAt = memoryAt;
+      // vector memory recalled for this turn, and what the session had been sent before it
+      let recall = null as Recall | null;
+      let sentBefore: string[] = [];
       // (prompt: the message with its attachments, as the engine gets it)
       const seeded = async () => {
         // API models can't open files without the Files tools: small text files and documents' text go along
@@ -974,15 +993,30 @@ export function startRun(
           signal: controller.signal,
         });
         controller.signal.throwIfAborted();
-        if (!cli) return prompt;
+        // the memories that fit this message go in front of it: never into its saved text or the instructions
+        const session = cli ? chat.sessionId : await nextEveSession(project, agent, chat);
+        sentBefore = sentThisSession(chat, session);
+        recall = await recallFor(agent, chat, text, sentBefore).catch(() => null);
+        controller.signal.throwIfAborted();
+        if (recall) userItem.recalled = recall.memories;
+        else delete userItem.recalled;
+        if (!cli) return (recall?.block ?? '') + prompt;
         const window = await contextInfo.contextWindow(agent, chat);
-        const input = chat.reseed
-          ? contextInfo.seedPrompt(chat.items, prompt, window, systemPrompt)
-          : instructionsNote +
-            memoryNote +
-            (cut ? STOP_NOTE[cut] : '') +
-            (added.length ? `${added.map((m) => m.text).join('\n\n')}\n\n` : '') +
-            prompt;
+        const build = (p: string) =>
+          chat.reseed
+            ? contextInfo.seedPrompt(chat.items, p, window, systemPrompt)
+            : instructionsNote +
+              memoryNote +
+              (cut ? STOP_NOTE[cut] : '') +
+              (added.length ? `${added.map((m) => m.text).join('\n\n')}\n\n` : '') +
+              p;
+        let input = build((recall?.block ?? '') + prompt);
+        // near the model's limit the turn goes on without them
+        if (recall && contextInfo.estimateTokens(systemPrompt + input) > window * 0.85) {
+          recall = null;
+          delete userItem.recalled;
+          input = build(prompt);
+        }
         if (contextInfo.estimateTokens(systemPrompt + input) > window * 0.85)
           throw new Error(
             'The full request does not fit this model. Choose a larger-context model or clear memory. No original messages were discarded.',
@@ -1001,6 +1035,7 @@ export function startRun(
           systemPrompt,
           attachments,
           ...(adopt ? { adopt } : {}),
+          ...(!cli && recall ? { recall: recall.block } : {}),
         });
       let result: EngineResult;
       try {
@@ -1013,6 +1048,17 @@ export function startRun(
       if (controller.signal.aborted) throw new Error('Stopped.');
       // the new CLI session has the saved original conversation now
       if (cli && chat.sessionId) delete chat.reseed;
+      // what went to the session: Eve may have left the memories out (near its limits, or a turn it had started)
+      let sentNow = recall as Recall | null;
+      const eveInput = cli ? null : readAdmission(runId);
+      if (sentNow && !cli && !eveInput?.recalled) {
+        sentNow = null;
+        delete userItem.recalled;
+      }
+      if (sentNow) {
+        const session = cli ? chat.sessionId : eveInput ? eveSessionKey(eveInput.bindingId) : null;
+        noteSent(chat, session, compacted ? [] : sentBefore, sentNow.memories);
+      }
       // (what it wrote to its own memory meanwhile, it knows)
       if (memoryAt) chat.memoryAt = memoryStamp(agent.id);
       if (instructions) chat.instructions = instructions;

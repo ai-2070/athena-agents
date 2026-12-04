@@ -5,6 +5,7 @@
 // installs only from links the user gave, a skill rewritten only once the Brain has read it whole.
 // Kept light (no import of overseer.ts at load): tools.ts lists these, and overseer.ts imports tools.ts.
 import { BRAIN_ID, brainAccess } from './brainmcp.ts';
+import { projectMemoryOn } from './memories/memories.ts';
 import type { JSONSchema, ToolContext, ToolDef, ToolResult } from './tools.ts';
 import type { BrainAccess, BrainDelegate, BrainDone, Project } from '../shared/types.ts';
 
@@ -82,12 +83,14 @@ const OPS = {
   models: ['set_model', 'find_models'],
   world: ['build', 'world_env', 'world_light', 'world_effect', 'skin', 'animate', 'write_world_md', 'update_world_md'],
   memory: ['remember', 'write_memory'],
+  vector_memory: ['recall', 'save_memory'],
   project_overview: ['project_overview'],
 } as const satisfies Record<string, readonly string[]>;
 export type BrainToolName = keyof typeof OPS;
 export const BRAIN_TOOL_NAMES = Object.keys(OPS) as BrainToolName[];
 const LOOKUPS = new Set<string>([
   'board_find',
+  'recall',
   'TaskGet',
   'TaskList',
   'find_models',
@@ -101,10 +104,12 @@ export const isLookup = (kind: string): boolean => LOOKUPS.has(kind);
 export function toolOf(kind: string): BrainToolName | undefined {
   return BRAIN_TOOL_NAMES.find((t) => (OPS[t] as readonly string[]).includes(kind));
 }
-/** When the Brain may only read, a tool is offered only if it has a look-up (its other actions are refused). */
+/** When the Brain may only read, a tool is offered only if it has a look-up (its other actions are refused).
+ *  Vector memory's only while the project has it on. */
 export const brainToolOffered = (name: string, access: BrainAccess = brainAccess()): boolean =>
-  access !== 'read' ||
-  (OPS[name as BrainToolName] as readonly string[] | undefined)?.some((k) => LOOKUPS.has(k)) === true;
+  (name !== 'vector_memory' || projectMemoryOn()) &&
+  (access !== 'read' ||
+    (OPS[name as BrainToolName] as readonly string[] | undefined)?.some((k) => LOOKUPS.has(k)) === true);
 
 export const OVERVIEW_SECTIONS = [
   'files',
@@ -140,6 +145,8 @@ const ABOUT: Record<BrainToolName, string> = {
   world:
     'The voxel world: build, world_env, world_light, world_effect, skin, animate, write_world_md, update_world_md.',
   memory: 'Your own MEMORY.md (or an agent\'s, with "to":"agent"): remember adds a note, write_memory rewrites it.',
+  vector_memory:
+    'Vector memory, the many small facts kept from chats: recall searches yours ("owner": an agent or team, or "all", for theirs; only reads), save_memory keeps one fact (yours, or "to":"agent"|"team" with "id").',
   project_overview:
     "The parts of the project the summary with each message leaves out, one section at a time: files (folder tree, key files, Git), tasks, board, routines, skills, mcp (servers, ready-made ones, suggestions), activity, world, library (the Agent library's agents to hire).",
 };

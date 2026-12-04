@@ -741,6 +741,12 @@ export async function settledWithin(promises: readonly (Promise<unknown> | undef
   }
 }
 
+// One word that looks like a key, token or password: long, with letters and digits, or a known key prefix.
+const KEYISH = /^(?=.*\d)(?=.*[a-z])[\w+=~.-]{20,}$/i;
+const KEY_PREFIX = /^(sk|pk|rk|ghp|gho|ghs|github_pat|glpat|xox[abpr]|AKIA|AIza|hf|ya29)[-_.]?[\w-]{8,}/;
+/** One token (no spaces) that looks like a secret. For text, check each word. */
+export const looksSecret = (s: string): boolean => KEYISH.test(s) || KEY_PREFIX.test(s);
+
 /** One "bytes=a-b" range of a file of this size; null for the whole file (no range, or one we don't serve). */
 export function byteRange(
   header: string | undefined,

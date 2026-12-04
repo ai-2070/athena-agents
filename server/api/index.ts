@@ -24,6 +24,7 @@ import { sceneRouter } from './scene.ts';
 import { gatewaysRouter } from './gateways.ts';
 import { outboxRouter } from './outbox.ts';
 import { webhooksRouter } from './webhooks.ts';
+import { memoriesRouter, vectorMemoryRouter } from './memories.ts';
 import {
   artifactsRouter,
   backupsRouter,
@@ -71,4 +72,6 @@ export const apiRouter = implement(contract).router({
   gateways: gatewaysRouter,
   outbox: outboxRouter,
   webhooks: webhooksRouter,
+  vectorMemory: vectorMemoryRouter,
+  memories: memoriesRouter,
 });

@@ -5,6 +5,9 @@ data/
 # Design tool cache
 .impeccable/
 
+# The embedding model for vector memory (bun run memory:model; the desktop build ships its own copy)
+models/
+
 # Built browser bundle (bun run build)
 public/dist/
 coverage/

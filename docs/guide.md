@@ -10,6 +10,7 @@ The [README](../README.md) says what the dashboard is, how to install it, which 
 - [Tasks](#tasks)
 - [Skills: instructions worth keeping](#skills-instructions-worth-keeping)
 - [MEMORY.md: what agents remember](#memorymd-what-agents-remember)
+- [Vector memory: the many small facts](#vector-memory-the-many-small-facts)
 - [Routines: work worth repeating](#routines-work-worth-repeating)
 - [The Brain and your teams](#the-brain-and-your-teams)
 - [Models, effort and stopping work from Brain chat](#models-effort-and-stopping-work-from-brain-chat)
@@ -261,6 +262,20 @@ Every agent, and the Brain, keeps a **MEMORY.md** for each project: short notes 
 - **Read and change it yourself.** Open an agent's editor or its chat page and use **MEMORY.md**. For the Brain, use the page icon at the top of the Brain chat, or **Settings → The Brain's model**. **History** shows earlier versions, who changed them and can restore one.
 
 A chat's **Clear memory** button is different: it starts that chat fresh and leaves MEMORY.md alone (pressed while the agent answers, the answer it is writing is forgotten too). Don't keep keys or passwords in a memory.
+
+## Vector memory: the many small facts
+
+MEMORY.md holds the few notes every chat needs. **Vector memory** keeps the many small facts worth knowing only when they come up: that the client uses Okta, that releases go out on Thursdays, who Ann is. It is **off until you turn it on**, for each project: **Settings → General → Vector memory**. Everything stays on your computer: the model that finds memories by meaning comes with the app.
+
+- **It recalls before each message.** The memories that fit your message (up to 5) go along with it, marked as notes from earlier chats. Under your message, **Used 3 memories** shows which.
+- **It learns after each turn.** About a minute after a chat goes quiet, the Brain's model picks out what is worth keeping from what you and the agent said (never from what tools returned). Each agent also has **memory_search** and **memory_save**, and the Brain can look up and keep facts too.
+- **One memory everywhere.** An agent remembers the same things in the app and in Telegram, Slack and Discord. A team's members share the team's memories, and an agent sees only its own and those of the teams it is in. What anyone the bot lets into a group or channel writes can be remembered too, and memories can come up there.
+- **Left out:** routines and timed loops, a routine's messages in a team chat, turns you stopped, keys and passwords, and text that reads like instructions.
+- **For each agent:** **Vector memory** on its page is **Auto** (the project's switch) or **Off**, and **Learn from Tasks board work** (on at first) says whether work on board tasks teaches it too. Hermes and OpenClaw agents start at Off: they keep their own memory.
+- **See and change them.** An agent's page has its **Memories**; a team's has **Memories** in its setup, and the Brain's are next to its MEMORY.md in Settings. Search, add, edit, **Forget** (kept 30 days, so you can restore it), and **To MEMORY.md** for a fact every chat should have. A newer fact that changes an older one replaces it; the older one is under **Replaced**.
+- **Searching:** by meaning and by words. On Windows on ARM, and when the model can't load, by words only: Settings says why. **Rebuild** there makes the search index again from the memories.
+
+Turning it off keeps the memories; turning it on again uses them. Nothing said while it was off, for the project or for an agent, is learned from. Backups and the project folder carry the memories (not the search index, which is made again).
 
 ## The voxel world
 
@@ -558,9 +573,9 @@ Workflow checkpoints and approval requests from outside MCP clients always come 
 
 ### Where work is stored
 
-Local dashboard state lives under **`data/`**, which is git-ignored (the [desktop app](#desktop-app-notes) uses its own data folder): projects, agents, teams, chats, knowledge, MEMORY.md files, skills, presets, settings, the Outbox and activity. Keys are in `secrets.json`; account tokens are in `accounts.json`.
+Local dashboard state lives under **`data/`**, which is git-ignored (the [desktop app](#desktop-app-notes) uses its own data folder): projects, agents, teams, chats, knowledge, MEMORY.md files, vector memories (with their search index), skills, presets, settings, the Outbox and activity. Keys are in `secrets.json`; account tokens are in `accounts.json`.
 
-The dashboard also auto-saves project state into **`<project folder>/.dashboard`**, including its agents, teams, routines, chats, MEMORY.md files, assigned or routine-mentioned skills and earlier versions. Opening that folder as a project brings the saved state back. A folder belongs to one project: opening a folder that already is one is refused (open that project instead), and a project made with the same name gets a folder of its own (`name-2`). A copy of a project folder opened as a project starts its own engine conversations from the chats so far, so it never carries on in the original's. Existing library skills are not overwritten: a different copy from the project folder is kept as a version.
+The dashboard also auto-saves project state into **`<project folder>/.dashboard`**, including its agents, teams, routines, chats, MEMORY.md files, vector memories, assigned or routine-mentioned skills and earlier versions. Opening that folder as a project brings the saved state back. A folder belongs to one project: opening a folder that already is one is refused (open that project instead), and a project made with the same name gets a folder of its own (`name-2`). A copy of a project folder opened as a project starts its own engine conversations from the chats so far, so it never carries on in the original's. Existing library skills are not overwritten: a different copy from the project folder is kept as a version.
 
 These copies exclude stored keys and account tokens, **not private content you put in chats, knowledge files, memories or skills**. Review `.dashboard` before sharing or committing a project folder.
 
@@ -568,9 +583,9 @@ These copies exclude stored keys and account tokens, **not private content you p
 
 Choose **Project menu → Back up this project**. The dashboard writes a `.dashbackup` file under **`Athena Agents Backups`** in your home folder.
 
-A backup includes the project's agents, teams, routines, layout, Brain and agent/team chats, knowledge files, MEMORY.md files, logo and background picture or video (with its opacity and the map dots' opacity), the teams' pictures and 3D models, `PROJECT.md` and notes, and its voxel world (with WORLD.md and its prefabs). It also includes **every skill and saved preset in your library, and every prefab in the prefab library**, plus earlier versions of the project's agents, teams and memories and of library skills, including deleted items. It does not include stored keys or account tokens.
+A backup includes the project's agents, teams, routines, layout, Brain and agent/team chats, knowledge files, MEMORY.md files and vector memories (with whether it was on), logo and background picture or video (with its opacity and the map dots' opacity), the teams' pictures and 3D models, `PROJECT.md` and notes, and its voxel world (with WORLD.md and its prefabs). It also includes **every skill and saved preset in your library, and every prefab in the prefab library**, plus earlier versions of the project's agents, teams and memories and of library skills, including deleted items. It does not include stored keys or account tokens.
 
-Backups are not a full copy of your working folder: back up source files, other uploads and generated work separately (the files on Tasks board tasks and comments, and the teams' reference files, go in with whatever room is left). Size limits also apply: 300 MB of voxel world, 200 MB of agent chats, 200 MB of earlier Brain and team chats (the newest first), 100 MB each of prefab library and team pictures and models, 50 MB each of knowledge files, skills and earlier versions, and 20 MB each of MEMORY.md files and of project brief and notes. A restore adds the library prefabs this computer doesn't have yet and leaves the ones it has as they are. Files that do not fit are left out; the saved-backup message reports the number omitted.
+Backups are not a full copy of your working folder: back up source files, other uploads and generated work separately (the files on Tasks board tasks and comments, and the teams' reference files, go in with whatever room is left). Size limits also apply: 300 MB of voxel world, 200 MB of agent chats, 200 MB of earlier Brain and team chats (the newest first), 100 MB each of prefab library and team pictures and models, 50 MB each of knowledge files, skills, earlier versions and vector memories, and 20 MB each of MEMORY.md files and of project brief and notes. A restore adds the library prefabs this computer doesn't have yet and leaves the ones it has as they are. Files that do not fit are left out; the saved-backup message reports the number omitted.
 
 ### Restore a backup
 

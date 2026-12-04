@@ -1,6 +1,7 @@
 // Gets everything the desktop app (src-tauri/) ships with, for one target:
 //   src-tauri/app/       the server bundled into a few .js files, the page, skills, the Library,
-//                        and the terminal's native module
+//                        the native modules (the terminal's, and vector memory's tokenizer and ONNX runtime)
+//                        and vector memory's embedding model
 //   src-tauri/binaries/  the Bun runtime that runs the server (a Tauri "sidecar")
 // Tauri runs this before `tauri dev` and `tauri build`. By hand: bun scripts/build-desktop.ts [--target <triple>]
 import fs from 'node:fs';
@@ -8,12 +9,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { desktopTarget, hostTriple, shasumFor } from './desktop-target.ts';
+import { copyModel, fetchModel } from './memory-model.ts';
 import type { DesktopTarget } from './desktop-target.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const tauriDir = path.join(root, 'src-tauri');
 const stage = path.join(tauriDir, 'app');
-// The downloads (Bun for the target, node-pty) stay between builds. Not under src-tauri/target: `cargo
+// The downloads (Bun for the target, the native modules, the embedding model) stay between builds. Not under src-tauri/target: `cargo
 // clean` empties it, and CI's Rust cache throws away everything in it that Cargo didn't write.
 const cache = path.join(tauriDir, '.cache');
 
@@ -52,8 +54,8 @@ async function bundleServer(): Promise<void> {
     format: 'esm',
     // keep names readable in error stacks
     minify: { whitespace: true, syntax: true, identifiers: false },
-    // a native module: shipped as files in node_modules (copyTerminalModule)
-    external: ['@lydell/node-pty'],
+    // native modules: shipped as files in node_modules (copyNativeModules)
+    external: ['@lydell/node-pty', 'onnxruntime-node', '@anush008/tokenizers'],
     naming: { entry: '[name].js', chunk: 'chunk-[hash].js', asset: 'asset-[hash].[ext]' },
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
     throw: false,
@@ -97,14 +99,23 @@ function copyStatic(): void {
   );
 }
 
-// node-pty is native, so it comes from an install for the target's OS and CPU, checked against bun.lock.
-function copyTerminalModule(t: DesktopTarget): void {
+// The tokenizer's platform package for a target, if it has one (none for Windows on ARM: vector memory searches by
+// keyword only there, and the ONNX runtime isn't shipped either).
+function tokenizerPackage(t: DesktopTarget): string | null {
+  if (t.os === 'darwin') return 'tokenizers-darwin-universal';
+  if (t.os === 'linux') return `tokenizers-linux-${t.cpu}-gnu`;
+  return t.cpu === 'x64' ? 'tokenizers-win32-x64-msvc' : null;
+}
+
+// The native modules come from an install for the target's OS and CPU, checked against bun.lock: node-pty for the
+// terminal, and the tokenizer and ONNX runtime for vector memory's embeddings (only the target's binaries).
+function copyNativeModules(t: DesktopTarget): void {
   const lock = fs.readFileSync(path.join(root, 'bun.lock'));
   const key = crypto.createHash('sha256').update(lock).digest('hex').slice(0, 12);
   const dir = path.join(cache, `deps-${t.os}-${t.cpu}-${key}`);
   const platformPkg = path.join('node_modules', '@lydell', `node-pty-${t.os}-${t.cpu}`);
   if (!fs.existsSync(path.join(dir, platformPkg))) {
-    step(`installing the terminal module for ${t.os}-${t.cpu}`);
+    step(`installing the native modules for ${t.os}-${t.cpu}`);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(root, 'package.json'), path.join(dir, 'package.json'));
@@ -126,11 +137,31 @@ function copyTerminalModule(t: DesktopTarget): void {
       dir,
     );
   }
-  for (const p of [path.join('node_modules', '@lydell', 'node-pty'), platformPkg]) {
+  const copy = (p: string, skip: (name: string) => boolean = (n) => n.endsWith('.pdb')) => {
     if (!fs.existsSync(path.join(dir, p))) throw new Error(`Missing ${p} after install`);
     // (cpSync keeps file modes, so node-pty's spawn-helper stays executable on macOS and Linux)
-    copyDir(path.join(dir, p), path.join(stage, p), (n) => n.endsWith('.pdb'));
+    copyDir(path.join(dir, p), path.join(stage, p), skip);
+  };
+  for (const p of [path.join('node_modules', '@lydell', 'node-pty'), platformPkg]) copy(p);
+  const tokenizer = tokenizerPackage(t);
+  if (!tokenizer) {
+    step(`vector memory: no tokenizer build for ${t.os}-${t.cpu}, so it searches by keyword only`);
+    return;
   }
+  copy(path.join('node_modules', '@anush008', 'tokenizers'), (n) => ['src', 'Cargo.toml', 'build.rs'].includes(n));
+  copy(path.join('node_modules', '@anush008', tokenizer));
+  copy(path.join('node_modules', 'onnxruntime-common'));
+  // onnxruntime-node carries every platform's binaries (about 200 MB): only its code and this target's go along
+  const ort = path.join('node_modules', 'onnxruntime-node');
+  for (const f of ['package.json', 'dist', path.join('bin', 'napi-v3', t.os, t.cpu)]) copy(path.join(ort, f));
+}
+
+// The embedding model, fetched once at its pinned revision and checked (scripts/memory-model.ts). Not where the
+// target has no tokenizer: nothing there could read it.
+async function copyEmbeddingModel(t: DesktopTarget): Promise<void> {
+  if (!tokenizerPackage(t)) return;
+  const from = await fetchModel(path.join(cache, 'models'));
+  copyModel(from, path.join(stage, 'models'));
 }
 
 // ---------- the Bun runtime ----------
@@ -213,7 +244,8 @@ fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
 await bundleServer();
 copyStatic();
-copyTerminalModule(target);
+copyNativeModules(target);
+await copyEmbeddingModel(target);
 await bunRuntime(target, host);
 sh([process.execPath, path.join(root, 'scripts/build-eve.ts')]);
 copyDir(path.join(root, 'runtime/eve/.output'), path.join(stage, 'runtime/eve'));

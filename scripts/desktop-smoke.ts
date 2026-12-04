@@ -1,6 +1,7 @@
 // Checks what scripts/build-desktop.ts staged, the way the desktop app runs it: the bundled Bun
 // starts the bundled server on a free port with a throwaway data folder and home folder, the page and an API answer,
-// the bundled tools work (a PDF is read too), the MCP bridge starts, and the server stops by itself once its stdin closes.
+// the bundled tools work (a PDF is read too, vector memory keeps and finds a fact with the shipped model and SQLite),
+// the MCP bridge starts, and the server stops by itself once its stdin closes.
 // Run after build-desktop: bun scripts/desktop-smoke.ts [--target <triple>]
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,6 +15,7 @@ import type {
   ConversationReadResult,
   ConversationSearchResult,
   TaskBatchResult,
+  VectorMemoryStatus,
 } from '../shared/types.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -224,6 +226,40 @@ try {
   if (!(await historyTool('read_document', { path: path.join(uploads, 'smoke.pdf') })).includes('BUNDLED_PDF_SMOKE'))
     fail('the bundled PDF reader did not read the PDF');
   console.log('smoke: PDF reading ok');
+
+  // vector memory: on in this project, a fact kept and found through the bundled server, the index made again. With
+  // the shipped model (every target but Windows on ARM) a question that shares no word with it finds it too.
+  const memoryApi = async <T>(method: string, route: string, body?: unknown): Promise<T> => {
+    const r = await fetch(base + route, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const j = (await r.json()) as T & { error?: string };
+    if (!r.ok) fail(`${method} ${route} answered ${r.status}: ${j.error ?? ''}`);
+    return j;
+  };
+  const turnedOn = await memoryApi<VectorMemoryStatus>('PUT', '/api/vector-memory', { on: true });
+  if (!turnedOn.on || !turnedOn.index.ready) fail(`vector memory did not turn on: ${turnedOn.index.reason ?? ''}`);
+  await memoryApi('POST', `/api/memories/${agent.id}`, {
+    text: 'The user indents code with tabs, never spaces.',
+    category: 'preference',
+  });
+  await memoryApi('POST', `/api/memories/${agent.id}`, { text: 'Paris is rainy in November.' });
+  const hasModel = fs.existsSync(path.join(app, 'models', 'bge-small-en-v1.5'));
+  const status = await memoryApi<VectorMemoryStatus>('GET', '/api/vector-memory');
+  if (hasModel && !status.embedder.ready) fail(`the embedding model did not load: ${status.embedder.reason ?? ''}`);
+  if (
+    hasModel &&
+    !(await historyTool('memory_search', { query: 'What whitespace style should files use?' })).includes('tabs')
+  )
+    fail('vector memory did not find the fact by its meaning');
+  if (!(await historyTool('memory_search', { query: 'rainy Paris' })).includes('Paris'))
+    fail('vector memory did not find the fact by its words');
+  await memoryApi('POST', '/api/vector-memory/index');
+  if (!(await historyTool('memory_search', { query: 'Paris in November' })).includes('Paris'))
+    fail('vector memory lost the fact when its index was made again');
+  console.log(`smoke: vector memory ok (${hasModel ? 'by meaning and by words' : 'by words only'})`);
 
   // the bridge, as Claude Code would start it: one MCP initialize request over stdio
   const bridge = Bun.spawn([bun, path.join(app, 'server', 'mcp-bridge.js')], {

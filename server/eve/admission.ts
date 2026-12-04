@@ -22,6 +22,8 @@ import {
   settleRun,
 } from './state.ts';
 import type {
+  Agent,
+  Chat,
   EveAdmissionRecord,
   EveMessagePart,
   EveModelSelection,
@@ -141,6 +143,38 @@ function messageParts(receipt: ExecutionRun): Promise<EveMessagePart[]> {
   return eveMessage(receipt.text, receipt.attachments);
 }
 
+// Recalled vector memories go in front of the message's text (as the CLI engines get them), never into what the chat
+// keeps.
+function withRecall(parts: EveMessagePart[], recall: string): EveMessagePart[] {
+  const [first, ...rest] = parts;
+  return first?.type === 'text'
+    ? [{ ...first, text: recall + first.text }, ...rest]
+    : [{ type: 'text', text: recall }, ...parts];
+}
+
+// The session a chat's turn goes on in: a new one when its engine, model or options change, or its memory is cleared.
+const generationOf = (agent: Agent, chat: Chat, selection: EveModelSelection): string =>
+  hash({
+    runtime: EVE_GENERATION,
+    engine: agent.engine,
+    model: selection,
+    reset: chat.items.findLastIndex((item) => item.type === 'meta' && item.reset),
+  });
+
+/** Vector memory's name for an Eve session (it sends a recalled memory once per session). */
+export const eveSessionKey = (bindingId: string): string => `eve:${bindingId}`;
+
+/** The Eve session this chat's next turn will go on in, or null when it will start a new one. */
+export async function nextEveSession(project: Project, agent: Agent, chat: Chat): Promise<string | null> {
+  try {
+    const selection = await selectEveModel(agent, chat);
+    const binding = conversationBinding(project.id, agent.id, chat.id, generationOf(agent, chat, selection));
+    return binding ? eveSessionKey(binding.id) : null;
+  } catch {
+    return null;
+  }
+}
+
 // PDF, Word, Excel and PowerPoint files go as their text, in the message: compatible APIs take no Office files and
 // many no PDFs, and a PDF's pages cost far more than its text. Only a document whose text went along whole (or why it
 // can't be read) is left out as a file. A PDF that didn't fit, or has no text (a scan), still goes as itself; an
@@ -202,8 +236,9 @@ export async function eveMessage(text: string, saved: readonly string[]): Promis
 const inputLimits = new Map<string, number>();
 export const inputLimitOf = (runId: string): number => Math.min(20000, inputLimits.get(runId) ?? 20000);
 
-/** Save the exact bytes before dispatch; retry never rereads an edited or deleted attachment. */
-export async function prepareAdmission(runId: string, project: Project): Promise<EveAdmissionRecord> {
+/** Save the exact bytes before dispatch; retry never rereads an edited or deleted attachment. recall: vector memory's
+ *  notes for this turn, which go in front of the message when they fit. */
+export async function prepareAdmission(runId: string, project: Project, recall?: string): Promise<EveAdmissionRecord> {
   const existing = readAdmission(runId);
   const receipt = receiptFor(runId);
   if (receipt.projectId !== project.id || receipt.status !== 'running' || receipt.stopRequested)
@@ -214,12 +249,7 @@ export async function prepareAdmission(runId: string, project: Project): Promise
     const chat = chats.get(receipt.agentId, receipt.chatId);
     if (!agent || !chat) throw new Error('This conversation no longer exists.');
     const selection = await selectEveModel(agent, chat);
-    const generation = hash({
-      runtime: EVE_GENERATION,
-      engine: agent.engine,
-      model: selection,
-      reset: chat.items.findLastIndex((item) => item.type === 'meta' && item.reset),
-    });
+    const generation = generationOf(agent, chat, selection);
     let binding = conversationBinding(project.id, agent.id, chat.id, generation);
     if (!binding) {
       invalidateConversation(project.id, chat.id);
@@ -255,7 +285,7 @@ export async function prepareAdmission(runId: string, project: Project): Promise
         historyKeys.push(key);
         history.push({ id: key, role: 'user', text: item.text });
       }
-    const message = await messageParts(receipt);
+    const plain = await messageParts(receipt);
     const { gatherTools } = await import('../apitools.ts');
     const current = sessionContext(binding.id);
     const [{ defs }, instructions] = await Promise.all([
@@ -265,7 +295,8 @@ export async function prepareAdmission(runId: string, project: Project): Promise
     const window = selection.contextWindow;
     const standing = JSON.stringify({ instructions, tools: defs });
     const envelope = Math.max(estimateTokens(standing), Math.ceil(Buffer.byteLength(standing) / 4)) + 1024;
-    const addressed = messageTokens(message);
+    let message = recall ? withRecall(plain, recall) : plain;
+    let addressed = messageTokens(message);
     // Eve retains at most 20k tokens or half its remaining compaction threshold for the current input.
     const currentLimit = Math.min(20000, Math.floor((window * 0.9 - envelope) / 2));
     inputLimits.set(runId, currentLimit);
@@ -276,6 +307,16 @@ export async function prepareAdmission(runId: string, project: Project): Promise
         estimateTokens(list.map((item) => item.text).join('\n')),
         Math.ceil(Buffer.byteLength(JSON.stringify(list.map((item) => ({ role: item.role, content: item.text })))) / 4),
       );
+    // near the limits the turn goes on without the recalled memories (a fresh session's history is cut to fit after)
+    const tight = () =>
+      addressed > currentLimit ||
+      (binding.sessionId
+        ? envelope + sizeOf(history) + addressed > window * 0.85
+        : envelope + addressed > window * SEED_SHARE);
+    if (message !== plain && tight()) {
+      message = plain;
+      addressed = messageTokens(message);
+    }
     // A fresh session whose whole chat doesn't fit gets the newest part that does, and is told where the rest is (the
     // chat keeps every original). Its team messages all count as imported: the note covers the ones left out.
     if (!binding.sessionId && envelope + sizeOf(history) + addressed > window * 0.85) {
@@ -314,6 +355,7 @@ export async function prepareAdmission(runId: string, project: Project): Promise
       messageHash: hash(message),
       status: 'prepared',
       createdAt: Date.now(),
+      ...(message !== plain ? { recalled: true } : {}),
     } satisfies Omit<EveAdmissionRecord, 'fingerprint'>;
     const record: EveAdmissionRecord = { ...input, fingerprint: hash(identity({ ...input, fingerprint: '' })) };
     files.write(file(runId), record);

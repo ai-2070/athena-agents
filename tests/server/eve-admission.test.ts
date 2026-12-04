@@ -12,7 +12,9 @@ import { writeJSON } from '../../server/util.ts';
 import {
   admissionHistory,
   eveMessage,
+  eveSessionKey,
   messageTokens,
+  nextEveSession,
   prepareAdmission,
   readAdmission,
   submitAdmission,
@@ -122,6 +124,29 @@ describe('saved Eve input admission', () => {
     saveSettings({ providers: { custom: { baseUrl: 'http://127.0.0.1:9002/v1', label: 'Changed' } } });
     await expect(eveConfiguration(input.bindingId, 'pinned-endpoint')).rejects.toThrow('address changed');
     expect(readAdmission(input.id)?.selection.baseUrl).toBe('http://127.0.0.1:9001/v1');
+  });
+
+  it('puts recalled memories in front of the message when they fit, and knows the session they went to', async () => {
+    const own = fixture();
+    expect(await nextEveSession(own.project, own.agent, own.chat)).toBeNull();
+    const block = '<recalled-memories>\n1. [fact] The office is in Lisbon.\n</recalled-memories>\n\n';
+    const input = await prepareAdmission(own.run.id, own.project, block);
+    expect(input.message[0]).toMatchObject({ type: 'text', text: `${block}Current input` });
+    expect(input.recalled).toBe(true);
+    expect(readAdmission(input.id)).toEqual(input);
+    // (never into what the chat keeps)
+    expect(chats.get(own.agent.id, own.chat.id)!.items.at(-1)).toMatchObject({ text: 'Current input' });
+    // the next turn goes on in the same session; another model starts a new one
+    expect(await nextEveSession(own.project, own.agent, own.chat)).toBe(eveSessionKey(input.bindingId));
+    agents.save({ ...own.agent, model: 'another-model' });
+    expect(await nextEveSession(own.project, agents.get(own.agent.id)!, own.chat)).toBeNull();
+  });
+
+  it('leaves recalled memories out when they would not fit', async () => {
+    const own = fixture();
+    const input = await prepareAdmission(own.run.id, own.project, `<recalled-memories>\n${'x '.repeat(60000)}\n`);
+    expect(input.message[0]).toMatchObject({ type: 'text', text: 'Current input' });
+    expect(input.recalled).toBeUndefined();
   });
 
   it('starts a fresh native session after changing models or clearing memory', async () => {

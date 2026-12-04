@@ -24,6 +24,7 @@ import { scene } from './scene.ts';
 import { gateways } from './gateways.ts';
 import { outbox } from './outbox.ts';
 import { webhooks } from './webhooks.ts';
+import { memories, vectorMemory } from './memories.ts';
 import { artifacts, backups, files, layout, memory, terminals, uploads } from './files.ts';
 
 export const contract = {
@@ -63,4 +64,6 @@ export const contract = {
   gateways,
   outbox,
   webhooks,
+  vectorMemory,
+  memories,
 };

@@ -45,6 +45,8 @@ import {
 } from './skills.ts';
 import type { SkillVersionItem } from './skills.ts';
 import { cleanMemoryVersion, isMemoryOwner, putMemory, MEMORY_FILE, MEMORY_MAX } from './memory.ts';
+import { isOwner as isVectorMemoryOwner, putRecords } from './memories/records.ts';
+import { markIndexStale } from './memories/sqlite.ts';
 import { clearKnowledgeCache } from './knowledge.ts';
 import type { Version } from './versions.ts';
 import { getWorld, worldDir, WORLD_ID } from './voxel/store.ts';
@@ -94,6 +96,7 @@ const CHATS_CAP = 200 * 1024 * 1024; // nor more than 200 MB of agent chats
 const VERSIONS_CAP = 50 * 1024 * 1024; // nor more than 50 MB of agent and team versions
 const SKILLS_CAP = 50 * 1024 * 1024; // nor more than 50 MB of skills (with their files and versions)
 const MEMORY_CAP = 20 * 1024 * 1024; // nor more than 20 MB of MEMORY.md files
+const VECTOR_MEMORY_CAP = 50 * 1024 * 1024; // nor more than 50 MB of vector memory's records (never its index)
 const WORLD_CAP = 300 * 1024 * 1024; // nor more than 300 MB of voxel world
 const MARKS_CAP = 100 * 1024 * 1024; // nor more than 100 MB of team pictures and models
 // The versioned collections (data/projects/<id>/versions/<kind>/<item id>/<version id>.json)
@@ -257,6 +260,7 @@ export function saveProject(id: string): SaveStatus | null {
         brainPath: p.brainPath,
         backgroundOpacity: p.backgroundOpacity,
         mapDotsOpacity: p.mapDotsOpacity,
+        ...(p.vectorMemory ? { vectorMemory: true } : {}),
       },
       agents,
       teams,
@@ -277,6 +281,11 @@ export function saveProject(id: string): SaveStatus | null {
     copyTree(projectDir(id, 'team-marks'), path.join(out, 'team-marks'), MARKS_CAP, { base: out, mirror: true });
     // memory/<agent id or "brain">/MEMORY.md
     copyTree(projectDir(id, 'memory'), path.join(out, 'memory'), MEMORY_CAP, { base: out, mirror: true });
+    // vector memory's records: vector-memory/brain.json, agents/<id>.json, teams/<id>.json
+    copyTree(projectDir(id, 'vector-memory'), path.join(out, 'vector-memory'), VECTOR_MEMORY_CAP, {
+      base: out,
+      mirror: true,
+    });
     // the kept versions of agents, teams and memories (and of deleted ones, so they can be brought back there too)
     let left = VERSIONS_CAP;
     for (const kind of VERSIONED)
@@ -393,6 +402,7 @@ export function restoreInto(id: string, folder: string): RestoreResult | null {
   const past = savedPath(folder, PAST_DIR);
   if (past) copyTree(past, projectDir(id, PAST_DIR), CHATS_CAP);
   restoreMemory(folder, id);
+  restoreVectorMemory(folder, id);
   // a copy of a folder (the one it was saved from is still there) starts its own engine sessions: the two
   // mustn't carry on in one conversation. A folder moved, or opened again, keeps them.
   const from = typeof j.project?.brainPath === 'string' ? j.project.brainPath : '';
@@ -446,6 +456,7 @@ export function adoptSavedFolder(id: string): RestoreResult | null {
     ...(!p?.description && typeof description === 'string' && description ? { description } : {}),
     ...(Array.isArray(skills) && skills.length ? { skills } : {}),
     ...savedOpacity(restored.project),
+    ...(restored.project.vectorMemory === true ? { vectorMemory: true } : {}),
   });
   return restored;
 }
@@ -524,6 +535,27 @@ function restoreMemory(folder: string, id: string): number {
     if (!st.isFile() || st.size > MEMORY_MAX * 4) continue;
     if (putMemory(id, owner, fs.readFileSync(file, 'utf8'))) n++;
   }
+  return n;
+}
+
+// Vector memory's records: plain files inside the folder, each put back under the owner its name says (the search
+// index is made again from them when vector memory next opens).
+function restoreVectorMemory(folder: string, id: string): number {
+  let n = 0;
+  const one = (owner: string, ...parts: string[]) => {
+    const file = savedPath(folder, 'vector-memory', ...parts);
+    if (!file || !exists(file) || !isVectorMemoryOwner(owner)) return;
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.size > VECTOR_MEMORY_CAP) return;
+    if (putRecords(id, owner, readJSON<unknown>(file, null))) n++;
+  };
+  one('brain', 'brain.json');
+  for (const name of jsonFiles(savedPath(folder, 'vector-memory', 'agents') || ''))
+    one(name.slice(0, -5), 'agents', name);
+  for (const name of jsonFiles(savedPath(folder, 'vector-memory', 'teams') || ''))
+    one(`team:${name.slice(0, -5)}`, 'teams', name);
+  // (an index open on the project takes them before it is next searched)
+  if (n) markIndexStale(id);
   return n;
 }
 
@@ -717,6 +749,7 @@ const WATCH = new Set([
   'team',
   'knowledge',
   'memory',
+  'memories',
   'brain-chat',
   'chats',
   'skills',

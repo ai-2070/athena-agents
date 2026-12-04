@@ -62,6 +62,12 @@ const INDEX: IndexEntry[] = [
       'webhook webhooks github stripe linear slack gitlab tunnel cloudflare tailscale funnel serve port public address',
   },
   { tab: 'general', find: 'API keys', label: 'AI keys', words: 'openrouter venice key api anthropic token' },
+  {
+    tab: 'general',
+    find: 'Vector memory',
+    label: 'Vector memory',
+    words: 'memory memories remember recall facts long-term embeddings search mem0 vectors rebuild',
+  },
   { tab: 'general', find: 'Venice key', label: 'Venice key', words: 'venice api key balance diem models' },
   {
     tab: 'general',

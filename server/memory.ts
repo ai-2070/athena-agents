@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { agents, activeProject, emit } from './store.ts';
 import { dataPath, ensureDir, noLinksBelow } from './util.ts';
 import { keepVersion } from './versions.ts';
+import { projectMemoryOn, vectorMemoryOn } from './memories/memories.ts';
 import type { MemoryInfo } from '../shared/types.ts';
 
 /** The Brain's memory goes by this name (an agent can't have it as its id). */
@@ -190,7 +191,11 @@ Notes you keep across all your chats in this project, written by you or the user
 <memory>
 ${shown(readMemory(agent.id, pid), 'Read all of it with memory_read, and tidy it with memory_write so it fits.')}
 </memory>
-When you learn something later chats will need (how the user likes things done, their decisions, facts about this project or its tools, what worked and what to avoid), add it with memory_add as one short line; fix or drop wrong or outdated notes with memory_write. Never save secrets (keys, passwords, tokens, personal data), details only this task needs, or what your instructions, knowledge or PROJECT.md already say.`;
+When you learn something later chats will need (how the user likes things done, their decisions, facts about this project or its tools, what worked and what to avoid), add it with memory_add as one short line; fix or drop wrong or outdated notes with memory_write. Never save secrets (keys, passwords, tokens, personal data), details only this task needs, or what your instructions, knowledge or PROJECT.md already say.${
+    vectorMemoryOn(agent)
+      ? '\nMEMORY.md is only for the few notes every chat needs; keep everything else with memory_save, and look things up with memory_search.'
+      : ''
+  }`;
 }
 
 /** The Brain's own memory, for its instructions. */
@@ -200,5 +205,9 @@ Your own notes, kept across conversations in this project. The user can read and
 <memory>
 ${shown(readMemory(BRAIN, pid), 'Tidy it with write_memory so it fits.')}
 </memory>
-When you learn something that should outlast this conversation (how the user likes you to work, decisions they made, what worked or didn't), add it with the remember action as one short line. Rewrite it with write_memory to correct it or drop what's outdated. Facts about the project itself belong in PROJECT.md (every agent reads it); MEMORY.md is only yours. Never put secrets in it.`;
+When you learn something that should outlast this conversation (how the user likes you to work, decisions they made, what worked or didn't), add it with the remember action as one short line. Rewrite it with write_memory to correct it or drop what's outdated. Facts about the project itself belong in PROJECT.md (every agent reads it); MEMORY.md is only yours. Never put secrets in it.${
+    projectMemoryOn(pid)
+      ? '\nMEMORY.md is only for the few notes every conversation needs; keep the many smaller facts with save_memory, and look them up with recall.'
+      : ''
+  }`;
 }

@@ -29,12 +29,12 @@ export const ADOPT_WAIT = { ms: 60_000 };
 export const SEND_WAIT = { ms: 120_000 };
 
 /** Delivery retries are transport recovery; Eve owns every model and tool step. */
-export async function run({ runId, signal, adopt, depth, agent, chat }: EngineRunArgs): Promise<EngineResult> {
+export async function run({ runId, signal, adopt, depth, agent, chat, recall }: EngineRunArgs): Promise<EngineResult> {
   if (adopt) return follow(runId, signal, adopt, depth, await contextWindow(agent, chat));
   const project = activeProject();
   let host = await eveRuntime.ready();
   signal.throwIfAborted();
-  const input = await prepareAdmission(runId, project);
+  const input = await prepareAdmission(runId, project, recall);
   const binding = readBinding(input.bindingId)!;
   await retireEveBindings(host, binding);
   return followRun(

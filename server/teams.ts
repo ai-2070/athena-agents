@@ -456,6 +456,8 @@ export function parseMentions(team: Team, text: unknown, exclude: string | null 
 // ---------- you (or the Brain) write in the team chat ----------
 interface PostOptions {
   sender?: string;
+  /** posted by this routine (vector memory never takes it, or the turns answering it, for your words) */
+  routine?: string;
   /** Stable identity for a saved input. */
   messageId?: string;
   /** Internal goals and loops already have their own owner. */
@@ -516,6 +518,7 @@ async function routeMessage(
     signal,
     track = true,
     sender,
+    routine,
     messageId = uid('m'),
   }: PostOptions & { relay?: TeamRelay },
 ): Promise<TeamMessage> {
@@ -546,6 +549,7 @@ async function routeMessage(
     id: messageId,
     from,
     ...(sender ? { sender } : {}),
+    ...(routine ? { routine } : {}),
     text,
     mentions,
     replyTo,

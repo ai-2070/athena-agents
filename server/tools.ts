@@ -68,6 +68,8 @@ import { goalTool } from './goaltool.ts';
 import { isBoardConversation, isGatewayConversation } from './private-conversations.ts';
 import { sessionSearchFor } from './sessionaccess.ts';
 import { BRAIN_ID, brainToolOffered, brainTools, brainTurn, sawSkill } from './braintools.ts';
+import { vectorMemoryTools } from './memories/tools.ts';
+import { vectorMemoryOn } from './memories/memories.ts';
 import type { Agent, ToolGroup, ToolListing } from '../shared/types.ts';
 import { alwaysAllowed } from '../shared/autonomy.ts';
 
@@ -2034,6 +2036,8 @@ const TOOLS: ToolDef[] = [
       return { text: `Saved MEMORY.md (${m.text.length} characters).` };
     },
   },
+  // ---------- vector memory (server/memories/tools.ts: only while it is on for the run) ----------
+  ...vectorMemoryTools(),
   // ---------- the voxel world (server/voxel/tools.ts) ----------
   ...voxel.worldTools(gate, { readable: readablePath, writableDir }),
   // ---------- the Station's scene (server/scene/tools.ts) ----------
@@ -2429,6 +2433,8 @@ function mayUse(agent: ToolAgent, tool: ToolDef): boolean {
   if (tool.group === 'core' || (agent.toolGroups || []).includes(tool.group)) return true;
   // a memory of its own: real agents only (not stand-ins like workflows or outside MCP clients)
   if (tool.group === 'memory') return memory.hasMemory(agent);
+  // vector memory: while the project has it on and the agent isn't set to Off
+  if (tool.group === 'vector-memory') return vectorMemoryOn(agent);
   if (tool.group === 'knowledge') return kb.knowledgeFiles(agent).length > 0;
   return false;
 }

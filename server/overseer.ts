@@ -73,7 +73,7 @@ import type { ToolContext, ToolResult } from './tools.ts';
 import type { BrainVerdict } from './approvals.ts';
 import { think, brainModel, parseJSON } from './brain.ts';
 import type { ThinkPart } from './brain.ts';
-import { readJSON, writeJSON, run, dataPath, exists, insideRoots, listFiles, uid } from './util.ts';
+import { readJSON, writeJSON, run, dataPath, exists, insideRoots, listFiles, uid, looksSecret } from './util.ts';
 import { deleteThread, filePast, listThreads, newThreadId, readPast, reopenThread, startThread } from './pastchats.ts';
 import type { ThreadMeta, ThreadOwner, ThreadPlace } from './pastchats.ts';
 import { describeAttachmentsRead, attachmentNames } from './uploads.ts';
@@ -109,6 +109,7 @@ import {
   memoryName,
   memoryTitle,
 } from './memory.ts';
+import { projectMemoryOn } from './memories/memories.ts';
 import { installFromGitHub, parseGitHubUrl, reposIn } from './skillinstall.ts';
 import type { SkillInstallResult } from '../shared/types.ts';
 import { cleanSchedule, scheduleText } from '../shared/routines.ts';
@@ -1029,6 +1030,14 @@ const PALETTE = [
   '#2f8fa0',
 ];
 
+// Vector memory's actions, in the reference only while the project has it on (braintools.ts offers the tool then).
+function vectorMemoryActions(): string {
+  if (!projectMemoryOn()) return '';
+  return `
+{"do":"recall","query":"what to look for","owner":"<an agent or team (id or name), or 'all'; leave out for your own>"}   (a look-up in vector memory, the facts kept from chats)
+{"do":"save_memory","text":"one fact, a sentence that stands on its own","category":"preference|fact|decision|procedure|person|other","to":"agent"|"team","id":"<agent or team>"}   (keeps it in vector memory: yours without "to"; MEMORY.md stays for the few notes every conversation needs)`;
+}
+
 // The library the Brain can hire from (compact: slug | name | specialty).
 export function catalog() {
   const lib = libraryAgents().map((a) => `${a.slug} | ${a.name} | ${a.specialty}`);
@@ -1144,7 +1153,7 @@ read_skill {"name":"<skill id>"}   (you get the skill's whole text)
 {"do":"write_world_md","content":"the whole WORLD.md in markdown"}   (sections: # name, ## Theme and meaning, ## Look, ## Feel, ## Places, ## Characters, ## Story so far, ## Rules)
 {"do":"update_world_md","section":"Places › Koi pond","content":"…","append":true|false}   (one section, by heading or a path of headings; added when it isn't there)
 {"do":"remember","text":"one short note"}   (adds it to your own MEMORY.md; with "to":"agent","id":"<agent id>" to an agent's MEMORY.md instead, when the user wants that agent to remember something)
-{"do":"write_memory","content":"the whole new MEMORY.md"}   (rewrites your own MEMORY.md, to correct it or drop what's outdated)
+{"do":"write_memory","content":"the whole new MEMORY.md"}   (rewrites your own MEMORY.md, to correct it or drop what's outdated)${vectorMemoryActions()}
 {"do":"stop","to":"agent"|"team"|"all","id":"<agent or team id; not needed for all>"}   (stops the work going on now: an agent's jobs, a team's chat with its queue, or with "all" everything running in this project: every team, agent, routine and workflow; "targets":[{"to":…,"id":…},…] for several)
 {"do":"set_model","to":"agent"|"team","id":"<agent or team id, or 'new'>","model":"<model id>","provider":"PROVIDER","effort":"EFFORT"}   (or "targets":[{"to":…,"id":…},…] instead of "to"/"id", for several at once; a team means every agent on it; give the model, the effort or both; "provider" only to move them to another provider, else the model is for the provider each one runs on now)
 {"do":"find_models","provider":"PROVIDER","query":"words to match, e.g. gemini flash"}   (a look-up like read_skill: you get the matching model ids; leave out "provider" to search every provider that is set up, leave out "query" to list them all)
@@ -1248,9 +1257,6 @@ export function withGoalTools(tools: string[], goal: string): string[] {
 }
 // ---------- MCP servers ----------
 // Parts of a command line or link that look like a key: long mixes of letters and digits, or known key prefixes.
-const KEYISH = /^(?=.*\d)(?=.*[a-z])[\w+=~.-]{20,}$/i;
-const KEY_PREFIX = /^(sk|pk|rk|ghp|gho|ghs|github_pat|glpat|xox[abpr]|AKIA|AIza|hf|ya29)[-_.]?[\w-]{8,}/;
-const looksSecret = (s: string): boolean => KEYISH.test(s) || KEY_PREFIX.test(s);
 // a flag that takes a key: --api-key, --token, --password…
 const SECRET_FLAG = /^--?[\w-]*(key|token|secret|pass(word)?|auth|cred(ential)?s?)$/i;
 
@@ -3143,10 +3149,25 @@ export async function brainToolCall(
       if (step?.changed) turn.used = [...new Set([...(turn.used || []), step.name])];
       return { text: step?.text || r.text, isError: step?.isError };
     }
+    if (kind === 'recall') {
+      const { brainRecall } = await import('./memories/brain.ts');
+      return brainRecall(act as unknown as Record<string, unknown>);
+    }
     // changes: a few in one answer, and one hand-off
     turn.changes = (turn.changes || 0) + 1;
     if (turn.changes > ACTIONS_MAX)
       return { text: `At most ${ACTIONS_MAX} changes in one answer: say what is left to do.`, isError: true };
+    if (kind === 'save_memory') {
+      if (!proceed()) return { text: 'Stopped.', isError: true };
+      const { brainSaveMemory } = await import('./memories/brain.ts');
+      try {
+        const done = await brainSaveMemory(act as unknown as Record<string, unknown>);
+        turn.done.push(done);
+        return { text: done.text };
+      } catch (e) {
+        return { text: `Couldn't keep it: ${e instanceof Error ? e.message : String(e)}`, isError: true };
+      }
+    }
     if (kind === 'delegate' && turn.delegate)
       return {
         text: `At most one delegate per answer: you already handed this to ${turn.delegate.name}.`,

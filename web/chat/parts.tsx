@@ -31,7 +31,8 @@ import { findAgent } from '../../shared/agentref.ts';
 import { QuestionCard, projectQuestions, questionFor } from '../questions.tsx';
 import type { QuestionOwner } from '../questions.tsx';
 import type { ChatMessage, ChatPart } from './messages.ts';
-import type { CompactionItem } from '../../shared/types.ts';
+import type { CompactionItem, RecalledMemory } from '../../shared/types.ts';
+import { openRecalled } from '../memories.tsx';
 
 const RichAnswer = lazy(() => import('./rich.tsx'));
 
@@ -349,6 +350,7 @@ function UserBubble({
   variant,
   dim,
   joined = false,
+  recalled,
 }: {
   text: string;
   attachments: readonly string[];
@@ -356,7 +358,9 @@ function UserBubble({
   variant: Variant;
   dim: boolean;
   joined?: boolean;
+  recalled?: RecalledMemory[];
 }) {
+  const project = useContext(ChatProject);
   const paths = [...attachments, ...findFileMentions(text)];
   const cls = variant === 'compact' ? AC_USER : variant === 'mini' ? ST_USER : 'msg user';
   return (
@@ -368,6 +372,16 @@ function UserBubble({
       {joined ? (
         <div className="joined-note -mt-1 self-end text-[12px] leading-[normal] text-faint">Read while it worked</div>
       ) : null}
+      {recalled?.length && variant === 'full' ? (
+        <button
+          type="button"
+          className="recalled-note -mt-1 cursor-pointer self-end border-0 bg-transparent p-0 text-[12px] leading-[normal] text-faint hover:text-dim hover:underline"
+          title="What it remembered for this message"
+          onClick={() => openRecalled(recalled, project)}
+        >
+          {`Used ${recalled.length} ${recalled.length === 1 ? 'memory' : 'memories'}`}
+        </button>
+      ) : null}
       {paths.length ? <Previews paths={paths} small={variant !== 'full'} /> : null}
     </>
   );
@@ -376,7 +390,16 @@ function UserBubble({
 export function MessageView({ m, variant, busy, streaming, dim, onSend, owner }: MessageViewProps) {
   if (m.role === 'user') {
     const { text, attachments } = readUser(m);
-    return <UserBubble text={text} attachments={attachments} from={m.metadata?.from} variant={variant} dim={dim} />;
+    return (
+      <UserBubble
+        text={text}
+        attachments={attachments}
+        from={m.metadata?.from}
+        variant={variant}
+        dim={dim}
+        recalled={m.metadata?.recalled}
+      />
+    );
   }
   const lastText = m.parts.findLastIndex((p) => p.type === 'text');
   return (
