@@ -18,6 +18,7 @@ import { useProjectAgents } from './projectagents.ts';
 import { Button, ButtonLink } from './ui/button.tsx';
 import type { ChatListItem } from './chatlist.tsx';
 import type { ChatViewApi } from './chat/ChatView.tsx';
+import { effortFor } from '../shared/effort.ts';
 import type { Agent, Chat, ChatSummary, TerminalLaunch } from '../shared/types.ts';
 
 // The conversation (and the AI SDK) loads only when a chat opens; the terminal (xterm) only when one is shown.
@@ -27,12 +28,19 @@ const XTerm = lazy(() => import('./terminalview.tsx').then((m) => ({ default: m.
 /** The agent's program has a terminal screen of its own (API-model agents only chat in the dashboard). */
 export const hasTui = (a: Pick<Agent, 'engine'> | null | undefined): boolean => !!a && a.engine !== 'eve';
 
-/** The terminal started on another engine, model or effort than the agent has now (it changed since). */
-export const launchChanged = (launch: TerminalLaunch | undefined, a: Pick<Agent, 'engine' | 'model' | 'effort'>) =>
-  !!launch && (launch.engine !== a.engine || launch.model !== (a.model || '') || launch.effort !== (a.effort || ''));
+/** The terminal started on another engine, model or effort than the agent has now (it changed since). Effort counts
+ *  as its engine takes it: two levels the engine sends as the same one are no change. */
+export const launchChanged = (
+  launch: TerminalLaunch | undefined,
+  a: Pick<Agent, 'engine' | 'model' | 'effort'> & Partial<Pick<Agent, 'provider'>>,
+) =>
+  !!launch &&
+  (launch.engine !== a.engine ||
+    launch.model !== (a.model || '') ||
+    effortFor(launch.engine, launch.effort, a.provider) !== effortFor(a.engine, a.effort, a.provider));
 
-// Terminals being started, by project and agent: two tabs (or React's second effect run) wait for the same one
-// rather than starting two.
+// Terminals being started, by project, agent and the terminal they replace: two tabs (or React's second effect run)
+// wait for the same one rather than starting two, and a restart never waits on a plain start instead.
 const starting = new Map<string, Promise<string | null>>();
 
 /** What renderAgentChat() hands back. */
@@ -73,28 +81,32 @@ function AgentTerminal({
   const at = projectAt(projectId);
   const project = projectId || d?.project?.id || '';
   const [id, setId] = useState<string | null>(null);
-  // Start again / Restart: a new terminal (in place of `replaces`), even while the old one's end hasn't reached the
-  // app state yet
-  const [fresh, setFresh] = useState<{ n: number; replaces?: string }>({ n: 0 });
+  // Start again: the agent's open terminal (another tab may have started one), or a new one in place of the one that
+  // ended (`replaces`). Restart (`restart`): a new one in its place, even while the old one is still in the app state.
+  const [fresh, setFresh] = useState<{ n: number; replaces?: string; restart?: boolean }>({ n: 0 });
   // the terminal was in the app state: once it is gone from there (closed on the Terminals page), it ended
   const seen = useRef(false);
   useEffect(() => {
     let live = true;
     seen.current = false;
     setId(null);
-    const open = fresh.n
+    const replaces = fresh.replaces;
+    const open = fresh.restart
       ? null
       : state.data?.terminals?.find(
-          (t) => t.agentId === agentId && !t.exited && (t.projectId || state.data?.project?.id) === project,
+          (t) =>
+            t.agentId === agentId &&
+            !t.exited &&
+            t.id !== replaces &&
+            (t.projectId || state.data?.project?.id) === project,
         );
     if (open) {
       setId(open.id);
       return;
     }
-    const key = `${project}\n${agentId}`;
+    const key = `${project}\n${agentId}\n${replaces || ''}`;
     let made = starting.get(key);
     if (!made) {
-      const replaces = fresh.replaces;
       made = attempt(() =>
         rpcAt(at).terminals.create({ kind: 'agent', agentId, ...(replaces ? { replaces } : {}) }),
       ).then((t) => t?.id || null);
@@ -126,7 +138,7 @@ function AgentTerminal({
       {ended ? (
         <div className="flex items-center gap-2 px-3 text-[13px] text-dim">
           <span className="flex-1 min-w-0">The terminal has ended.</span>
-          <Button size="tiny" variant="ghost" onClick={() => setFresh((f) => ({ n: f.n + 1 }))}>
+          <Button size="tiny" variant="ghost" onClick={() => setFresh((f) => ({ n: f.n + 1, replaces: id }))}>
             <Icon name="rotate-ccw" size={13} />
             Start again
           </Button>
@@ -136,11 +148,15 @@ function AgentTerminal({
         <div className="agent-tui-changed flex items-center gap-2 px-3 text-[13px] text-dim">
           <span className="flex-1 min-w-0">
             This terminal runs on {named(launch)}. Restart it on {named(agent)}
-            {agent.engine === 'claude-code' && sameProgram
+            {agent.engine === 'claude-code' && sameProgram && info?.resumes
               ? ': the conversation carries on.'
               : ': it starts a new conversation.'}
           </span>
-          <Button size="tiny" variant="ghost" onClick={() => setFresh((f) => ({ n: f.n + 1, replaces: id }))}>
+          <Button
+            size="tiny"
+            variant="ghost"
+            onClick={() => setFresh((f) => ({ n: f.n + 1, replaces: id, restart: true }))}
+          >
             <Icon name="rotate-ccw" size={13} />
             Restart
           </Button>
