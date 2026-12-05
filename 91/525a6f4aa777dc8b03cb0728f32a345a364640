@@ -1,0 +1,27 @@
+tests/server/rpc-chat-versions.test.ts
+  s_4b69ef87a295ca::t_b1ace67cb0e5bf 154,161-166
+  s_4b69ef87a295ca::t_ce20ca8cdbf547 117-132,134-153,155-160,167-168,216-217,242
+  s_4b69ef87a295ca::t_03b10a172e5308 133
+server/toolimages.ts
+  s_4b69ef87a295ca::t_7df500c6eeeb0e 176-177,183-185,190,193-211
+server/api/agents.ts
+  s_4b69ef87a295ca::t_8fd2aa9c27bf9b 244-246
+  s_4b69ef87a295ca::t_779cbc987976d4 20-29,55-58,60-64,70,74,88-90,94,161,212,249-251
+  s_4b69ef87a295ca::t_03b10a172e5308 165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "91525a6f4aa777dc8b03cb0728f32a345a364640",
+  "prompts": {},
+  "sessions": {
+    "s_4b69ef87a295ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c58ab58c-8607-4a2e-9d7c-96d1311a81a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
