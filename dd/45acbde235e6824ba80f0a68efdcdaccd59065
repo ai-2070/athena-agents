@@ -1,0 +1,31 @@
+tests/server/vector-memory-capture.test.ts
+  s_c1e6b93eef579b::t_fc5270abc86f9e 52-55,273
+  s_c1e6b93eef579b::t_640b83f04e678a 48-51,56-58,64,66,69-70,96,169,176-179,181,195-272,274-311
+server/memories/memories.ts
+  s_c1e6b93eef579b::t_35c57ef7fa9cbb 25,355-356
+server/memories/marks.ts
+  s_c1e6b93eef579b::t_44382edb15ab0f 1-44
+server/memories/capture.ts
+  s_c1e6b93eef579b::t_35c57ef7fa9cbb 70-71,78,83-88,91-101,113,142-143,148-154,173-189,202,205-206,217,238,246-247,256,272-276
+  s_c1e6b93eef579b::t_b590907291e4c1 2-4,10-11,22,31-33,52-54,64-69,291-293
+docs/guide.md
+  s_c1e6b93eef579b::t_88cc02d1af883f 276
+docs/internal/plans/MEM0_MEMORY_2026-11-19.md
+  s_c1e6b93eef579b::t_cd36ccdff2dfb3 343-349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dd45acbde235e6824ba80f0a68efdcdaccd59065",
+  "prompts": {},
+  "sessions": {
+    "s_c1e6b93eef579b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52221318-a904-49a8-b007-e0c49f5e1d43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

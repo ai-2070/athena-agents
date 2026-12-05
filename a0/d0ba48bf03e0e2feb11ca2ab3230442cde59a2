@@ -1,0 +1,26 @@
+tests/server/agent-picture.test.ts
+  s_c50101c17c488e::t_51bb3343e8206a 2
+  s_c50101c17c488e::t_019c707fe327c4 14,105-145,169
+server/history.ts
+  s_c50101c17c488e::t_1d79755366b52e 4,308-309
+server/api/agents.ts
+  s_c50101c17c488e::t_1d79755366b52e 40
+server/agentpicture.ts
+  s_c50101c17c488e::t_1d79755366b52e 73-93,95-100,102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a0d0ba48bf03e0e2feb11ca2ab3230442cde59a2",
+  "prompts": {},
+  "sessions": {
+    "s_c50101c17c488e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c631363f-543b-4aad-9f3d-325c844865c1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,110 @@
+web/chat/ChatView.tsx
+  s_7dc8500f403c9d::t_f264b653615833 17,50,845,1006-1007
+web/views/chat.tsx
+  s_7dc8500f403c9d::t_f264b653615833 409
+web/views/agents.tsx
+  s_7dc8500f403c9d::t_53ccaed32cf9f1 589
+  s_7dc8500f403c9d::t_d4204885cd716d 9,590-602,675,680,701-710
+  s_7dc8500f403c9d::t_ca3bb008b0083e 711
+tests/server/api.test.ts
+  s_7dc8500f403c9d::t_88ca57e4cc0299 263
+  s_7dc8500f403c9d::t_118aded8b4b8cd 253-262,264-267
+shared/types.ts
+  s_7dc8500f403c9d::t_d29edb31a4a2ac 2400
+  s_7dc8500f403c9d::t_56be1b7c4d330e 215-217
+  s_7dc8500f403c9d::t_9a8a9d42fea599 1898,2331-2332
+web/ui/react.tsx
+  s_7dc8500f403c9d::t_edfb005287e4eb 2,7-8,136-144,146-152,172-173,179
+  s_7dc8500f403c9d::t_f264b653615833 145
+  s_7dc8500f403c9d::t_36c6734f01c73a 153-171
+web/agentpicture.ts
+  s_7dc8500f403c9d::t_edfb005287e4eb 35-37,44-45
+  s_7dc8500f403c9d::t_4f111f6792f733 1-34,38-43
+tests/web/agent-picture.test.tsx
+  s_7dc8500f403c9d::t_c000720358c409 5,10,102-142
+  s_7dc8500f403c9d::t_a8cafc446a60c0 97-99,101
+  s_7dc8500f403c9d::t_1e66612122d8cd 1-4,6-9,11-96,100,143-144
+server/overview.ts
+  s_7dc8500f403c9d::t_9a8a9d42fea599 114
+web/views/skills.tsx
+  s_7dc8500f403c9d::t_042ce88d772ea2 17,376
+server/presets.ts
+  s_7dc8500f403c9d::t_9a8a9d42fea599 27-28
+  s_7dc8500f403c9d::t_67e48678eeb148 7,134-137
+server/agentpicture.ts
+  s_7dc8500f403c9d::t_91f1358565b9f6 1-80
+server/taskboard.ts
+  s_7dc8500f403c9d::t_d29edb31a4a2ac 189
+web/views/overview.tsx
+  s_7dc8500f403c9d::t_9a8a9d42fea599 48,715,730-731,735,737,739,753-760,764-766,788,791-795,838,847,900,946,1601,1877
+web/taskboard.tsx
+  s_7dc8500f403c9d::t_f7ac210bdd9c59 465-466,702,722
+  s_7dc8500f403c9d::t_042ce88d772ea2 198
+  s_7dc8500f403c9d::t_d29edb31a4a2ac 22-24,179,292-293,299-302,304-307,311,319-330,474,571
+  s_7dc8500f403c9d::t_0a7fea98b7f5f9 558,563
+server/store.ts
+  s_7dc8500f403c9d::t_1bbb0eae6fb3df 438-441
+tests/server/agent-picture.test.ts
+  s_7dc8500f403c9d::t_26a9cb19c65077 110-112,116-118
+  s_7dc8500f403c9d::t_0ddda6c349eca1 1-109,113-115,119-164
+web/views/station.ts
+  s_7dc8500f403c9d::t_0fb99ec4ac43ef 922-923,933-934
+  s_7dc8500f403c9d::t_2b35ece8bbcf47 37,801-829,855-860,1331-1339
+  s_7dc8500f403c9d::t_de92858712e155 1340
+server/index.ts
+  s_7dc8500f403c9d::t_67e48678eeb148 35,348-351
+  s_7dc8500f403c9d::t_9e86a8091848b1 352-354
+tests/web/agents-page.test.tsx
+  s_7dc8500f403c9d::t_96b26439f4fb2a 48-49,57,78-86,334-364
+  s_7dc8500f403c9d::t_3c7b02f6ddc30e 365
+tests/server/rpc-moved.test.ts
+  s_7dc8500f403c9d::t_67e48678eeb148 8,14
+web/views/tasks.tsx
+  s_7dc8500f403c9d::t_f7ac210bdd9c59 862
+  s_7dc8500f403c9d::t_0a7fea98b7f5f9 935,1308
+web/views/routines.tsx
+  s_7dc8500f403c9d::t_c6199af18cc09c 32,674
+  s_7dc8500f403c9d::t_1bbb0eae6fb3df 672
+  s_7dc8500f403c9d::t_042ce88d772ea2 21-31,54,116,687
+  s_7dc8500f403c9d::t_cbccabdba7b719 8
+web/agentface.ts
+  s_7dc8500f403c9d::t_36c6734f01c73a 31-33,39-45
+  s_7dc8500f403c9d::t_029a5c8e7e9b93 1-2,4-9,11,13-18,20-30
+  s_7dc8500f403c9d::t_1bbb0eae6fb3df 34-38
+  s_7dc8500f403c9d::t_f264b653615833 3,10,12,19
+server/api/agents.ts
+  s_7dc8500f403c9d::t_56be1b7c4d330e 19-20,40,82-92
+server/backup.ts
+  s_7dc8500f403c9d::t_c6c73cc34012f3 133-134,207-208,455-461,507,820,1108-1110
+shared/api/agents.ts
+  s_7dc8500f403c9d::t_56be1b7c4d330e 218-230
+web/taskcard.tsx
+  s_7dc8500f403c9d::t_f7ac210bdd9c59 289
+  s_7dc8500f403c9d::t_1bbb0eae6fb3df 279
+server/projectsync.ts
+  s_7dc8500f403c9d::t_c6c73cc34012f3 101,282-286,407-408
+web/core.ts
+  s_7dc8500f403c9d::t_edfb005287e4eb 13,589-590,594
+docs/guide.md
+  s_7dc8500f403c9d::t_414195c1e7a3f4 82,591,593
+web/chat/mention.ts
+  s_7dc8500f403c9d::t_1bbb0eae6fb3df 5-6
+web/agentchat.tsx
+  s_7dc8500f403c9d::t_f264b653615833 369-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c9054add0d0ff6acad7177cd7dbc92775e9cd65",
+  "prompts": {},
+  "sessions": {
+    "s_7dc8500f403c9d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15775d54-5654-4f1e-973f-4124edad47aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

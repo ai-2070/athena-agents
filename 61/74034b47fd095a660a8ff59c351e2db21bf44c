@@ -1,0 +1,23 @@
+docs/guide.md
+  s_ff8a7c5cd627d9::t_1e4aaa5725b193 112-113
+tests/web/chat-toolrun.test.tsx
+  s_ff8a7c5cd627d9::t_b96b9a7ca23cfd 1-88
+web/chat/parts.tsx
+  s_ff8a7c5cd627d9::t_5825b03b574b41 20,288-343,462-470,486-489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6174034b47fd095a660a8ff59c351e2db21bf44c",
+  "prompts": {},
+  "sessions": {
+    "s_ff8a7c5cd627d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff8d3569-6950-4b67-957a-c26735244e2a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

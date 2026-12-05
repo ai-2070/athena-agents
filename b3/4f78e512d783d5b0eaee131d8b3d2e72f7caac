@@ -1,0 +1,147 @@
+tests/souls/sales/outbound-strategist.md
+  s_f578561a856b29::t_cc5c001cbae5a0 9,12,20,28,32,40,51,59
+  s_f578561a856b29::t_21b918fb951eb9 1-7,10-11,13-19,21-22,24-26,29-31,33-39,41-42,44-46,48-50,52-58,60-61
+  s_f578561a856b29::t_5dff73698fdbe3 8,23,27,43,47,62
+tests/souls/research/business-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-20,22-24,26-36
+  s_f578561a856b29::t_1fa0ae0c0aac24 8,21,25,37
+tests/souls/sales/offer-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-13,15-17,19-23
+  s_f578561a856b29::t_a4d5f9a2ed7db4 8,14,18,24
+tests/souls/business/grant-writer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-15,17-19,21-29
+  s_f578561a856b29::t_de93b3a3dbd895 8,16,20,30
+tests/souls/marketing/book-co-author.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-12,14-16,18-22
+  s_f578561a856b29::t_d9718aa6fb3451 8,13,17,23
+tests/souls/research/executive-summary-writer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-23,25-27,29-43
+  s_f578561a856b29::t_b09d227161db8d 8,24,28,44
+tests/souls/business/chief-of-staff.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-28,30-32,34-45
+  s_f578561a856b29::t_f3f97bc3bc8ca2 8,29,33,46
+tests/souls/marketing/youtube-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-13,15-17,19-25
+  s_f578561a856b29::t_4278b995e961ee 8,14,18,26
+tests/souls/research/statistician.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9,11-13,15
+  s_f578561a856b29::t_7c0e6c8778d46c 8,10,14,16
+tests/souls/marketing/tiktok-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-13,15-17,19-30
+  s_f578561a856b29::t_b631a259791a93 8,14,18,31
+tests/souls/marketing/growth-hacker.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-21,23-25,27-29
+  s_f578561a856b29::t_16e39a3a6ca887 8,22,26,30
+tests/souls/sales/support-responder.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-16,18-20,22-26
+  s_f578561a856b29::t_f56fe4eab2559b 8,17,21,27
+tests/souls/sales/proposal-writer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-21,23-25,27-36
+  s_f578561a856b29::t_c2586026dc42bd 8,22,26,37
+tests/souls/business/document-maker.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-20,22-24,26-35
+  s_f578561a856b29::t_21157329def259 8,21,25,36
+tests/souls/product/product-manager.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-13,15-17,19-30
+  s_f578561a856b29::t_b08c2278958f9d 8,14,18,31
+tests/souls/product/feedback-synthesizer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-41,43-45,47-71
+  s_f578561a856b29::t_66e7aa20f02ce3 8,42,46,72
+tests/souls/business/mail-assistant.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-49,51-53,55-75
+  s_f578561a856b29::t_92d67744dfff24 8,50,54,76
+tests/souls/research/tool-evaluator.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-17,19-21,23-31
+  s_f578561a856b29::t_33cc9ac3d127b6 8,18,22,32
+tests/souls/business/translator.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-33,35-37,39-59
+  s_f578561a856b29::t_bca366bb65be75 8,34,38,60
+tests/souls/research/researcher.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-15,17-19,21-25
+  s_f578561a856b29::t_2fd8ab556bdb31 8,16,20,26
+tests/souls/business/pricing-analyst.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-20,22-24,26-35
+  s_f578561a856b29::t_957214037d7da1 8,21,25,36
+tests/souls/product/project-manager.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-13,15-17,19-27
+  s_f578561a856b29::t_c107a7b8925ec0 8,14,18,28
+tests/souls/README.md
+  s_f578561a856b29::t_09fb0af3888985 1-24
+tests/souls/marketing/email-marketer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-19,21-23,25-31
+  s_f578561a856b29::t_0590fcca886f70 8,20,24,32
+library/athena-agents/README.md
+  s_f578561a856b29::t_1ed0487f85ddb4 13-14
+tests/souls/product/trend-researcher.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-20,22-24,26-35
+  s_f578561a856b29::t_028751b6cdbb7f 8,21,25,36
+tests/souls/marketing/content-creator.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9,11-13,15
+  s_f578561a856b29::t_e2250c6e81baad 8,10,14,16
+server/engines/index.ts
+  s_f578561a856b29::t_fbe1bae90dc9ba 80
+shared/library.ts
+  s_f578561a856b29::t_fbe1bae90dc9ba 1-5
+tests/souls/marketing/social-media-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9,11-13,15
+  s_f578561a856b29::t_b13338062240bd 8,10,14,16
+tests/souls/marketing/x-writer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9,11-13,15-25
+  s_f578561a856b29::t_4bc6a8d1184989 8,10,14,26
+scripts/soul-ab.ts
+  s_f578561a856b29::t_f2419c3ad8df58 1-37,40-74,76-92
+  s_f578561a856b29::t_45023496587409 38-39,75
+tests/souls/marketing/pr-manager.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-16,18-20,22-30
+  s_f578561a856b29::t_cf2f1eef64044a 8,17,21,31
+tests/souls/sales/deal-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-21,23-25,27-31
+  s_f578561a856b29::t_b593617a6303c5 8,22,26,32
+tests/souls/marketing/reddit-community-builder.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-23,25-27,29-38
+  s_f578561a856b29::t_625ed09fa7efd8 8,24,28,39
+tests/souls/marketing/ai-search-optimizer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-18,20-22,24-32
+  s_f578561a856b29::t_582121b7ecf894 8,19,23,33
+tests/souls/research/data-analyst.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-20,22-24,26-31
+  s_f578561a856b29::t_4817114c714e2a 8,21,25,32
+tests/souls/marketing/paid-social-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-17,19-21,23-33
+  s_f578561a856b29::t_3aa3d202368bf2 8,18,22,34
+AGENTS.md
+  s_f578561a856b29::t_1ed0487f85ddb4 27
+tests/souls/marketing/search-ads-strategist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-37,39-41,43-54
+  s_f578561a856b29::t_deabe4436580d6 8,38,42,55
+tests/souls/business/resume-tailor.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-30,32-34,36-40
+  s_f578561a856b29::t_220c5691e5d539 8,31,35,41
+tests/souls/marketing/seo-specialist.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-18,20-22,24-33
+  s_f578561a856b29::t_516a3f870eee97 8,19,23,34
+tests/souls/marketing/linkedin-writer.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9,11-13,15
+  s_f578561a856b29::t_9417bc858cd098 8,10,14,16
+tests/server/library.test.ts
+  s_f578561a856b29::t_755cb73f579676 10-11
+tests/souls/product/meeting-notes-taker.md
+  s_f578561a856b29::t_21b918fb951eb9 1-7,9-42,44-46,48-61
+  s_f578561a856b29::t_20e7512cdaa275 8,43,47,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b34f78e512d783d5b0eaee131d8b3d2e72f7caac",
+  "prompts": {},
+  "sessions": {
+    "s_f578561a856b29": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c876f998-f8ce-4f34-a5d1-d0744254aad9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

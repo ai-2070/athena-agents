@@ -1,0 +1,105 @@
+server/toolimages.ts
+  s_a5f8399d9473b1::t_f9cd4c374f9f6d 9,174-211
+  s_a5f8399d9473b1::t_071703d5eb57b8 212
+tests/web/chat-page.test.tsx
+  s_a5f8399d9473b1::t_8eefbc25996fe9 15,47,57-58,151,156,176-185,190-215
+  s_a5f8399d9473b1::t_7ace794cabcb7a 186-189
+  s_a5f8399d9473b1::t_95535537c9dc66 216
+server/api/brain.ts
+  s_a5f8399d9473b1::t_74c771d705217b 50-52
+tests/server/chatversions.test.ts
+  s_a5f8399d9473b1::t_238355cd1ffcaa 1-148
+docs/guide.md
+  s_a5f8399d9473b1::t_7c5ec5b42db25c 106,110
+  s_a5f8399d9473b1::t_f4359186666ed6 111
+web/dock.tsx
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 381-382,1192
+web/teamchat.tsx
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 913-914,1162
+shared/api/teams.ts
+  s_a5f8399d9473b1::t_74c771d705217b 81-85
+web/ui/classes.ts
+  s_a5f8399d9473b1::t_b3a524a6792033 55-56
+server/pastchats.ts
+  s_a5f8399d9473b1::t_6cacd66ea75be6 20-21,140-141,185-208,296
+tests/server/past-chats.test.ts
+  s_a5f8399d9473b1::t_f92c2b4b6af4e6 17,19-27,117-118,120,125,128-144,147-169,368-386
+  s_a5f8399d9473b1::t_3418a1a1904fa4 119,121-124,126-127
+  s_a5f8399d9473b1::t_9962a8b1b83324 145-146
+  s_a5f8399d9473b1::t_98b734748bdb1a 387
+server/engines/index.ts
+  s_a5f8399d9473b1::t_3d2dce8779b96a 650-666
+server/teams.ts
+  s_a5f8399d9473b1::t_8835580257c2a7 32,233
+  s_a5f8399d9473b1::t_7487b570d3c0e2 1876-1879,1908-1911
+  s_a5f8399d9473b1::t_f74db24b2ab18a 1912
+web/chatlist.tsx
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 178-184,186-213,216-219,221,223
+  s_a5f8399d9473b1::t_aceca44b461505 3,7,29-30,89-92,172-177,185,224-225
+web/chat/transport.ts
+  s_a5f8399d9473b1::t_740e7fa5a28ef3 27-28,30-33,35-41
+server/chatversions.ts
+  s_a5f8399d9473b1::t_af4b97355ce2a8 1-116
+web/phosphor.ts
+  s_a5f8399d9473b1::t_f88b5b3742e07e 48,267
+web/chat/versions.ts
+  s_a5f8399d9473b1::t_fe4e24cffda7e7 1-33,38-80
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 34-37
+web/views/chat.tsx
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 337-339
+  s_a5f8399d9473b1::t_5862ebf85722a9 25,157-173,325-336,340-354,398,406-412,451
+tests/web/chat-versions.test.tsx
+  s_a5f8399d9473b1::t_b5fe5f29eacf74 1-228
+tests/web/chatlist.test.tsx
+  s_a5f8399d9473b1::t_ff901e8469ee36 66,77-85,88,179-199
+  s_a5f8399d9473b1::t_4626640753cc8c 200-201
+web/chat/ChatView.tsx
+  s_a5f8399d9473b1::t_36538aa9483f32 125-126
+  s_a5f8399d9473b1::t_2a063f28448fa3 23-25,43-52,92-93,122-124,229,562-624,630-642,791-795,800-815,827-840,855-857
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 625-629
+README.md
+  s_a5f8399d9473b1::t_7c5ec5b42db25c 107
+server/overseer.ts
+  s_a5f8399d9473b1::t_8835580257c2a7 77-86
+  s_a5f8399d9473b1::t_7487b570d3c0e2 814-819,1018-1021,1034-1036
+shared/types.ts
+  s_a5f8399d9473b1::t_80d685b483ebca 1007-1014
+  s_a5f8399d9473b1::t_594cb58c7b61b4 989-1006,1020-1021
+tests/server/rpc-chat-versions.test.ts
+  s_a5f8399d9473b1::t_17ac2a3cc80bbe 39-42,131-133
+  s_a5f8399d9473b1::t_3217db15ac3cca 1-38,43-130,134-204,206-216
+  s_a5f8399d9473b1::t_e467a2e64f38db 205
+server/api/teams.ts
+  s_a5f8399d9473b1::t_74c771d705217b 60-63
+web/agentchat.tsx
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 281-288,382
+shared/api/agents.ts
+  s_a5f8399d9473b1::t_931b329bbd2619 14,91-92,99-105,110-112,115-122,131-148
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 93-98
+server/api/agents.ts
+  s_a5f8399d9473b1::t_fe564b7562e273 69-71,76
+  s_a5f8399d9473b1::t_437b53fa742b04 143
+  s_a5f8399d9473b1::t_f9cd4c374f9f6d 5
+  s_a5f8399d9473b1::t_9157d966215192 19-21,36-68,72-75,77-78,140-142,178-216
+shared/api/brain.ts
+  s_a5f8399d9473b1::t_74c771d705217b 76-80
+web/chat/MessageBar.tsx
+  s_a5f8399d9473b1::t_5bd2c7da8413e0 53,86
+  s_a5f8399d9473b1::t_e340f0d68ff415 1-52,54-85,87-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "65d0f66ccb8d6197fc779708f8c8a7718a3a47c8",
+  "prompts": {},
+  "sessions": {
+    "s_a5f8399d9473b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "de4bb907-3349-49c9-ab08-a58da7ba0a2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+server/memory.ts
+  s_f578561a856b29::t_de14ba06347f1c 193
+tests/server/goals.test.ts
+  s_f578561a856b29::t_bc19239bfd82c2 26,764-774
+  s_f578561a856b29::t_07a752225afd7a 12-20
+  s_f578561a856b29::t_5ceb2811e2d422 775
+docs/guide.md
+  s_f578561a856b29::t_f16ed13ee78dbd 122,190
+tests/server/social-posting.test.ts
+  s_f578561a856b29::t_a1e5362f3b020a 312-317
+server/tasktools.ts
+  s_f578561a856b29::t_07a752225afd7a 70,125
+  s_f578561a856b29::t_dd2ab6cf98457e 89,100
+server/engines/index.ts
+  s_f578561a856b29::t_9566430059cf2a 688-692
+  s_f578561a856b29::t_1bea399eadf5b4 699
+server/tools.ts
+  s_f578561a856b29::t_07a752225afd7a 693,1604,1891,1934-1937,2018
+  s_f578561a856b29::t_0921270094915d 337,343,347,390,448,455,486,522,548,570,701,704,738,741-742,828,1574,1588,1660,1756,1821,1848,1929,2030,2063,2133,2180
+server/goaltool.ts
+  s_f578561a856b29::t_955796456d9645 1-3
+  s_f578561a856b29::t_50b3578c57c61a 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f89431785450a6240fa39829dfa7d7d1a1fdaf7b",
+  "prompts": {},
+  "sessions": {
+    "s_f578561a856b29": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c876f998-f8ce-4f34-a5d1-d0744254aad9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

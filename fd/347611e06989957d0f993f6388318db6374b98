@@ -1,0 +1,44 @@
+server/engines/index.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 826-828,958,1779-1783
+  s_f5ef2392a57dfb::t_29f5152139fbe0 1784
+server/terminals.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 7,11,19-20,38-41,57-59,109,114,127-151,153-163,168-189,259,274-275,279-290,295-303,305-306,397-398,400-409,419,519
+web/views/stationpanel.tsx
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 1443,1453
+docs/guide.md
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 108
+README.md
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 157
+shared/types.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 1779-1780
+server/claude-transcript.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 1-150
+tests/server/terminal-chat.test.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 1-224
+shared/api/files.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 94-95,99-103
+web/agentchat.tsx
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 6-7,68,75-76,98-99,107,114,118-123,136,282-301,320,353,357
+tests/web/agentchat.test.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 257-259,261,267-274,303,312-340,346,348,365,383,393,413,432,453,460,466,483-484,495,508-509,524
+server/api/files.ts
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 13,84,88,91
+web/models.tsx
+  s_f5ef2392a57dfb::t_4b2a7d61ae2dc4 310-311
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fd347611e06989957d0f993f6388318db6374b98",
+  "prompts": {},
+  "sessions": {
+    "s_f5ef2392a57dfb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8a092b7-ed25-4a1f-91c4-b5f166839776",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

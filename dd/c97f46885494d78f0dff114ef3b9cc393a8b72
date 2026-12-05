@@ -1,0 +1,25 @@
+runtime/eve/package.json
+  s_ce793b9a0e7b27::t_70ecabb8ae1be3 8
+package.json
+  s_ce793b9a0e7b27::t_70ecabb8ae1be3 95
+server/eve/version.ts
+  s_ce793b9a0e7b27::t_70ecabb8ae1be3 3
+bun.lock
+  s_ce793b9a0e7b27::t_d830adf28493be 41,719
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ddc97f46885494d78f0dff114ef3b9cc393a8b72",
+  "prompts": {},
+  "sessions": {
+    "s_ce793b9a0e7b27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30e2c70a-481e-4671-8b87-9a834f5a7db6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,111 @@
+tests/souls/games/godot-developer.md
+  s_f578561a856b29::t_21b55a82684284 1-7,9-33,35-37,39-75
+  s_f578561a856b29::t_5dddfc122a61a0 8,34,38,76
+library/athena-agents/media/3d-artist.md
+  s_f578561a856b29::t_952a7b1473b948 23-30,32-33,36-44,49-54,56-64,69-72,74-75
+  s_f578561a856b29::t_d3d61cb5a28b99 12-15,45,55
+  s_f578561a856b29::t_7c742f428fea7e 19-22,31,34-35,46-48
+tests/souls/media/3d-artist.md
+  s_f578561a856b29::t_54d6e30285cdd1 1-8,10,12-22
+  s_f578561a856b29::t_9b1f416d014be3 9,11
+tests/souls/games/world-builder.md
+  s_f578561a856b29::t_61786b67ed94eb 1-7,9-25,27-29,31-42
+  s_f578561a856b29::t_bcf89175926342 8,26,30,43
+library/athena-agents/games/unity-developer.md
+  s_f578561a856b29::t_04d88d80f2c951 19-22,27-28,30-34,36,47-49,51,56-71,73-94,97-98,100,109,112,115-117
+  s_f578561a856b29::t_8ef4086741191a 41-42
+  s_f578561a856b29::t_fed892604420f6 14-15,29,37-40
+  s_f578561a856b29::t_2f2d8befc5e44e 12-13,35,72,110-111,113-114
+  s_f578561a856b29::t_a4f76fcd8c139b 23-26
+  s_f578561a856b29::t_9e9d1298bd78ab 43-46,50,52-55,99,101-103
+tests/souls/media/image-maker.md
+  s_f578561a856b29::t_54d6e30285cdd1 1-28
+tests/souls/games/unity-developer.md
+  s_f578561a856b29::t_21b55a82684284 1-7,9-65,67-69,71-117
+  s_f578561a856b29::t_5dddfc122a61a0 8,66,70,118
+library/athena-agents/games/narrative-designer.md
+  s_f578561a856b29::t_8c4685ecbccd80 12-16,20-46,48,52,54,56,58,65,73,75,81,83-84,87,94-98,100-101
+  s_f578561a856b29::t_ff8d7fb713828b 47,49-51,53,55,57,59-64,66-72,74,76-80,82,88-90
+library/athena-agents/games/world-builder.md
+  s_f578561a856b29::t_0ca65552cb78c2 14-16
+  s_f578561a856b29::t_4454724dd7768a 21-22,24-32,34-35,40,44-46,51,56,59-62,64,67-70,76,78,80-81
+  s_f578561a856b29::t_4e410c313c89c6 20,23,33,36,47-50,52-55,57-58,66,75,77
+  s_f578561a856b29::t_6ee5bbe8275fce 37-39
+  s_f578561a856b29::t_e2f07a6873da58 41-43
+library/athena-agents/games/blender-add-on-engineer.md
+  s_f578561a856b29::t_f587fcdde38f7b 12-13,20-50,52-76,80-99,102-105,109-118
+  s_f578561a856b29::t_a589277565530d 15-16
+  s_f578561a856b29::t_5d6d1608268fc1 51,77-79
+  s_f578561a856b29::t_b4c2214d6186a6 14
+library/athena-agents/games/unreal-developer.md
+  s_f578561a856b29::t_fbe8c7f808e224 19,22-25,28-40,49-51,53,57,59-100,103,106-108,113-114,116,120-121
+  s_f578561a856b29::t_467a7404dc9f0b 26-27,41-42,55,58
+  s_f578561a856b29::t_f5bea6b0995b66 13-15,20-21
+  s_f578561a856b29::t_b9a98ae8598369 43-48,52,54,56,104-105,117-118
+tests/souls/games/unreal-developer.md
+  s_f578561a856b29::t_21b55a82684284 1-7,9-53,55-57,59-108
+  s_f578561a856b29::t_5dddfc122a61a0 8,54,58,109
+library/athena-agents/media/video-editor.md
+  s_f578561a856b29::t_a73e3485f7dcc0 46-47
+  s_f578561a856b29::t_32f82159e735f8 12,19,23-36,41-42,45,48-65,70-76,78
+  s_f578561a856b29::t_bd7cc20c49089c 40
+  s_f578561a856b29::t_516cead0812804 13-15,20-22,37-39,43-44
+tests/souls/media/video-editor.md
+  s_f578561a856b29::t_54d6e30285cdd1 1-28
+library/athena-agents/games/scene-builder.md
+  s_f578561a856b29::t_74da390e40dafa 15-16,20-41,43-52,56-59,61-62
+  s_f578561a856b29::t_52b56d6f815a3c 42
+library/athena-agents/games/godot-developer.md
+  s_f578561a856b29::t_4610f5e86595ef 33-35
+  s_f578561a856b29::t_f4636b22ba4f8b 14-15,19-32,36-41,48-50,52,57-87,90-91,93-94,97,101-107,109-110
+  s_f578561a856b29::t_b9a98ae8598369 42-47,51,53-56,92,95-96
+tests/souls/games/blender-add-on-engineer.md
+  s_f578561a856b29::t_bcf89175926342 1-59
+tests/souls/games/narrative-designer.md
+  s_f578561a856b29::t_bcf89175926342 1-27
+library/athena-agents/media/image-maker.md
+  s_f578561a856b29::t_3c766ed8d15ab0 35-37
+  s_f578561a856b29::t_a73e3485f7dcc0 43-44
+  s_f578561a856b29::t_bec91d0c69b372 12-15,21-28,32-34,38-42,66-69,72-74
+  s_f578561a856b29::t_4464b6bc5afb8d 19-20,29-31,45-61,70-71,75-76
+library/athena-agents/games/game-designer.md
+  s_f578561a856b29::t_46288abd9a2c11 59
+  s_f578561a856b29::t_a589277565530d 23-24,27,34-35
+  s_f578561a856b29::t_b4c2214d6186a6 21,68,77-78
+  s_f578561a856b29::t_a9a0bf22ff74f9 12-15,19-20,22,25-26,28-33,38-41,43-44,46-47,49-50,52-53,55-58,61,63-65,72-76,79-83
+  s_f578561a856b29::t_9346347bac3073 36-37
+library/athena-agents/games/three-js-developer.md
+  s_f578561a856b29::t_304b217c45deb6 44-45,54,56-58,61-62,64
+  s_f578561a856b29::t_99deb1bef3d817 19,21-23,26-32,36,42-43,46-53,55,70-75,77-79
+  s_f578561a856b29::t_8d76c3a91f8d30 24-25,33-35,65
+  s_f578561a856b29::t_7ab09c019741ac 12-15
+  s_f578561a856b29::t_133c1c5c1f35c6 20,37-41
+  s_f578561a856b29::t_427cbe452a7d2c 66
+tests/souls/games/game-designer.md
+  s_f578561a856b29::t_bcf89175926342 1-16
+tests/souls/games/technical-artist.md
+  s_f578561a856b29::t_bcf89175926342 1-16
+library/athena-agents/games/technical-artist.md
+  s_f578561a856b29::t_837cb6b1dc4de4 13-15,19-60,63,67-72,74-75
+tests/souls/games/three-js-developer.md
+  s_f578561a856b29::t_8a1f5931b0aaba 1-131
+tests/souls/games/scene-builder.md
+  s_f578561a856b29::t_c25070ae1e221a 1-8,10-20,22-93
+  s_f578561a856b29::t_bcf89175926342 9,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9e4d59d86da499f926006efaf783560897ddac6",
+  "prompts": {},
+  "sessions": {
+    "s_f578561a856b29": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c876f998-f8ce-4f34-a5d1-d0744254aad9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+tests/server/rpc-settings.test.ts
+  s_b662133a86dd1c::t_9be07870cd1761 58-68
+shared/api/settings.ts
+  s_b662133a86dd1c::t_b020d2d934a19a 66
+docs/guide.md
+  s_b662133a86dd1c::t_15f7029288a24f 371-372
+server/keepawake.ts
+  s_b662133a86dd1c::t_4d50802de254bd 1-5,7-9,14-81,93-97,99,101-106,108-109,111-118,123-134,162
+  s_b662133a86dd1c::t_78ce53bb654064 6,135-161
+  s_b662133a86dd1c::t_6c327849a89f4b 10-13
+  s_b662133a86dd1c::t_0bffee05c1b3be 82-92,98,100,107,110,119-122
+web/phosphor.ts
+  s_b662133a86dd1c::t_4c2da577abc3ce 10,281
+web/views/settings.tsx
+  s_b662133a86dd1c::t_913bc8f8fb23ab 4-6,25-26,200-201,657-738,740
+  s_b662133a86dd1c::t_ad6d0a1802577e 739,741
+web/app.ts
+  s_b662133a86dd1c::t_78ce53bb654064 475
+README.md
+  s_b662133a86dd1c::t_15f7029288a24f 159
+tests/server/keepawake.test.ts
+  s_b662133a86dd1c::t_9be07870cd1761 1-148
+server/engines/index.ts
+  s_b662133a86dd1c::t_78ce53bb654064 529-530
+server/index.ts
+  s_b662133a86dd1c::t_78ce53bb654064 58,822
+tests/web/settings-general.test.tsx
+  s_b662133a86dd1c::t_6c327849a89f4b 238
+  s_b662133a86dd1c::t_9be07870cd1761 218-237,239-241
+server/api/status.ts
+  s_b662133a86dd1c::t_78ce53bb654064 24,66
+server/store.ts
+  s_b662133a86dd1c::t_b020d2d934a19a 91
+shared/types.ts
+  s_b662133a86dd1c::t_b020d2d934a19a 1287-1295,1328-1329,1814-1815
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ce29fb1c4cb176613367e58692d7ad51069443b2",
+  "prompts": {},
+  "sessions": {
+    "s_b662133a86dd1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83ad0747-8616-48ef-8ab4-9a585082d715",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,102 @@
+web/taskcard.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 210-213,271-277,288-295,305
+web/views/station.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 37-38,802-820,846-851,912-915,925-926,1323-1331
+  s_4b69ef87a295ca::t_c81bbc00b198bc 1332
+web/chat/ChatView.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 17,61,992,1153-1154
+web/agentchat.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 376-382
+docs/guide.md
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 82,593,595
+shared/api/agents.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 256-268
+web/taskboard.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 22-24,179,198,292-294,300-305,307-314,318-319,321-337,339,474-475,483,567,572,580,711,731
+web/ui/react.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 2,7-8,136-182,188
+server/history.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 4,308-309
+server/api/agents.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 31,103,145-155
+web/canvasimage.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 1-37
+server/store.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 438-441
+server/agentpicture.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 1-104
+web/agentface.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 1-45
+server/backup.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 133-134,207-208,455-461,507,820,1108-1110
+tests/server/rpc-moved.test.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 8,14
+tests/server/api.test.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 253-267
+server/index.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 35,348-351
+  s_4b69ef87a295ca::t_1f67404ab2dfd2 352-354
+web/views/skills.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 17,376
+web/chat/parts.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 151
+web/teamchat.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 601,700,1305
+tests/server/taskboard.test.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 8,220-234
+  s_4b69ef87a295ca::t_a8fc00f303eca8 235-236
+tests/web/agent-picture.test.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 1-172
+web/views/agents.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 9,589-611,614,653,685,689-691,711-729
+  s_4b69ef87a295ca::t_83e7c0744f97a3 730
+web/views/overview.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 48,715,730-731,735,737,739,753-760,764-766,788,791-795,838,847,900,946,1601,1877
+web/views/tasks.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 278,863,934,937,1310
+web/chat/mention.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 5-6
+server/projectsync.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 101,282-286,407-408
+server/taskboard.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 19,95,103-108,133,142-147,201
+shared/types.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 215-217,1929,2329-2330,2343-2344,2366-2367,2435
+server/overview.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 114
+tests/web/agents-page.test.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 48-49,57,78-86,334-389
+  s_4b69ef87a295ca::t_5534781dcfed4b 390
+web/agentpicture.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 1-45
+web/appicons.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 3-4,57-62,64
+web/core.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 13,589-590,594
+web/views/chat.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 444
+tests/server/agent-picture.test.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 1-206
+tests/web/canvasimage.test.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 1-61
+web/views/routines.tsx
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 8,21-32,54,116,672,674,687
+server/presets.ts
+  s_4b69ef87a295ca::t_e2ed4af9f4a4f1 7,27-28,134-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "71e376caa912c7fa1786be720938974f76455a82",
+  "prompts": {},
+  "sessions": {
+    "s_4b69ef87a295ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c58ab58c-8607-4a2e-9d7c-96d1311a81a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+tests/server/terminal-command.test.ts
+  s_752e0585c2764e::t_2e96b40634625d 60
+server/terminals.ts
+  s_752e0585c2764e::t_9ee281a19606bf 32-34,46-48,53-57,71-82,84-86,91,97-98,160-172,182,258-276,343-382,403
+  s_752e0585c2764e::t_84811551ab44bc 195,207,294
+  s_752e0585c2764e::t_febd19ac595c1e 293
+tests/server/terminal-launch.test.ts
+  s_752e0585c2764e::t_b83dbbd1f6638b 2-3,7,9-17,19-20,24-53,59-62,65,70-77,85,87,97,99,102,111,113,115,118,128,131-132
+  s_752e0585c2764e::t_2e96b40634625d 138-159,179-244
+  s_752e0585c2764e::t_249c96dc1c99ae 160-178
+shared/types.ts
+  s_752e0585c2764e::t_febd19ac595c1e 1697-1698
+tests/server/terminal-agent-brief.test.ts
+  s_752e0585c2764e::t_2e96b40634625d 23,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "859e47c632ab08387038bd83676b78a7c3c23b8f",
+  "prompts": {},
+  "sessions": {
+    "s_752e0585c2764e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4ba03cd-c985-41be-8a02-ee699a0c2b23",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

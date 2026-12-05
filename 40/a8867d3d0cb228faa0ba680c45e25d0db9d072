@@ -1,0 +1,38 @@
+server/files.ts
+  s_f5ef2392a57dfb::t_b727547a684c06 86-103
+web/app.ts
+  s_f5ef2392a57dfb::t_2ce19c90ec9a9c 45,504-505
+tests/web/desktoplinks.test.ts
+  s_f5ef2392a57dfb::t_a2176da407d037 9-10,40
+  s_f5ef2392a57dfb::t_4ea6334903b5f2 11-12,14-15,58
+  s_f5ef2392a57dfb::t_b8538a4836c149 1-8,13,16-39,41-57,59-77
+shared/api/files.ts
+  s_f5ef2392a57dfb::t_b727547a684c06 22-26
+server/api/files.ts
+  s_f5ef2392a57dfb::t_b727547a684c06 36
+web/desktoplinks.ts
+  s_f5ef2392a57dfb::t_259434cb840e4b 1-10,16-36,39-55
+  s_f5ef2392a57dfb::t_4ea6334903b5f2 11-15
+  s_f5ef2392a57dfb::t_700d60db943119 37-38
+tests/server/open-link.test.ts
+  s_f5ef2392a57dfb::t_4ea6334903b5f2 21,30
+  s_f5ef2392a57dfb::t_b8538a4836c149 1-20,22-29,31-38
+docs/desktop.md
+  s_f5ef2392a57dfb::t_0d87010e6e774a 63-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40a8867d3d0cb228faa0ba680c45e25d0db9d072",
+  "prompts": {},
+  "sessions": {
+    "s_f5ef2392a57dfb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8a092b7-ed25-4a1f-91c4-b5f166839776",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+tests/web/chatlist.test.tsx
+  s_9afe71cef9576a::t_23637c8ac8ec14 91-94
+web/chatlist.tsx
+  s_9afe71cef9576a::t_945dfd68128ade 181-182
+web/views/gateways.tsx
+  s_9afe71cef9576a::t_945dfd68128ade 6,32-33,565-566,568-569,572-576,591,599,629,637
+tests/web/gateways.test.tsx
+  s_9afe71cef9576a::t_23637c8ac8ec14 66,78,90,182-192
+  s_9afe71cef9576a::t_2693dd196c3218 193-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f4c17e516417b6793f84ef03a06b3e5d1fc9b41",
+  "prompts": {},
+  "sessions": {
+    "s_9afe71cef9576a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1cc9647-1bbe-4c4b-8013-c29e89af7d88",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
