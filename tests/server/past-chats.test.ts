@@ -25,7 +25,7 @@ import {
   teamHistory,
   teamThreads,
 } from '../../server/teams.ts';
-import { PAST_KEEP, filePast, packPast, pastIds, threadTitle, unpackPast } from '../../server/pastchats.ts';
+import { PAST_KEEP, filePast, packPast, pastIds, readPast, threadTitle, unpackPast } from '../../server/pastchats.ts';
 import { handleRpc } from '../../server/rpc.ts';
 import type { BrainChatMessage, ServerEvent, Team, TeamMessage } from '../../shared/types.ts';
 
@@ -164,6 +164,10 @@ describe('renaming', () => {
     expect(teamThreads(team.id).find((t) => !t.open)!.title).toBe('Old poems');
     expect(teamHistory(team.id).find((t) => t.past)?.title).toBe('Old poems');
     expect(() => renameTeamThread('no-team', past.id, 'X')).toThrow();
+    // (a hand-edited file whose title isn't text: named by its first message instead)
+    const owner = { kind: 'team' as const, id: team.id };
+    filePast(owner, { ...readPast(owner, past.id)!, title: 5 as unknown as string });
+    expect(teamHistory(team.id).find((t) => t.past)?.title).toBe('Write a poem');
   });
 });
 

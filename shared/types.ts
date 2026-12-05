@@ -814,6 +814,9 @@ export type ChatItem = (
       runId?: string;
       /** Vector memory recalled for this message (they went in front of it, never into its text). */
       recalled?: RecalledMemory[];
+      /** The agent's memory starts at this message: it was changed or asked again right after a Clear memory, which
+       *  stays with the version it came after (server/chatversions.ts freshAgain). */
+      fresh?: boolean;
     }
   | { type: 'assistant'; text: string; ts?: number }
   /** A message sent while the agent worked that it took into the turn going on (it didn't stop):

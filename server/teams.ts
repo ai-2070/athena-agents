@@ -55,6 +55,7 @@ import { isStepList, teamSteps, parseTeamRefs, teamFrom, fromTeam } from '../sha
 import { attachmentNames, cleanAttachments } from './uploads.ts';
 import { soleHolder, servicesOf } from './services.ts';
 import { teamMessage } from './teamcontext.ts';
+import { memoryStart } from '../shared/context.ts';
 import { clearWork, openBrief, stopTeamWork } from './briefs.ts';
 import type {
   Agent,
@@ -230,7 +231,8 @@ export function teamHistory(teamId: string): { past: boolean; title?: string; me
     { past: false, messages: loadChat(teamId).messages },
     ...past.map((t) => ({
       past: true,
-      title: t.title?.trim() || threadTitle(t.messages.find((m) => m.from === 'user')?.text),
+      title:
+        (typeof t.title === 'string' && t.title.trim()) || threadTitle(t.messages.find((m) => m.from === 'user')?.text),
       messages: t.messages,
     })),
   ];
@@ -1172,10 +1174,9 @@ async function runTurn(team: Team, item: QueueItem, native?: Promise<string>) {
   const first = created || c.seen[agent.id] == null;
   // Stable source ids survive compaction. Older clipped sessions import the retained transcript once.
   const history = chats.get(agent.id, chatId)?.items || [];
-  const reset = history.findLastIndex((i) => i.type === 'meta' && i.reset);
   const imported = new Set(
     history
-      .slice(reset + 1)
+      .slice(memoryStart(history))
       .flatMap((i) => ((i.type === 'user' || i.type === 'steer') && i.teamMessageId ? [i.teamMessageId] : [])),
   );
   const fresh = c.messages.filter((m) => !imported.has(m.id));

@@ -6,7 +6,7 @@ import { findAgent } from '../liveagents.ts';
 import { readExecution } from '../execution.ts';
 import { cleanAttachments, safeUploadsRoot, withAttachmentsReadWhole } from '../uploads.ts';
 import { isDocumentName } from '../documents.ts';
-import { SEED_SHARE, estimateTokens, leftOutNote, newestThatFits, stopMark } from '../context.ts';
+import { SEED_SHARE, estimateTokens, leftOutNote, memoryStart, newestThatFits, stopMark } from '../context.ts';
 import { listFiles, realTarget, isInside } from '../util.ts';
 import { privateDataPath } from '../private.ts';
 import { canonical } from '../../shared/canonical.ts';
@@ -262,10 +262,11 @@ export async function prepareAdmission(runId: string, project: Project, recall?:
     if (!binding.sessionId) {
       const upto = chat.items.findIndex((item) => item.type === 'user' && item.runId === runId);
       const before = upto < 0 ? chat.items : chat.items.slice(0, upto);
-      const reset = before.findLastIndex((item) => item.type === 'meta' && item.reset);
-      for (const [i, item] of before.slice(reset + 1).entries()) {
+      // (a message marked fresh starts the memory at itself: the one this run answers counts too)
+      const start = Math.min(before.length, memoryStart(upto < 0 ? chat.items : chat.items.slice(0, upto + 1)));
+      for (const [i, item] of before.slice(start).entries()) {
         const asked = item.type === 'user' || item.type === 'steer';
-        const key = asked && item.teamMessageId ? `team:${item.teamMessageId}` : `chat:${reset + 1 + i}`;
+        const key = asked && item.teamMessageId ? `team:${item.teamMessageId}` : `chat:${start + i}`;
         if (history.some((entry) => entry.id === key)) continue;
         if (asked && item.teamMessageId) historyKeys.push(key);
         const text = asked
