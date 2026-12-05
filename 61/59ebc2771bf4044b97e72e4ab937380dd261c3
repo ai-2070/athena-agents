@@ -1,0 +1,32 @@
+web/views/agents.tsx
+  s_c50101c17c488e::t_e748bbf48d8bdb 595-598,601-604,608,610,614,653,689,691,716-725
+  s_c50101c17c488e::t_172ace1c2caaa4 590-592
+web/ui/react.tsx
+  s_c50101c17c488e::t_6cc33d7cac4a6d 172-182,188
+tests/web/agents-page.test.tsx
+  s_c50101c17c488e::t_4cd82ca283d09b 354,360-368,370-388
+tests/web/agent-picture.test.tsx
+  s_c50101c17c488e::t_830d253a0c460e 79-83
+web/chat/parts.tsx
+  s_c50101c17c488e::t_6cc33d7cac4a6d 151
+web/teamchat.tsx
+  s_c50101c17c488e::t_6cc33d7cac4a6d 601,700,1302
+docs/guide.md
+  s_c50101c17c488e::t_b0538ea05458ce 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6159ebc2771bf4044b97e72e4ab937380dd261c3",
+  "prompts": {},
+  "sessions": {
+    "s_c50101c17c488e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c631363f-543b-4aad-9f3d-325c844865c1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
