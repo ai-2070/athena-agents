@@ -237,11 +237,13 @@ function spawnPty(
 /** Opens a terminal. One that replaces another (see CreateTerminalOptions.replaces) starts once the old program has
  *  ended, so a conversation carried on is never written by two programs at once. */
 export function createTerminal(options: CreateTerminalOptions): Promise<{ id: string; title: string }> {
+  // (pinned to the project it was asked in: another one opened while the old program ends doesn't get it)
+  const open = () => withProject(activeProject(), () => openTerminal(options));
   const key = options.replaces;
-  if (!key) return openTerminal(options);
+  if (!key) return open();
   const pending = replacing.get(key);
   if (pending) return pending;
-  const made = openTerminal(options).finally(() => replacing.delete(key));
+  const made = open().finally(() => replacing.delete(key));
   replacing.set(key, made);
   return made;
 }

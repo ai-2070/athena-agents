@@ -3,7 +3,6 @@
 // conversation back: the terminal's turns come in first, the terminal is ended, and the chat's run resumes it.
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
@@ -78,9 +77,9 @@ const { chats } = await import('../../server/store.ts');
 afterEach(() => closeAll());
 
 const after = (argv: string[], flag: string) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-// (HOME is a throwaway folder in server tests)
+// (CLAUDE_CONFIG_DIR is a throwaway folder in server tests: tests/server/setup.ts)
 const transcript = (id: string) => {
-  const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', 'ws');
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR!, 'projects', 'ws');
   fs.mkdirSync(dir, { recursive: true });
   return path.join(dir, `${id}.jsonl`);
 };

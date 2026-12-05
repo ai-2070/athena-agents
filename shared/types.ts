@@ -1799,7 +1799,7 @@ export interface Accounts {
 export interface TerminalLaunch {
   engine: EngineId;
   model: string;
-  effort: string;
+  effort: Effort | '';
 }
 
 export interface Terminal {

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { state } from '../../web/core.ts';
 import { launchChanged, renderAgentChat } from '../../web/agentchat.tsx';
-import type { AppState } from '../../shared/types.ts';
+import type { AppState, TerminalLaunch } from '../../shared/types.ts';
 
 // (xterm needs a real screen: a stand-in that says which terminal it shows)
 vi.mock('../../web/terminalview.tsx', async () => {
@@ -341,6 +341,30 @@ describe("the agent tab's terminal", () => {
     act(() => tab.destroy());
   });
 
+  it("opening on the terminal doesn't load the chat until it is switched to, then keeps it", async () => {
+    state.data = data(true, [{ id: 't-open', agentId: 'a1', chatId: 'c1', exited: false, projectId: 'p1' }]);
+    stub();
+    const urls: string[] = [];
+    const stubbed = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (urls.push(url), stubbed(url, init)));
+    const el = document.createElement('div');
+    document.body.append(el);
+    const tab = renderAgentChat(el, 'a1');
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    await settle();
+    const box = () => el.querySelector('[role="textbox"][contenteditable="true"]');
+    expect(box()).toBeNull();
+    expect(urls).not.toContain('/api/agents/a1/chats/c1');
+    await act(async () => button(el, 'Chat')!.click());
+    for (let i = 0; i < 100 && !box(); i++) await settle();
+    expect(urls).toContain('/api/agents/a1/chats/c1');
+    // (back on the terminal the chat stays, hidden)
+    await act(async () => button(el, 'Terminal')!.click());
+    for (let i = 0; i < 50 && !shown(el); i++) await settle();
+    expect(box()).not.toBeNull();
+    act(() => tab.destroy());
+  });
+
   it('opens on the terminal when that is the default, picking up the one already open', async () => {
     state.data = data(true, [
       { id: 't-old', agentId: 'a1', chatId: 'c1', exited: true, projectId: 'p1' },
@@ -552,7 +576,7 @@ describe("the agent tab's terminal", () => {
 });
 
 describe('launchChanged()', () => {
-  const launch = { engine: 'claude-code' as const, model: 'sonnet', effort: 'high' };
+  const launch: TerminalLaunch = { engine: 'claude-code', model: 'sonnet', effort: 'high' };
   it('sees a change of engine, model or the effort the engine sends', () => {
     expect(launchChanged(launch, { engine: 'claude-code', model: 'sonnet', effort: 'high' })).toBe(false);
     expect(launchChanged(launch, { engine: 'claude-code', model: 'opus', effort: 'high' })).toBe(true);

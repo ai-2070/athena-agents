@@ -15,6 +15,9 @@ process.env.HOME = home;
 process.env.USERPROFILE = home;
 // pi prefers this over the home folder: an inherited one would let pi's tests write your real mcp.json
 process.env.PI_CODING_AGENT_DIR = path.join(home, '.pi', 'agent');
+// likewise Claude Code's and Codex's own folders: tests that save a fake Claude Code conversation write there
+process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+process.env.CODEX_HOME = path.join(home, '.codex');
 // vector memory's model: none, unless a test asks for one (a fake, or the real one in vector-memory-model.test.ts)
 process.env.DASH_MEMORY_MODEL = path.join(dir, 'no-model');
 // lock ports (server/ownershipport.ts): a block for this test worker within this run's share (tests/lock-ports.ts),
