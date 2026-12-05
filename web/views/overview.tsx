@@ -45,7 +45,7 @@ import {
   DropdownSeparator,
   DropdownTrigger,
 } from '../ui/dropdown.tsx';
-import { DomNode, Icon, reactPage, useAppState } from '../ui/react.tsx';
+import { AgentFace, DomNode, Icon, reactPage, useAppState } from '../ui/react.tsx';
 import { Skeleton, Bone } from '../ui/skeleton.tsx';
 import { Tooltip } from '../ui/tooltip.tsx';
 import {
@@ -712,6 +712,7 @@ function ProjectGroup({
             <SessionRow
               key={rowKey(s)}
               session={s}
+              project={p.id}
               pinned={pinned(s)}
               shown={shownAsPane(s)}
               onPin={() => onPin(s)}
@@ -726,13 +727,16 @@ function ProjectGroup({
   );
 }
 
-/** A session's mark: the agent's emoji and colour, a team, the Brain, a terminal or a task. */
+/** A session's mark: the agent's picture or emoji and colour, a team, the Brain, a terminal or a task.
+ *  project: the project it is in (for an agent's picture). */
 function SessionMark({
   session: s,
   size = 20,
+  project,
 }: {
-  session: Pick<OverviewSession, 'kind' | 'id' | 'emoji' | 'color'>;
+  session: Pick<OverviewSession, 'kind' | 'id' | 'emoji' | 'picture' | 'color'>;
   size?: number;
+  project: string;
 }) {
   const box = (name: string) => (
     <span
@@ -746,13 +750,20 @@ function SessionMark({
   if (s.kind === 'task') return box('kanban');
   if (s.kind === 'terminal') return box('terminal');
   return (
-    <WhoMark who={s.kind === 'brain' ? 'brain' : `${s.kind}:${s.id}`} emoji={s.emoji} color={s.color} size={size} />
+    <WhoMark
+      who={s.kind === 'brain' ? 'brain' : `${s.kind}:${s.id}`}
+      emoji={s.emoji}
+      color={s.color}
+      size={size}
+      face={s.kind === 'agent' ? s : undefined}
+      project={project}
+    />
   );
 }
 
-/** A row's mark: the agent's emoji on a tint of its colour (an icon for the rest), with how it is doing on its
- *  corner: a breathing dot while it works, amber when it needs you. */
-function SessionAvatar({ session: s }: { session: OverviewSession }) {
+/** A row's mark: the agent's picture or emoji on a tint of its colour (an icon for the rest), with how it is doing on
+ *  its corner: a breathing dot while it works, amber when it needs you. */
+function SessionAvatar({ session: s, project }: { session: OverviewSession; project: string }) {
   const ico =
     s.kind === 'brain'
       ? 'brain'
@@ -774,10 +785,14 @@ function SessionAvatar({ session: s }: { session: OverviewSession }) {
     <span className="relative flex-none">
       <span
         aria-hidden="true"
-        className="grid size-8 place-items-center rounded-[9px] border border-line bg-panel-2 text-[17px] leading-none text-dim"
+        className="grid size-8 place-items-center overflow-hidden rounded-[9px] border border-line bg-panel-2 text-[17px] leading-none text-dim"
         style={tint}
       >
-        {s.kind === 'agent' && s.emoji ? s.emoji : <Icon name={ico} size={15} />}
+        {s.kind === 'agent' ? (
+          <AgentFace agent={s} project={project} fallback={<Icon name={ico} size={15} />} />
+        ) : (
+          <Icon name={ico} size={15} />
+        )}
       </span>
       {s.status === 'working' ? (
         <span
@@ -820,6 +835,7 @@ function SessionLine({ session: s }: { session: OverviewSession }) {
 const ROW_DRAG = 'text/x-overview-session';
 function SessionRow({
   session: s,
+  project,
   pinned,
   shown,
   onPin,
@@ -828,6 +844,7 @@ function SessionRow({
   onMove,
 }: {
   session: OverviewSession;
+  project: string;
   pinned: boolean;
   shown: boolean;
   onPin: () => void;
@@ -880,7 +897,7 @@ function SessionRow({
         onClick={onOpen}
         onDoubleClick={onClose}
       >
-        <SessionAvatar session={s} />
+        <SessionAvatar session={s} project={project} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="session-name truncate text-[13.5px] leading-5 font-medium text-ink">{label(s)}</span>
           <span className="flex min-w-0 text-[11.5px] leading-4 text-faint">
@@ -926,7 +943,7 @@ function Section({
         <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-box border border-line bg-panel p-0 shadow-card">
           {items.map(({ p, s }) => (
             <li key={`${p.id}/${s.kind}/${s.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
-              <SessionMark session={s} />
+              <SessionMark session={s} project={p.id} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13.5px] text-ink">
                   {label(s)}
@@ -1581,7 +1598,7 @@ function Strip({
                 aria-label={`Go to ${s?.name || ref.id}`}
                 onClick={() => change((l) => ({ ...l, focus: paneKey(ref) }))}
               >
-                <SessionMark session={s || { kind: ref.kind, id: ref.id }} size={22} />
+                <SessionMark session={s || { kind: ref.kind, id: ref.id }} size={22} project={ref.projectId} />
                 {s?.status === 'needs-you' ? (
                   <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber" />
                 ) : s?.status === 'working' ? (
@@ -1857,7 +1874,7 @@ function Pane({
           <span className="grid size-5 flex-none place-items-center text-faint hover:text-ink" aria-hidden="true">
             <Icon name="grip-vertical" size={12} />
           </span>
-          <SessionMark session={s || { kind: ref.kind, id: ref.id }} size={18} />
+          <SessionMark session={s || { kind: ref.kind, id: ref.id }} size={18} project={ref.projectId} />
           <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink">
             {name}
             {projectName ? <span className="font-normal text-faint">{` · ${projectName}`}</span> : null}

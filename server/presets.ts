@@ -4,6 +4,7 @@ import path from 'node:path';
 import { agents, workflows, log } from './store.ts';
 import { dataPath, ensureDir, readJSON, writeJSON, listFiles, uid } from './util.ts';
 import { newAgent } from './library.ts';
+import { copyPicture } from './agentpicture.ts';
 import { getTeam, isStepList } from './teams.ts';
 import fs from 'node:fs';
 import type {
@@ -23,7 +24,8 @@ export type { AgentPreset, AgentTemplate, Preset, TeamPreset, TeamTemplate } fro
 // (answered as a 404 by the routes)
 const notFound = (msg: string) => Object.assign(new Error(msg), { status: 404 });
 const DIR = () => ensureDir(dataPath('presets'));
-const RUNTIME_FIELDS = ['id', 'createdAt', 'updatedAt', 'lastModel', 'lastModelAt', 'pinned', 'workspace'];
+// (a picture is a file of one agent's: a copy gets its own, see agentpicture.ts copyPicture)
+const RUNTIME_FIELDS = ['id', 'createdAt', 'updatedAt', 'lastModel', 'lastModelAt', 'pinned', 'workspace', 'picture'];
 const agentTemplate = (a: Partial<Agent>): AgentTemplate =>
   Object.fromEntries(
     Object.entries(a).filter(([k]) => !RUNTIME_FIELDS.includes(k) && !k.startsWith('_')),
@@ -129,7 +131,10 @@ export function cloneTeam(teamId: string, { withAgents = false }: { withAgents?:
     const map = new Map(
       members.map((id) => [
         id,
-        newAgent({ ...agentTemplate(agents.get(id)!), name: `${agents.get(id)!.name} (copy)` }),
+        copyPicture(
+          agents.get(id)!,
+          newAgent({ ...agentTemplate(agents.get(id)!), name: `${agents.get(id)!.name} (copy)` }),
+        ),
       ]),
     );
     swap = (id) => map.get(id)?.id || id;

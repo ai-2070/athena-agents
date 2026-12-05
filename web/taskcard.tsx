@@ -276,7 +276,7 @@ function AssignMenu({ task: t, onAssign }: { task: BoardTask; onAssign: (who: As
         title={label}
       >
         {t.assignee ? (
-          <WhoMark who={t.assignee} emoji={t.assigneeEmoji} color={t.assigneeColor} size={20} />
+          <WhoMark who={t.assignee} emoji={t.assigneeEmoji} color={t.assigneeColor} size={20} project={t.projectId} />
         ) : (
           <span className="grid size-5 place-items-center rounded-[7px] border border-dashed border-line-2 text-faint">
             <Icon name="user" size={10} />
@@ -286,7 +286,7 @@ function AssignMenu({ task: t, onAssign }: { task: BoardTask; onAssign: (who: As
       <DropdownContent align="end" className="min-w-48">
         <DropdownRadioGroup value={t.assignee} onValueChange={(v) => pick(String(v))}>
           <DropdownLabel>Assign to</DropdownLabel>
-          {assigneeChoices(people).map((c) => (
+          {assigneeChoices(people, t.projectId).map((c) => (
             <DropdownRadioItem key={c.value} value={c.value} icon={c.mark}>
               {c.label}
             </DropdownRadioItem>

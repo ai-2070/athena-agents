@@ -130,6 +130,8 @@ const CHAT_ID_RE = /^[\w-]+$/;
 const PRESET_RE = /^p[at][\w-]+$/;
 // A team's picture or 3D model: team-marks/<team id>.<ext> (see teammark.ts)
 const MARK_RE = /^([\w.-]+)\.(png|jpg|jpeg|webp|gif|glb|gltf|obj|stl|ply|fbx)$/;
+// An agent's picture: agent-pictures/<agent id>.<ext> (see agentpicture.ts)
+const PICTURE_RE = /^([\w.-]+)\.(png|jpg|webp|gif)$/;
 
 /** Where backups are written: a folder in your home folder. */
 export const backupsRoot = (): string => {
@@ -202,6 +204,8 @@ export interface BackupData {
   world: { name: string; files: PackedFile[] } | null;
   /** The teams' pictures and 3D models (MARK_RE names). Older backups: missing. */
   teamMarks?: PackedFile[];
+  /** The agents' pictures (PICTURE_RE names). Older backups: missing. */
+  agentPictures?: PackedFile[];
   /** The Station's scene (.dashboard/scene/) and kept versions of it (server/scene/history.ts). Older backups: missing. */
   scene?: PackedScene | null;
   /** The prefab library (every project's), like the presets. Older backups: empty. */
@@ -448,6 +452,13 @@ export function packProject(p: Project): BackupData {
   });
   const marksBudget = budget(CAP.marks);
   const teamMarks = packTree(projectDir(id, 'team-marks'), marksBudget, '', (r, dir) => !dir && MARK_RE.test(r));
+  // (the agents' pictures share the teams' room)
+  const agentPictures = packTree(
+    projectDir(id, 'agent-pictures'),
+    marksBudget,
+    '',
+    (r, dir) => !dir && PICTURE_RE.test(r),
+  );
   // the Station's scene, with some of its versions
   const scenePack = packScene(p, CAP.scene);
   const presets = jsonFiles(dataPath('presets'))
@@ -493,6 +504,7 @@ export function packProject(p: Project): BackupData {
     world,
     prefabLibrary,
     teamMarks,
+    agentPictures,
     scene: scenePack.scene,
     taskFiles: [],
     omitted:
@@ -805,6 +817,7 @@ export function decodeBackup(buf: Buffer): BackupData {
           }
         : null,
     teamMarks: files(b.teamMarks).filter((f) => MARK_RE.test(f.path)),
+    agentPictures: files(b.agentPictures).filter((f) => PICTURE_RE.test(f.path)),
     scene:
       b.scene && typeof b.scene === 'object'
         ? { files: files((b.scene as PackedScene).files), history: files((b.scene as PackedScene).history) }
@@ -1092,6 +1105,9 @@ export async function restoreBackup(
   const teamIds = new Set(b.teams.map((t) => t.id));
   for (const f of b.teamMarks || [])
     if (teamIds.has(MARK_RE.exec(f.path)![1])) writePacked(ensureDir(projectDir(id, 'team-marks')), f);
+  // the agents' pictures, beside their agents
+  for (const f of b.agentPictures || [])
+    if (agentIds.has(PICTURE_RE.exec(f.path)![1])) writePacked(ensureDir(projectDir(id, 'agent-pictures')), f);
   const kRoot = ensureDir(projectDir(id, 'knowledge'));
   const knowledgeFiles = b.knowledge.filter((f) => writePacked(kRoot, f)).length;
   // MEMORY.md files go back under the agent (or the Brain) they were saved for

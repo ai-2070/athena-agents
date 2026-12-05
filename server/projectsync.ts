@@ -98,7 +98,7 @@ const SKILLS_CAP = 50 * 1024 * 1024; // nor more than 50 MB of skills (with thei
 const MEMORY_CAP = 20 * 1024 * 1024; // nor more than 20 MB of MEMORY.md files
 const VECTOR_MEMORY_CAP = 50 * 1024 * 1024; // nor more than 50 MB of vector memory's records (never its index)
 const WORLD_CAP = 300 * 1024 * 1024; // nor more than 300 MB of voxel world
-const MARKS_CAP = 100 * 1024 * 1024; // nor more than 100 MB of team pictures and models
+const MARKS_CAP = 100 * 1024 * 1024; // nor more than 100 MB of team pictures and models (or of agent pictures)
 // The versioned collections (data/projects/<id>/versions/<kind>/<item id>/<version id>.json)
 const VERSIONED = ['agents', 'workflows', 'memory'] as const;
 const saved = new Map<string, SaveStatus>(); // projectId -> { at, error }
@@ -279,6 +279,11 @@ export function saveProject(id: string): SaveStatus | null {
     copyTree(projectDir(id, 'knowledge'), path.join(out, 'knowledge'), KNOWLEDGE_CAP, { base: out, mirror: true });
     // the teams' pictures and 3D models (team-marks/<team id>.<ext>)
     copyTree(projectDir(id, 'team-marks'), path.join(out, 'team-marks'), MARKS_CAP, { base: out, mirror: true });
+    // the agents' pictures (agent-pictures/<agent id>.<ext>)
+    copyTree(projectDir(id, 'agent-pictures'), path.join(out, 'agent-pictures'), MARKS_CAP, {
+      base: out,
+      mirror: true,
+    });
     // memory/<agent id or "brain">/MEMORY.md
     copyTree(projectDir(id, 'memory'), path.join(out, 'memory'), MEMORY_CAP, { base: out, mirror: true });
     // vector memory's records: vector-memory/brain.json, agents/<id>.json, teams/<id>.json
@@ -399,6 +404,8 @@ export function restoreInto(id: string, folder: string): RestoreResult | null {
   }
   const marks = savedPath(folder, 'team-marks');
   if (marks) copyTree(marks, projectDir(id, 'team-marks'), MARKS_CAP * 2);
+  const pictures = savedPath(folder, 'agent-pictures');
+  if (pictures) copyTree(pictures, projectDir(id, 'agent-pictures'), MARKS_CAP * 2);
   const past = savedPath(folder, PAST_DIR);
   if (past) copyTree(past, projectDir(id, PAST_DIR), CHATS_CAP);
   restoreMemory(folder, id);

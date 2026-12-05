@@ -14,7 +14,7 @@ import { skillPicker } from '../skillpick.ts';
 import { loadSkills, forgetSkills } from '../skillcache.ts';
 import { deletedButton } from '../history.tsx';
 import { openEditor, openGitHub, openImport } from '../skilldialogs.tsx';
-import { DomNode, Icon, reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
+import { AgentGlyph, DomNode, Icon, reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
 import { SearchBox } from '../ui/controls.tsx';
 import { buttonClass } from '../ui/classes.ts';
 import type { Agent, AppState, ClaudeSkill, ServerEvent, SkillListing, TeamListing } from '../../shared/types.ts';
@@ -373,7 +373,7 @@ function GiveTo({
                 <div className="model-list max-h-70">
                   {d.agents.map((a) => {
                     const on = u.agents.some((x) => x.id === a.id);
-                    return item(a.id, on, a.name, <span className="w-3.5 text-center">{a.emoji || '🤖'}</span>, () =>
+                    return item(a.id, on, a.name, <AgentGlyph agent={a} className="w-3.5 text-center" />, () =>
                       saveAgent(a, flip(a.skills || [], s.slug, on)),
                     );
                   })}

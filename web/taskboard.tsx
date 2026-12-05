@@ -19,7 +19,9 @@ import { mentionPattern } from '../shared/routines.ts';
 import { Button } from './ui/button.tsx';
 import { Switch } from './ui/controls.tsx';
 import { Dropdown, DropdownContent, DropdownRadioGroup, DropdownRadioItem, DropdownTrigger } from './ui/dropdown.tsx';
-import { DomNode, Icon } from './ui/react.tsx';
+import { AgentFace, AgentGlyph, DomNode, Icon, useAppState } from './ui/react.tsx';
+import { agentGlyph } from './agentface.ts';
+import type { FaceOf } from './agentface.ts';
 import { buttonClass } from './ui/classes.ts';
 import { openModal } from './ui/overlays.tsx';
 import { TagPicker } from './tasktags.tsx';
@@ -174,7 +176,7 @@ export function useMentionables(projectId: string): Candidate[] {
         kind: 'agent',
         id: a.id,
         name: a.name,
-        lead: h('span', { class: 'w-3.5 flex-none text-center' }, a.emoji || '🤖'),
+        lead: agentGlyph(a, 'w-3.5 flex-none text-center', projectId),
         sub: '',
         color: a.color,
       })),
@@ -193,7 +195,7 @@ export function useMentionables(projectId: string): Candidate[] {
         sub: s.description || '',
       })),
     ],
-    [people, skills],
+    [people, skills, projectId],
   );
 }
 
@@ -287,16 +289,26 @@ export function WhoMark({
   emoji,
   color,
   size = 20,
+  face,
+  project,
 }: {
   who: string;
   emoji?: string;
   color?: string;
   size?: number;
+  /** The agent, for its picture. Left out, an agent of the open project is looked up. */
+  face?: FaceOf;
+  /** The project the mark is in (an agent's picture is looked up there). */
+  project?: string;
 }) {
+  const app = useAppState();
+  const open = !project || project === app?.project?.id;
+  const agent =
+    face ?? (open && ref.startsWith('agent:') ? app?.agents.find((a) => `agent:${a.id}` === ref) : undefined);
   return (
     <span
       aria-hidden="true"
-      className="grid flex-none place-items-center rounded-[7px] border border-line bg-panel-2 text-dim"
+      className="grid flex-none place-items-center overflow-hidden rounded-[7px] border border-line bg-panel-2 text-dim"
       style={{
         width: size,
         height: size,
@@ -304,14 +316,18 @@ export function WhoMark({
         ...(color ? { boxShadow: `inset 0 -2px 0 ${color}` } : {}),
       }}
     >
-      {emoji || (
-        <Icon
-          name={
-            ref === 'brain' ? 'brain' : ref.startsWith('team:') ? 'users' : ref.startsWith('agent:') ? 'bot' : 'user'
-          }
-          size={Math.round(size * 0.55)}
-        />
-      )}
+      <AgentFace
+        agent={{ id: agent?.id, picture: agent?.picture, emoji }}
+        project={open ? null : project}
+        fallback={
+          <Icon
+            name={
+              ref === 'brain' ? 'brain' : ref.startsWith('team:') ? 'users' : ref.startsWith('agent:') ? 'bot' : 'user'
+            }
+            size={Math.round(size * 0.55)}
+          />
+        }
+      />
     </span>
   );
 }
@@ -446,7 +462,8 @@ export interface Choice {
   mark?: ReactNode;
 }
 /** Who a project's tasks can go to: no one, you, the Brain, its agents and teams. */
-export function assigneeChoices(people: BoardPeople | null): Choice[] {
+/** projectId: the project the people are of (for the agents' pictures). */
+export function assigneeChoices(people: BoardPeople | null, projectId?: string): Choice[] {
   return [
     { value: '', label: 'Unassigned', mark: <Icon name="user" size={14} className="text-faint" /> },
     { value: 'you', label: 'You', mark: <Icon name="user" size={14} /> },
@@ -454,7 +471,7 @@ export function assigneeChoices(people: BoardPeople | null): Choice[] {
     ...(people?.agents || []).map((a) => ({
       value: `agent:${a.id}`,
       label: a.name,
-      mark: <span className="w-3.5 text-center text-[12px]">{a.emoji || '🤖'}</span>,
+      mark: <AgentGlyph agent={a} className="w-3.5 text-center text-[12px]" project={projectId} />,
     })),
     ...(people?.teams || []).map((t) => ({
       value: `team:${t.id}`,
@@ -538,10 +555,12 @@ function StartNote({
   assignee,
   status,
   people,
+  projectId,
 }: {
   assignee: string;
   status: BoardStatus;
   people: BoardPeople | null;
+  projectId?: string;
 }) {
   const agent = assignee.startsWith('agent:') ? people?.agents.find((a) => `agent:${a.id}` === assignee) : undefined;
   const team = assignee.startsWith('team:') ? people?.teams.find((t) => `team:${t.id}` === assignee) : undefined;
@@ -549,7 +568,7 @@ function StartNote({
   if (!name) return null;
   return (
     <p className="start-note m-0 flex items-center gap-2 pt-1 text-[12.5px] text-dim" aria-live="polite">
-      <WhoMark who={assignee} emoji={agent?.emoji} color={agent?.color} size={22} />
+      <WhoMark who={assignee} emoji={agent?.emoji} color={agent?.color} size={22} face={agent} project={projectId} />
       {status === 'in_progress'
         ? `${name} will start working right after creation.`
         : `Assigned — won't start working in ${statusOf(status).label}.`}
@@ -680,7 +699,7 @@ function Composer({
           className="min-h-36 resize-none border-0! bg-transparent! px-0! text-[14.5px]! leading-relaxed whitespace-pre-wrap text-ink shadow-none! outline-none focus:shadow-none! empty:before:pointer-events-none empty:before:text-faint empty:before:content-[attr(data-placeholder)]"
         />
         <DomNode make={() => tray.el} deps={[tray]} />
-        <StartNote assignee={assignee} status={status} people={people} />
+        <StartNote assignee={assignee} status={status} people={people} projectId={projectId} />
         <div className="flex flex-wrap items-center gap-1.5 pt-2">
           <DomNode as="span" make={() => tray.picker} deps={[tray]} />
           <Pick
@@ -700,7 +719,7 @@ function Composer({
           <Pick
             label="Assigned to"
             value={assignee}
-            choices={assigneeChoices(people)}
+            choices={assigneeChoices(people, projectId)}
             onChange={setAssignee}
             disabled={busy}
           />

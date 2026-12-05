@@ -6,6 +6,7 @@ import { Autocomplete } from '@base-ui/react/autocomplete';
 import type { ReactNode } from 'react';
 import { attempt, refreshSoon, navigate, toast, confirmBox, promptBox, isRunning, ENGINE_LABEL } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
+import { pickAgentPicture, removeAgentPicture } from '../agentpicture.ts';
 import { skillPicker } from '../skillpick.ts';
 import { historyButton, deletedButton } from '../history.tsx';
 import { memoryEditor } from '../memory.tsx';
@@ -585,6 +586,20 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
     return () => void (window.onbeforeunload = null);
   }, [dirty]);
 
+  // (a picture is saved at once, apart from Save: the server keeps the file and tells the open tabs)
+  const choosePicture = async () => {
+    const saved = await pickAgentPicture({ id, name: a.name });
+    if (saved) setA((x) => ({ ...x, picture: saved.picture ?? null }));
+  };
+  const dropPicture = async () => {
+    if (await removeAgentPicture({ id })) setA((x) => ({ ...x, picture: null }));
+  };
+  // picking an emoji goes back to the emoji
+  const pickEmoji = (emoji: string) => {
+    set('emoji', emoji);
+    if (a.picture) void dropPicture();
+  };
+
   const save = async (thenChat = false) => {
     if (await attempt(() => rpc.agents.change({ ...a, id }), 'Saved')) {
       setDirty(false);
@@ -657,12 +672,12 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
             <FormSection
               icon="bot"
               title="Identity and instructions"
-              hint="Who it is and how it works. Click the picture to change it."
+              hint="Who it is and how it works. Click its icon to pick an emoji, or use a picture or GIF of your own."
             >
               <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-4">
                 <div className="flex-none [&_.avatar]:size-15 [&_.avatar]:rounded-[14px] [&_.avatar]:text-[30px]">
                   <Suspense fallback={<Avatar agent={a} lg />}>
-                    <EmojiPicker value={a.emoji} onChange={(emoji) => set('emoji', emoji)}>
+                    <EmojiPicker value={a.emoji} onChange={pickEmoji}>
                       <Avatar agent={a} lg />
                     </EmojiPicker>
                   </Suspense>
@@ -682,6 +697,17 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                     />
                   </Field>
                 </div>
+              </div>
+              <div className="agent-picture-row -mt-2 flex flex-wrap items-center gap-2">
+                <Button variant="ghost" size="small" onClick={() => void choosePicture()}>
+                  <Icon name="image" size={14} />
+                  {a.picture ? 'Change picture…' : 'Picture or GIF…'}
+                </Button>
+                {a.picture ? (
+                  <Button variant="ghost" size="small" onClick={() => void dropPicture()}>
+                    Back to the emoji
+                  </Button>
+                ) : null}
               </div>
               <Field label="Specialty" hint="One line. Other agents see it when deciding who to ask.">
                 <input

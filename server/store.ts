@@ -435,7 +435,10 @@ export function collection<T extends StoredItem>(
 export type { WorkflowRun, WorkflowRunStep } from '../shared/types.ts';
 
 // (an agent's last model and pin, and a team's place on the map and last scheduled run, aren't versions)
-export const agents = collection<Agent>('agents', { versioned: true, ignore: ['lastModel', 'lastModelAt', 'pinned'] });
+export const agents = collection<Agent>('agents', {
+  versioned: true,
+  ignore: ['lastModel', 'lastModelAt', 'pinned', 'picture'],
+});
 /** Always allow: these tools (or engine permissions) go by without asking for this agent from now on. */
 export function rememberAlwaysAllow(agentId: string, keys: string[]): void {
   const fresh = agents.get(agentId);

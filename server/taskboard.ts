@@ -186,6 +186,7 @@ export function boardPeople(projectId: string): BoardPeople {
       id: a.id,
       name: a.name,
       ...(a.emoji ? { emoji: a.emoji } : {}),
+      ...(a.picture ? { picture: a.picture } : {}),
       ...(a.color ? { color: a.color } : {}),
     })),
     teams: workflows.list().map((t) => ({ id: t.id, name: t.name })),
