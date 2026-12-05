@@ -373,7 +373,13 @@ function AgentChatPane({
           <Suspense fallback={null}>
             <ChatView
               key={pick.n}
-              agent={{ id: agent.id, name: agent.name, emoji: agent.emoji, specialty: agent.specialty }}
+              agent={{
+                id: agent.id,
+                name: agent.name,
+                emoji: agent.emoji,
+                picture: agent.picture,
+                specialty: agent.specialty,
+              }}
               chatId={pick.id}
               compact
               tray={tray}

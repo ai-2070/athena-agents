@@ -148,7 +148,7 @@ function AgentTag({ name }: { name: string }) {
   const agent = 'agent' in found ? found.agent : null;
   return (
     <span className="tool-agent inline-flex min-w-0 items-center gap-1.5 align-middle font-sans text-dim [&_.avatar]:size-4.5 [&_.avatar]:rounded-[5px] [&_.avatar]:text-[10px]">
-      {agent ? <Avatar agent={agent} /> : null}
+      {agent ? <Avatar agent={agent} project={project} /> : null}
       <span className="truncate">{agent?.name || name.replace(/\s*\[[^\]]+\]$/, '')}</span>
     </span>
   );

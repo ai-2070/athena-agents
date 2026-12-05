@@ -111,6 +111,7 @@ function projectOverview(p: Project, open: Project, live: Live): OverviewProject
         id: a.id,
         name: a.name,
         ...(a.emoji ? { emoji: a.emoji } : {}),
+        ...(a.picture ? { picture: a.picture } : {}),
         ...(a.color ? { color: a.color } : {}),
         engine: a.engine,
         status: why ? 'needs-you' : runs.some((r) => r.agentId === a.id) ? 'working' : 'idle',

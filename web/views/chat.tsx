@@ -441,6 +441,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
                 id: agent.id,
                 name: agent.name,
                 emoji: agent.emoji,
+                picture: agent.picture,
                 specialty: agent.specialty,
                 tools: agent.tools,
               }}

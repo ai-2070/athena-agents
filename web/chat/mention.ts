@@ -2,7 +2,8 @@
 import { mentionQuery } from '../../shared/routines.ts';
 import type { Agent } from '../../shared/types.ts';
 
-export type MentionAgent = Pick<Agent, 'id' | 'name'> & Partial<Pick<Agent, 'emoji' | 'color' | 'specialty'>>;
+export type MentionAgent = Pick<Agent, 'id' | 'name'> &
+  Partial<Pick<Agent, 'emoji' | 'picture' | 'color' | 'specialty'>>;
 
 export interface AgentMentions {
   /** where the "@" is */

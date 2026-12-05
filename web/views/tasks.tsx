@@ -275,6 +275,7 @@ function TaskBoardPage() {
             ? {
                 assigneeName: r.task.assigneeName,
                 assigneeEmoji: r.task.assigneeEmoji,
+                assigneePicture: r.task.assigneePicture,
                 assigneeColor: r.task.assigneeColor,
               }
             : {};
@@ -859,7 +860,7 @@ function TaskDocument({ task, onChange }: { task: BoardTask; onChange: (t: Board
               look="row"
               label="Assigned to"
               value={task.assignee}
-              choices={assigneeChoices(people)}
+              choices={assigneeChoices(people, task.projectId)}
               onChange={(v) => void confirmStop(task).then((ok) => ok && save({ assignee: v }))}
             />
             <TagPicker
@@ -930,8 +931,10 @@ function WorkBox({ task, onChange }: { task: BoardTask; onChange: (t: BoardTask)
         <WhoMark
           who={w ? (w.target.kind === 'brain' ? 'brain' : `${w.target.kind}:${w.target.id}`) : task.assignee}
           emoji={w ? undefined : task.assigneeEmoji}
+          picture={w ? undefined : task.assigneePicture}
           color={w ? undefined : task.assigneeColor}
           size={20}
+          project={task.projectId}
         />
         <b className="min-w-0 truncate font-medium text-ink">{who}</b>
         {state ? (
@@ -1304,7 +1307,7 @@ function Comment({
   };
   return (
     <li className="group flex gap-2.5">
-      <WhoMark who={c.by} emoji={c.byEmoji} size={24} />
+      <WhoMark who={c.by} emoji={c.byEmoji} picture={c.byPicture} size={24} project={task.projectId} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-[12.5px]">
           <b className="font-medium text-ink">{c.byName}</b>

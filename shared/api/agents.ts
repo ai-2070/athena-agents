@@ -253,6 +253,19 @@ export const agents = {
   /** Deletes it, and takes it off every team. */
   remove: oc.route({ method: 'DELETE', path: '/agents/{id}' }).input(oneAgent).output(type<{ ok: true }>()),
   duplicate: oc.route({ method: 'POST', path: '/agents/{id}/duplicate' }).input(oneAgent).output(type<Agent>()),
+  /** A picture (PNG, JPG, WebP, GIF) shown instead of its emoji. data: a data: URL. The file itself is sent by
+   *  server/index.ts (GET …/picture). */
+  setPicture: oc
+    .route({ method: 'POST', path: '/agents/{id}/picture' })
+    .input(
+      oneAgent.extend({
+        name: z.string({ error: 'Pick a picture.' }),
+        data: z.string({ error: "Couldn't read that file." }),
+      }),
+    )
+    .output(type<Agent>()),
+  /** Back to the emoji. */
+  removePicture: oc.route({ method: 'DELETE', path: '/agents/{id}/picture' }).input(oneAgent).output(type<Agent>()),
   /** Writes it to ~/.claude/agents, so any Claude Code session can use it. */
   exportClaude: oc
     .route({ method: 'POST', path: '/agents/{id}/export-claude' })

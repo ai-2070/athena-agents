@@ -5,6 +5,7 @@ import { newAgent } from '../../server/library.ts';
 import { activeProject, setActiveProject, withProject } from '../../server/store.ts';
 import { createProject } from '../../server/projects.ts';
 import { savedTasks } from '../../server/tasks.ts';
+import { setPicture } from '../../server/agentpicture.ts';
 import { cloneProject } from '../../server/backup.ts';
 import { applyActions, snapshot } from '../../server/overseer.ts';
 import {
@@ -214,6 +215,23 @@ describe('the Tasks board', () => {
     });
     applyActions([{ do: 'board_remove', task: '#2' }], p);
     expect(taskBoard(p.id).tasks.map((t) => t.number)).toEqual([1]);
+  });
+
+  it("carries an agent's picture with the task and its comments, for a project that isn't open", async () => {
+    const p = await createProject({ name: 'Board faces' });
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const face = withProject(p, () => {
+      const a = newAgent({ name: 'Face', emoji: '🦊', toolGroups: [] });
+      return setPicture(a.id, 'me.png', png);
+    });
+    const t = addBoardTask(p.id, { title: 'Draw it', assignee: `agent:${face.id}` });
+    expect(t.assigneePicture).toEqual(face.picture);
+    addBoardComment(p.id, t.id, 'Done', `agent:${face.id}`);
+    const page = boardTask(p.id, t.id);
+    expect(page.comments![0]).toMatchObject({ byEmoji: '🦊', byPicture: face.picture });
+    // nobody without one gets a picture field
+    expect('assigneePicture' in addBoardTask(p.id, { title: 'Nobody' })).toBe(false);
   });
 
   it('keeps comments on a task (you, the Brain), counts them on the board and shows them on its page', async () => {

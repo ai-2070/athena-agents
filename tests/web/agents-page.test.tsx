@@ -45,6 +45,8 @@ const coder = {
   pinned: true,
 } as unknown as Agent;
 let folders: string[];
+// what the editor's agent has besides the writer's (a picture)
+let extra: Partial<Agent>;
 let requests: { method: string; url: string; body: unknown }[];
 let el: HTMLElement;
 
@@ -52,6 +54,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="modal-root"></div><div id="toasts"></div><section id="view"></section>';
   el = document.getElementById('view')!;
   folders = [];
+  extra = {};
   requests = [];
   state.data = {
     agents: [writer, coder],
@@ -72,7 +75,15 @@ beforeEach(() => {
     requests.push({ method, url, body });
     const json = (v: unknown) => new Response(JSON.stringify(v));
     if (url === '/api/agents/a1' && method === 'GET')
-      return json({ ...writer, knowledge: { folders }, knowledgeFiles: [], workspacePath: 'C:\\data\\a1', tools: [] });
+      return json({
+        ...writer,
+        ...extra,
+        knowledge: { folders },
+        knowledgeFiles: [],
+        workspacePath: 'C:\\data\\a1',
+        tools: [],
+      });
+    if (url === '/api/agents/a1/picture' && method === 'DELETE') return json({ ...writer, picture: null });
     if (url === '/api/agents/a1/knowledge' && method === 'POST') {
       folders = [...folders, body.folder];
       return json({ ok: true });
@@ -318,6 +329,63 @@ describe('the agent editor', () => {
     expect(window.onbeforeunload?.(new Event('beforeunload') as BeforeUnloadEvent)).toBeUndefined();
     await type(field('Specialty'), 'Changed');
     expect(window.onbeforeunload?.(new Event('beforeunload') as BeforeUnloadEvent)).toBe(true);
+  });
+
+  it('offers a picture or GIF, and without one shows the emoji', async () => {
+    await open(['a1', 'edit']);
+    expect(btn(el, 'Picture or GIF…')).toBeTruthy();
+    expect(btn(el, 'Back to the emoji')).toBeUndefined();
+    expect(el.querySelector('.avatar img')).toBeNull();
+  });
+
+  it('shows its picture, and Back to the emoji takes it away at once', async () => {
+    extra = { picture: { ext: 'gif', at: 7 } };
+    await open(['a1', 'edit']);
+    expect(el.querySelector('.avatar img')!.getAttribute('src')).toContain('/api/agents/a1/picture');
+    await act(async () => btn(el, 'Back to the emoji').click());
+    await settle();
+    expect(requests.some((r) => r.method === 'DELETE' && r.url === '/api/agents/a1/picture')).toBe(true);
+    expect(el.querySelector('.avatar img')).toBeNull();
+    expect(btn(el, 'Picture or GIF…')).toBeTruthy();
+    // (nothing else changed: Save stays off)
+    expect(btn(el, 'Save').disabled).toBe(true);
+  });
+
+  const pickFox = async () => {
+    await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Choose emoji"]')!.click());
+    await settle();
+    await type(document.querySelector<HTMLInputElement>('input[aria-label="Search emoji"]')!, 'fox');
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Fox"]')!.click());
+    await settle();
+  };
+  const pictureDeleted = () => requests.some((r) => r.method === 'DELETE' && r.url === '/api/agents/a1/picture');
+
+  it('picking an emoji goes back to the emoji from a picture, but only on Save', async () => {
+    extra = { picture: { ext: 'png', at: 7 } };
+    await open(['a1', 'edit']);
+    await pickFox();
+    // shown at once, but the picture is still there until Save
+    expect(pictureDeleted()).toBe(false);
+    expect(el.querySelector<HTMLButtonElement>('button[aria-label="Choose emoji"]')!.textContent).toContain('🦊');
+    expect(el.textContent).toContain("The emoji takes the picture's place when you save.");
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    const put = requests.findIndex((r) => r.method === 'PUT' && r.url === '/api/agents/a1');
+    const del = requests.findIndex((r) => r.method === 'DELETE' && r.url === '/api/agents/a1/picture');
+    expect(put).toBeGreaterThanOrEqual(0);
+    expect(del).toBeGreaterThan(put);
+    expect(btn(el, 'Picture or GIF…')).toBeTruthy();
+  });
+
+  it('keeps the picture when you change your mind after picking an emoji', async () => {
+    extra = { picture: { ext: 'png', at: 7 } };
+    await open(['a1', 'edit']);
+    await pickFox();
+    await act(async () => btn(el, 'Keep the picture').click());
+    expect(el.querySelector('.avatar img')).toBeTruthy();
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    expect(pictureDeleted()).toBe(false);
   });
 
   it('deletes the agent only after you confirm', async () => {
