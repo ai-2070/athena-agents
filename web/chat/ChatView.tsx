@@ -14,6 +14,7 @@ import { COMPOSER_BTNS, COMPOSER_TEXT } from '../attach.tsx';
 import { pasteBox } from '../pastes.ts';
 import { icon } from '../icons.ts';
 import { Dot } from '../ui/marks.tsx';
+import { AgentFace } from '../ui/react.tsx';
 
 import { TaskPanel } from '../tasks.tsx';
 import { TasksAndChats } from '../chatlist.tsx';
@@ -46,6 +47,7 @@ export interface ChatAgent {
   id: string;
   name: string;
   emoji?: string;
+  picture?: Agent['picture'];
   specialty?: string;
   tools?: string[];
 }
@@ -840,7 +842,7 @@ export function ChatView(p: ChatViewProps) {
               }}
             >
               <span className="avatar" style={{ '--agent-color': a.color || 'var(--color-accent)' } as CSSProperties}>
-                {a.emoji || '🤖'}
+                <AgentFace agent={a} project={p.projectId} />
               </span>
               <span className="min-w-0 shrink-0 truncate font-medium">@{a.name}</span>
               {a.specialty ? <span className="hint">{a.specialty}</span> : null}
@@ -1001,8 +1003,8 @@ export function ChatView(p: ChatViewProps) {
               </div>
             ) : (
               <div className="empty-chat m-auto w-full max-w-[520px] py-12 text-center text-dim">
-                <div className="mx-auto grid size-14 place-items-center rounded-[16px] border border-line bg-panel text-[30px] leading-none shadow-[inset_0_1px_0_var(--glass-spec)]">
-                  {agent.emoji || '🤖'}
+                <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-[16px] border border-line bg-panel text-[30px] leading-none shadow-[inset_0_1px_0_var(--glass-spec)]">
+                  <AgentFace agent={agent} project={p.projectId} />
                 </div>
                 <p className="mt-5 mb-0 text-[17px] font-semibold tracking-tight text-ink">Ask {agent.name} anything</p>
                 {agent.specialty ? (

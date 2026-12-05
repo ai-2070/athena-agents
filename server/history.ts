@@ -1,6 +1,7 @@
 // The history of skills, agents, teams and MEMORY.md files: their kept versions as readable text, putting
 // one back, and bringing back deleted ones. (Versions are kept by store.ts, skills.ts and memory.ts; see versions.ts.)
 import { agents, workflows, log } from './store.ts';
+import { bringBackPicture } from './agentpicture.ts';
 import { memoryTitle, memoryVersionsDir, readMemory, writeMemory, isMemoryOwner } from './memory.ts';
 import type { MemoryVersionItem } from './memory.ts';
 import { getSkill, restoreSkill, skillVersionsDir } from './skills.ts';
@@ -304,6 +305,8 @@ export function restoreVersion(kind: VersionKind, id: string, vid: string): { na
           pinned: now?.pinned ?? (v.item as Agent).pinned,
           lastModel: now?.lastModel,
           lastModelAt: now?.lastModelAt,
+          // (its picture isn't part of a version either: the one it has now, or, brought back, the one it had)
+          picture: now ? (now.picture ?? null) : bringBackPicture(id, (v.item as Agent).picture),
         });
         log('agent', `${now ? 'Restored an earlier version of' : 'Brought back'} the agent ${a.name}`, { agentId: id });
         return { name: a.name };

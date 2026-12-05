@@ -5,7 +5,7 @@ import { FormSection } from '../ui/formsection.tsx';
 import { Button, ButtonLink } from '../ui/button.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { h, md, attempt, navigate, confirmBox, ago, state, toast } from '../core.ts';
+import { md, attempt, navigate, confirmBox, ago, state, toast } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { icon } from '../icons.ts';
 import { skillIcon } from '../skillicons.ts';
@@ -18,7 +18,18 @@ import type { Candidate } from '../routinemention.ts';
 import { findMentions, scheduleSummary } from '../../shared/routines.ts';
 import { Field, Switch } from '../ui/controls.tsx';
 import { CollapsePanel, CollapseRoot, CollapseTrigger } from '../ui/collapse.tsx';
-import { DomNode, Icon, ProjectScoped, reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
+import {
+  AgentFace,
+  AgentGlyph,
+  DomNode,
+  Icon,
+  ProjectScoped,
+  reactPage,
+  useAppState,
+  useServerEvents,
+} from '../ui/react.tsx';
+import { agentGlyph } from '../agentface.ts';
+import type { FaceOf } from '../agentface.ts';
 import { Dot, Pill } from '../ui/marks.tsx';
 import { RoutineWebhooks } from './routine-webhooks.tsx';
 import type { PillTone } from '../ui/classes.ts';
@@ -40,7 +51,7 @@ export function candidates(d: Pick<AppState, 'agents'>, teams: readonly TeamList
       kind: 'agent',
       id: a.id,
       name: a.name,
-      lead: h('span', { class: 'w-3.5 text-center flex-none' }, a.emoji || '🤖'),
+      lead: agentGlyph(a, 'w-3.5 text-center flex-none'),
       sub: a.specialty || a.description || '',
       color: a.color,
     })),
@@ -102,7 +113,7 @@ function MentionChip({ m, teams, extra }: { m: RoutineMention; teams: readonly T
       title={m.missing ? `${m.name} no longer exists` : KIND_LABEL[m.kind].slice(0, -1)}
     >
       {m.kind === 'agent' ? (
-        <span>{a?.emoji || '🤖'}</span>
+        <AgentGlyph agent={a || {}} className="" />
       ) : m.kind === 'skill' ? (
         <DomNode as="span" className="flex flex-none" make={() => skillIcon(m.id, 12)} deps={[m.id]} />
       ) : (
@@ -658,9 +669,9 @@ export function runTook(ms: number): string {
   return `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`;
 }
 
-type Who = { emoji?: string; color?: string } | undefined;
+type Who = (FaceOf & { color?: string }) | undefined;
 
-/** An agent's emoji on its colour, or a team's icon: small, for a run's summary and its rows. */
+/** An agent's picture or emoji on its colour, or a team's icon: small, for a run's summary and its rows. */
 function TargetMark({ t, agent, small = false }: { t: RoutineRunTarget; agent: Who; small?: boolean }) {
   const size = small ? 'size-6 rounded-[7px] text-[12px] ring-2 ring-panel' : 'size-8 rounded-[9px] text-[15px]';
   return t.kind === 'team' ? (
@@ -673,7 +684,7 @@ function TargetMark({ t, agent, small = false }: { t: RoutineRunTarget; agent: W
       style={{ '--agent-color': agent?.color || 'var(--color-accent)' } as CSSProperties}
       title={t.name}
     >
-      {agent?.emoji || '🤖'}
+      <AgentFace agent={agent || {}} />
     </span>
   );
 }

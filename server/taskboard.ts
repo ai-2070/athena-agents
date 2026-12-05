@@ -16,6 +16,7 @@ import {
 } from '../shared/boardtags.ts';
 import type { TagMatch } from '../shared/boardtags.ts';
 import type {
+  Agent,
   BoardComment,
   BoardPeople,
   BoardPriority,
@@ -91,7 +92,7 @@ function assignee(v: unknown): string {
 const rank = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : fail('rank must be a number.'));
 
 // a name for '', you, brain, agent:<id> or team:<id> (inside withProject)
-function who(ref: string, none: string): { name: string; emoji?: string; color?: string } {
+function who(ref: string, none: string): { name: string; emoji?: string; picture?: Agent['picture']; color?: string } {
   if (!ref) return { name: none };
   if (ref === 'you') return { name: 'You' };
   if (ref === 'brain') return { name: 'The Brain' };
@@ -99,7 +100,12 @@ function who(ref: string, none: string): { name: string; emoji?: string; color?:
   if (ref.startsWith('agent:')) {
     const a = agents.get(id);
     return a
-      ? { name: a.name, ...(a.emoji ? { emoji: a.emoji } : {}), ...(a.color ? { color: a.color } : {}) }
+      ? {
+          name: a.name,
+          ...(a.emoji ? { emoji: a.emoji } : {}),
+          ...(a.picture ? { picture: a.picture } : {}),
+          ...(a.color ? { color: a.color } : {}),
+        }
       : { name: 'A former agent' };
   }
   return { name: workflows.get(id)?.name || 'A former team' };
@@ -124,6 +130,7 @@ function card(p: Project, t: ProjectTask, tags: readonly BoardTag[], withComment
     projectName: p.name,
     assigneeName: a.name,
     ...(a.emoji ? { assigneeEmoji: a.emoji } : {}),
+    ...(a.picture ? { assigneePicture: a.picture } : {}),
     ...(a.color ? { assigneeColor: a.color } : {}),
     creatorName: who(t.createdBy, 'You').name,
     ...(t.work ? { workerName: who(workerOf(t.work), 'Unassigned').name } : {}),
@@ -132,7 +139,12 @@ function card(p: Project, t: ProjectTask, tags: readonly BoardTag[], withComment
 }
 function named(c: TaskComment): BoardComment {
   const w = who(c.by, 'You');
-  return { ...c, byName: w.name, ...(w.emoji ? { byEmoji: w.emoji } : {}) };
+  return {
+    ...c,
+    byName: w.name,
+    ...(w.emoji ? { byEmoji: w.emoji } : {}),
+    ...(w.picture ? { byPicture: w.picture } : {}),
+  };
 }
 const order = (a: ProjectTask, b: ProjectTask) =>
   a.rank - b.rank || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
@@ -186,6 +198,7 @@ export function boardPeople(projectId: string): BoardPeople {
       id: a.id,
       name: a.name,
       ...(a.emoji ? { emoji: a.emoji } : {}),
+      ...(a.picture ? { picture: a.picture } : {}),
       ...(a.color ? { color: a.color } : {}),
     })),
     teams: workflows.list().map((t) => ({ id: t.id, name: t.name })),

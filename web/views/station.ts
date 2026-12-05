@@ -34,6 +34,8 @@ import { backgroundIsVideo, backgroundUrl, logoUrl, modelUrl, projectMark } from
 import { fetchFile } from '../client/http.ts';
 import { loadModel } from '../modelviewer.ts';
 import { teamMarkUrl, DEFAULT_TEAM_MARK } from '../teammark.ts';
+import { agentPictureUrl } from '../agentface.ts';
+import { canvasImage } from '../canvasimage.ts';
 import { neighbours, stepIndex, floorDirection, shortName } from '../projectnav.ts';
 import { reducedMotion, slideIn, slideOut } from '../motion.ts';
 import { icon, logo, brandPath } from '../icons.ts';
@@ -797,6 +799,25 @@ function fitText(ctx: CanvasRenderingContext2D, text: unknown, max: number): str
 // The little monitor on each desk. Its colours come from the palette, so it is drawn again when the theme changes.
 const SCREEN_SANS = '"Geist", "Segoe UI", system-ui, sans-serif';
 const SCREEN_MONO = '"JetBrains Mono", Consolas, monospace';
+// An agent's picture for its monitor, once loaded (null before, with none, or when it won't load); onLoad runs when
+// it arrives, so the desk's monitor can be drawn again. (A GIF shows its first frame here.)
+function deskPicture(a: Agent, desk: Desk, onLoad: () => void): HTMLImageElement | null {
+  const src = agentPictureUrl(a);
+  return src ? canvasImage(src, desk, onLoad) : null;
+}
+
+/** Draws a picture into a rounded square, cropped to fill it. */
+function drawPicture(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, side: number): void {
+  const k = Math.max(side / img.naturalWidth, side / img.naturalHeight);
+  const w = img.naturalWidth * k;
+  const hh = img.naturalHeight * k;
+  ctx.save();
+  roundRect(ctx, x, y, side, side, side * 0.2);
+  ctx.clip();
+  ctx.drawImage(img, x + (side - w) / 2, y + (side - hh) / 2, w, hh);
+  ctx.restore();
+}
+
 function drawScreen(desk: Desk, tick = 0): void {
   const { ctx, canvas } = desk.screen;
   const W = canvas.width;
@@ -822,8 +843,12 @@ function drawScreen(desk: Desk, tick = 0): void {
     ctx.textAlign = 'right';
     ctx.fillText(desk.stepNo && desk.stepNo !== '-' ? String(desk.stepNo) : 'Bench', W - 20, 21);
     ctx.textAlign = 'left';
-    ctx.font = '84px "Segoe UI Emoji", sans-serif';
-    ctx.fillText(a.emoji || '🤖', 28, 140);
+    const face = deskPicture(a, desk, () => drawScreen(desk, S?.clock.elapsedTime ?? tick));
+    if (face) drawPicture(ctx, face, 28, 98, 84);
+    else {
+      ctx.font = '84px "Segoe UI Emoji", sans-serif';
+      ctx.fillText(a.emoji || '🤖', 28, 140);
+    }
     ctx.fillStyle = sc.idleTitle;
     ctx.font = `600 40px ${SCREEN_SANS}`;
     ctx.fillText(fitText(ctx, a.name, W - 160), 140, 118);
@@ -884,7 +909,10 @@ function drawScreen(desk: Desk, tick = 0): void {
     ctx.stroke();
     const bp = isTool && act.brand ? brandPath(act.brand) : null;
     // a program's own icon (ComfyUI); the monitor is drawn again once it has loaded
-    const pic = isTool && !bp ? appIconImage(act.app, () => drawScreen(desk, S?.clock.elapsedTime ?? tick)) : null;
+    const pic =
+      isTool && !bp ? appIconImage(act.app, desk, () => drawScreen(desk, S?.clock.elapsedTime ?? tick)) : null;
+    // the agent's own picture, when it isn't using a program
+    const face = isTool ? null : deskPicture(a, desk, () => drawScreen(desk, S?.clock.elapsedTime ?? tick));
     if (bp) {
       ctx.save();
       ctx.translate(cx - 30, cy - 30);
@@ -894,6 +922,8 @@ function drawScreen(desk: Desk, tick = 0): void {
       ctx.restore();
     } else if (pic) {
       ctx.drawImage(pic, cx - 30, cy - 30, 60, 60);
+    } else if (face) {
+      drawPicture(ctx, face, cx - 32, cy - 32, 64);
     } else {
       ctx.fillStyle = color;
       ctx.textAlign = 'center';
@@ -1290,7 +1320,16 @@ function signature(): string {
       w.mark,
       w.markFile?.at,
     ]),
-    d.agents.map((a) => [a.id, a.name, a.emoji, a.color, a.model, a.engine, [...agentLinks(a)].join('|')]),
+    d.agents.map((a) => [
+      a.id,
+      a.name,
+      a.emoji,
+      a.picture?.at,
+      a.color,
+      a.model,
+      a.engine,
+      [...agentLinks(a)].join('|'),
+    ]),
     ints,
   ]);
 }

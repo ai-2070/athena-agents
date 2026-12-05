@@ -207,7 +207,10 @@ export function Card({
   );
 }
 
-export type Assignee = Pick<BoardTask, 'assignee' | 'assigneeName' | 'assigneeEmoji' | 'assigneeColor'>;
+export type Assignee = Pick<
+  BoardTask,
+  'assignee' | 'assigneeName' | 'assigneeEmoji' | 'assigneePicture' | 'assigneeColor'
+>;
 
 /** On a card, how its work goes: a small dot that breathes while someone works on it, Needs you while it waits for
  *  your OK, and Check when it needs a look. Settled work shows nothing (the column says it). */
@@ -265,7 +268,13 @@ function AssignMenu({ task: t, onAssign }: { task: BoardTask; onAssign: (who: As
     const team = people?.teams.find((x) => `team:${x.id}` === v);
     const name =
       v === '' ? 'Unassigned' : v === 'you' ? 'You' : v === 'brain' ? 'The Brain' : agent?.name || team?.name || v;
-    onAssign({ assignee: v, assigneeName: name, assigneeEmoji: agent?.emoji, assigneeColor: agent?.color });
+    onAssign({
+      assignee: v,
+      assigneeName: name,
+      assigneeEmoji: agent?.emoji,
+      assigneePicture: agent?.picture,
+      assigneeColor: agent?.color,
+    });
   };
   const label = t.assignee ? `Assigned to ${t.assigneeName}` : 'Unassigned';
   return (
@@ -276,7 +285,14 @@ function AssignMenu({ task: t, onAssign }: { task: BoardTask; onAssign: (who: As
         title={label}
       >
         {t.assignee ? (
-          <WhoMark who={t.assignee} emoji={t.assigneeEmoji} color={t.assigneeColor} size={20} />
+          <WhoMark
+            who={t.assignee}
+            emoji={t.assigneeEmoji}
+            picture={t.assigneePicture}
+            color={t.assigneeColor}
+            size={20}
+            project={t.projectId}
+          />
         ) : (
           <span className="grid size-5 place-items-center rounded-[7px] border border-dashed border-line-2 text-faint">
             <Icon name="user" size={10} />
@@ -286,7 +302,7 @@ function AssignMenu({ task: t, onAssign }: { task: BoardTask; onAssign: (who: As
       <DropdownContent align="end" className="min-w-48">
         <DropdownRadioGroup value={t.assignee} onValueChange={(v) => pick(String(v))}>
           <DropdownLabel>Assign to</DropdownLabel>
-          {assigneeChoices(people).map((c) => (
+          {assigneeChoices(people, t.projectId).map((c) => (
             <DropdownRadioItem key={c.value} value={c.value} icon={c.mark}>
               {c.label}
             </DropdownRadioItem>

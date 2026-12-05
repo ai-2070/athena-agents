@@ -16,7 +16,8 @@ import * as teams from '../teams.ts';
 import { streamRun } from '../uistream.ts';
 import { withPreview } from '../eve/preview.ts';
 import { exists, openWithShell } from '../util.ts';
-import { refuse } from './refuse.ts';
+import { refuse, refusing } from './refuse.ts';
+import * as pictures from '../agentpicture.ts';
 import { said, saidSomething } from './said.ts';
 import type { Agent, Chat } from '../../shared/types.ts';
 
@@ -36,6 +37,7 @@ export function deleteAgent(gone: Agent): void {
   const id = gone.id;
   engines.retireAgentSessions(id);
   agents.remove(id);
+  pictures.setAsidePicture(id);
   log('agent', `Deleted agent ${gone.name}`, { agentId: id });
   for (const wf of workflows.list()) {
     const steps = (wf.steps || []).filter((s) => !(s.type === 'agent' && s.agentId === id));
@@ -77,8 +79,17 @@ export const agentsRouter = os.router({
     return { ok: true as const };
   }),
   duplicate: os.duplicate.handler(({ input }) => {
-    const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = agentOf(input.id);
-    return library.newAgent({ ...rest, name: `${rest.name} (copy)` });
+    const a = agentOf(input.id);
+    const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = a;
+    return pictures.copyPicture(a, library.newAgent({ ...rest, name: `${rest.name} (copy)` }));
+  }),
+  setPicture: os.setPicture.handler(({ input }) => {
+    agentOf(input.id);
+    return refusing(() => pictures.setPicture(input.id, input.name, input.data));
+  }),
+  removePicture: os.removePicture.handler(({ input }) => {
+    agentOf(input.id);
+    return pictures.removePicture(input.id);
   }),
   exportClaude: os.exportClaude.handler(({ input }) => ({ file: library.exportToClaude(agentOf(input.id)) })),
   openWorkspace: os.openWorkspace.handler(async ({ input }) => {

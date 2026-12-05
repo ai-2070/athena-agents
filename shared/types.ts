@@ -212,6 +212,9 @@ export interface Agent {
   id: string;
   name: string;
   emoji: string;
+  /** A picture (PNG, JPG, WebP or GIF) shown instead of the emoji, which stays for text (set by the server, not by
+   *  saving the agent: server/agentpicture.ts). */
+  picture?: { ext: string; at: number } | null;
   color: string;
   specialty: string;
   description: string;
@@ -1892,6 +1895,7 @@ export type AgentTemplate = Omit<
   | 'lastModelAt'
   | 'pinned'
   | 'workspace'
+  | 'picture'
   | '_teamSkills'
   | '_autonomyCap'
 >;
@@ -2291,6 +2295,8 @@ export interface TaskComment {
 export interface BoardComment extends TaskComment {
   byName: string;
   byEmoji?: string;
+  /** an agent writer's picture, shown instead of its emoji */
+  byPicture?: Agent['picture'];
 }
 /** A board task as the board shows it: with its project and the names of who has it and who made it. The
  *  board's list carries only how many comments it has; the task's own page gets them. */
@@ -2303,6 +2309,8 @@ export interface BoardTask extends Omit<ProjectTask, 'comments'> {
   projectName: string;
   assigneeName: string;
   assigneeEmoji?: string;
+  /** an agent assignee's picture, shown instead of its emoji */
+  assigneePicture?: Agent['picture'];
   assigneeColor?: string;
   creatorName: string;
   /** who works on it, by name (with work) */
@@ -2324,6 +2332,8 @@ export interface OverviewSession {
   id: string;
   name: string;
   emoji?: string;
+  /** an agent's picture, shown instead of its emoji */
+  picture?: Agent['picture'];
   color?: string;
   /** an agent's engine (its mark) */
   engine?: EngineId;
@@ -2391,7 +2401,7 @@ export interface BoardDraftInput {
 export type BoardDraft = { kind: 'task'; title: string; description: string } | { kind: 'comment'; text: string };
 /** Who a project's tasks can go to (the new task window and the task page). */
 export interface BoardPeople {
-  agents: { id: string; name: string; emoji?: string; color?: string }[];
+  agents: { id: string; name: string; emoji?: string; picture?: Agent['picture']; color?: string }[];
   teams: { id: string; name: string }[];
 }
 

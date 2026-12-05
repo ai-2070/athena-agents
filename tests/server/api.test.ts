@@ -250,6 +250,21 @@ describe('API', () => {
     expect((await send('GET', `/api/workflows/${t.id}/mark`)).status).toBe(404);
   });
 
+  it("sends an agent's picture, also for a project that isn't open, and 404 without one", async () => {
+    const send = async (method: string, p: string, body?: unknown) =>
+      req(p, { method, headers: json, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const a = await (await send('POST', '/api/agents', { name: 'Picture Tester' })).json();
+    expect((await send('GET', `/api/agents/${a.id}/picture`)).status).toBe(404);
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const saved = await (await send('POST', `/api/agents/${a.id}/picture`, { name: 'me.png', data: png })).json();
+    expect(saved.picture).toMatchObject({ ext: 'png' });
+    expect((await send('GET', `/api/agents/${a.id}/picture`)).headers.get('content-type')).toBe('image/png');
+    const project = (await (await send('GET', '/api/projects')).json()).active.id as string;
+    expect((await send('GET', `/api/p/${project}/agents/${a.id}/picture`)).status).toBe(200);
+    expect((await send('GET', '/api/agents/nobody/picture')).status).toBe(404);
+  });
+
   it('makes and edits a routine that mentions an agent and a team', async () => {
     // its own agent and team, so this test runs on its own too
     const post = async (p: string, body: unknown) =>

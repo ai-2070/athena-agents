@@ -5,12 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 /** The routes server/index.ts keeps, and why. */
 const KEEP = [
-  // files: a project's pictures and model, a task's file, a team's picture, any file the page may show
+  // files: a project's pictures and model, a task's file, a team's and an agent's picture, any file the page may show
   'GET /api/projects/:id/logo',
   'GET /api/projects/:id/background',
   'GET /api/projects/:id/model',
   'GET /api/task-board-file/:projectId/:id',
   'GET /api/workflows/:id/mark',
+  'GET /api/agents/:id/picture',
   'GET /api/file',
   // a backup file as the body
   'POST /api/backups/restore',

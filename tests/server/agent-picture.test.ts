@@ -1,0 +1,206 @@
+// An agent's picture instead of its emoji: checked when it comes in, one file per agent, copied with a copy of the
+// agent, set aside with a deleted agent (and back with it), kept through History, and carried by backups, clones and the project folder.
+import fs from 'node:fs';
+import http from 'node:http';
+import type net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { handleRpc } from '../../server/rpc.ts';
+import { agents, projectData, setActiveProject, withProject, workflows } from '../../server/store.ts';
+import { newAgent } from '../../server/library.ts';
+import { copyPicture, pictureFile, removePicture, setPicture } from '../../server/agentpicture.ts';
+import { cloneTeam, saveAgentPreset } from '../../server/presets.ts';
+import { historyOf, restoreVersion, undelete } from '../../server/history.ts';
+import { createProject } from '../../server/projects.ts';
+import { cloneProject } from '../../server/backup.ts';
+import * as sync from '../../server/projectsync.ts';
+import type { Team } from '../../shared/types.ts';
+
+// a real 1×1 PNG, and the start of a real GIF
+const PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const GIF = `data:image/gif;base64,${Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(20)]).toString('base64')}`;
+const files = (id: string) => fs.readdirSync(projectData('agent-pictures')).filter((f) => f.startsWith(`${id}.`));
+
+let base = '';
+const server = http.createServer(async (req, res) => {
+  if (!(await handleRpc(req, res, '/api'))) res.writeHead(404).end();
+});
+beforeAll(async () => {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+});
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+const send = async (method: string, p: string, body?: unknown) => {
+  const r = await fetch(base + p, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: r.status, json: (await r.json()) as Record<string, unknown> };
+};
+
+describe("an agent's picture", () => {
+  it('saves a picture or a GIF, one at a time, and keeps the emoji', () => {
+    const a = newAgent({ name: 'Painter', emoji: '🎨' });
+    const pic = setPicture(a.id, 'me.png', PNG);
+    expect(pic.picture).toMatchObject({ ext: 'png' });
+    expect(pic.emoji).toBe('🎨');
+    expect(pictureFile(pic)).toBe(path.join(projectData('agent-pictures'), `${a.id}.png`));
+    const gif = setPicture(a.id, 'Wave.GIF', GIF);
+    expect(gif.picture).toMatchObject({ ext: 'gif' });
+    // the PNG went when the GIF came
+    expect(files(a.id)).toEqual([`${a.id}.gif`]);
+  });
+
+  it('checks the name and what is really in the file', () => {
+    const a = newAgent({ name: 'Checker' });
+    expect(() => setPicture(a.id, 'x.svg', 'data:image/svg+xml;base64,PHN2Zy8+')).toThrow(/Pick a picture/);
+    expect(() => setPicture(a.id, 'x.glb', PNG)).toThrow(/Pick a picture/);
+    expect(() =>
+      setPicture(a.id, 'x.png', `data:image/png;base64,${Buffer.from('<svg onload="x"/>').toString('base64')}`),
+    ).toThrow(/isn't a real \.png/);
+    expect(() => setPicture(a.id, 'x.gif', PNG)).toThrow(/isn't a real \.gif/);
+    expect(() => setPicture(a.id, 'x.png', 'not a data url')).toThrow(/read that file/);
+    const big = Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(5 * 1024 * 1024)]);
+    expect(() => setPicture(a.id, 'big.gif', `data:image/gif;base64,${big.toString('base64')}`)).toThrow(/too big/);
+    expect(() => setPicture('nobody', 'x.png', PNG)).toThrow(/No such agent/);
+    expect(agents.get(a.id)?.picture ?? null).toBeNull();
+  });
+
+  it('goes back to the emoji when removed', () => {
+    const a = newAgent({ name: 'Remover' });
+    setPicture(a.id, 'me.png', PNG);
+    const back = removePicture(a.id);
+    expect(back.picture).toBeNull();
+    expect(pictureFile(back)).toBeNull();
+    expect(files(a.id)).toEqual([]);
+  });
+
+  it('never reaches a file outside the agent-pictures folder', () => {
+    expect(() => pictureFile({ id: '../secrets', picture: { ext: 'png', at: 1 } })).toThrow(/No such agent/);
+    expect(() => pictureFile({ id: '..', picture: { ext: 'png', at: 1 } })).toThrow(/No such agent/);
+    expect(pictureFile({ id: 'x', picture: { ext: 'exe', at: 1 } })).toBeNull();
+  });
+
+  it('is copied with a copy of the agent, and a preset leaves it out', () => {
+    const a = newAgent({ name: 'Original' });
+    setPicture(a.id, 'me.png', PNG);
+    const copy = copyPicture(agents.get(a.id)!, newAgent({ name: 'Copy' }));
+    expect(copy.picture).toMatchObject({ ext: 'png' });
+    expect(pictureFile(copy)).not.toBe(pictureFile(agents.get(a.id)!));
+    // copying its team with its agents
+    const t = workflows.save({ name: 'Crew', members: [a.id], lead: a.id, steps: [] } as Partial<Team>);
+    const teamCopy = cloneTeam(t.id, { withAgents: true });
+    const member = agents.get(teamCopy.members[0])!;
+    expect(member.id).not.toBe(a.id);
+    expect(pictureFile(member)).not.toBeNull();
+    // (a preset is used in any project: it has no file to point at)
+    const preset = saveAgentPreset(a.id);
+    expect('picture' in preset.agent).toBe(false);
+  });
+});
+
+describe("an agent's picture and its History", () => {
+  it('stays as it is now when an earlier version is put back', () => {
+    // a version from before it had a picture
+    const a = newAgent({ name: 'Before' });
+    agents.save({ ...agents.get(a.id)!, name: 'After' });
+    setPicture(a.id, 'me.gif', GIF);
+    restoreVersion('agent', a.id, historyOf('agent', a.id).versions[0].id);
+    expect(agents.get(a.id)?.name).toBe('Before');
+    expect(pictureFile(agents.get(a.id)!)).toBe(path.join(projectData('agent-pictures'), `${a.id}.gif`));
+    // a version from when it had another picture (whose file has gone)
+    const b = newAgent({ name: 'Png' });
+    setPicture(b.id, 'me.png', PNG);
+    agents.save({ ...agents.get(b.id)!, name: 'Png renamed' });
+    setPicture(b.id, 'me.gif', GIF);
+    restoreVersion('agent', b.id, historyOf('agent', b.id).versions[0].id);
+    expect(agents.get(b.id)?.picture).toMatchObject({ ext: 'gif' });
+    expect(pictureFile(agents.get(b.id)!)).not.toBeNull();
+  });
+
+  it('comes back with a deleted agent brought back', async () => {
+    const a = newAgent({ name: 'Returning' });
+    setPicture(a.id, 'me.png', PNG);
+    await send('DELETE', `/api/agents/${a.id}`);
+    expect(files(a.id)).toEqual([]);
+    undelete('agent', a.id);
+    const back = agents.get(a.id)!;
+    expect(back.picture).toMatchObject({ ext: 'png' });
+    expect(pictureFile(back)).not.toBeNull();
+    expect(fs.existsSync(path.join(projectData('agent-pictures'), 'deleted', `${a.id}.png`))).toBe(false);
+  });
+
+  it('is left off when the set-aside file has gone', async () => {
+    const a = newAgent({ name: 'Lost' });
+    setPicture(a.id, 'me.png', PNG);
+    await send('DELETE', `/api/agents/${a.id}`);
+    fs.rmSync(path.join(projectData('agent-pictures'), 'deleted', `${a.id}.png`));
+    undelete('agent', a.id);
+    expect(agents.get(a.id)?.picture ?? null).toBeNull();
+  });
+});
+
+describe("an agent's picture over oRPC", () => {
+  it('comes only from its own route, and is refused in plain words when it is wrong', async () => {
+    const a = newAgent({ name: 'Routed' });
+    // saving the agent can't make it point at a file
+    const spoof = await send('PUT', `/api/agents/${a.id}`, { picture: { ext: 'png', at: 1 } });
+    expect(spoof.json.picture ?? null).toBeNull();
+    expect(
+      await send('POST', `/api/agents/${a.id}/picture`, { name: 'bad.png', data: 'data:image/png;base64,AAAA' }),
+    ).toEqual({
+      status: 400,
+      json: { error: "That file isn't a real .png." },
+    });
+    expect(
+      (await send('POST', `/api/agents/${a.id}/picture`, { name: 'me.png', data: PNG })).json.picture,
+    ).toMatchObject({
+      ext: 'png',
+    });
+    // a save afterwards keeps it
+    expect((await send('PUT', `/api/agents/${a.id}`, { name: 'Renamed' })).json.picture).toMatchObject({ ext: 'png' });
+    expect((await send('DELETE', `/api/agents/${a.id}/picture`)).json.picture).toBeNull();
+    expect((await send('DELETE', '/api/agents/nobody/picture')).status).toBe(404);
+  });
+
+  it('is copied by Duplicate and set aside when the agent is deleted', async () => {
+    const a = newAgent({ name: 'Twin' });
+    setPicture(a.id, 'me.png', PNG);
+    const copy = (await send('POST', `/api/agents/${a.id}/duplicate`)).json as { id: string };
+    expect(pictureFile(agents.get(copy.id)!)).not.toBeNull();
+    await send('DELETE', `/api/agents/${a.id}`);
+    expect(files(a.id)).toEqual([]);
+    expect(files(copy.id)).toEqual([`${copy.id}.png`]);
+  });
+});
+
+describe("a project's agent pictures", () => {
+  const folder = (name: string) => path.join(os.homedir(), 'agent-pictures', name);
+
+  it('go into a clone (a backup restored)', async () => {
+    const p = await createProject({ name: 'Faces', mode: 'new', folder: folder('faces') });
+    const a = newAgent({ name: 'Face' });
+    setPicture(a.id, 'me.gif', GIF);
+    const copy = (await cloneProject(p.id, 'Faces copy')).project;
+    const theirs = withProject(copy, () => agents.get(a.id)!);
+    expect(theirs.picture).toMatchObject({ ext: 'gif' });
+    expect(withProject(copy, () => pictureFile(theirs))).not.toBeNull();
+  });
+
+  it('come along with a copied project folder', async () => {
+    const src = folder('faces-a');
+    const p = await createProject({ name: 'Faces A', mode: 'new', folder: src });
+    const a = newAgent({ name: 'Folder face' });
+    setPicture(a.id, 'me.png', PNG);
+    sync.saveProject(p.id);
+    const dst = folder('faces-b');
+    fs.cpSync(src, dst, { recursive: true });
+    const b = await createProject({ name: 'Faces B', mode: 'existing', folder: dst });
+    sync.restoreInto(b.id, dst);
+    setActiveProject(b.id);
+    expect(pictureFile(agents.get(a.id)!)).not.toBeNull();
+  });
+});

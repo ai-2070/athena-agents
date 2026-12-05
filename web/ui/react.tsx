@@ -1,9 +1,11 @@
 // What a React page needs from the rest of the app: a place to mount, the live app state, and icons.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DependencyList, ReactNode } from 'react';
 import { createAppRoot } from './root.tsx';
 import { h, mount, onEvent, onState, state } from '../core.ts';
 import { release } from '../release.ts';
+import { agentPictureUrl, PICTURE_CLASS } from '../agentface.ts';
+import type { FaceOf } from '../agentface.ts';
 import type { AppState, ServerEvent } from '../../shared/types.ts';
 
 /** Draws a React page into the router's page element. unmount() when you leave the page. */
@@ -131,14 +133,59 @@ export function ProjectScoped({ children }: { children: ReactNode }) {
   return <Fragment key={project}>{children}</Fragment>;
 }
 
-/** An agent's round badge: its emoji on its colour (the plain-DOM avatar()). */
-export function Avatar({ agent, lg = false }: { agent: { color?: string; emoji?: string }; lg?: boolean }) {
+/** What goes in an agent's badge: its picture, filling the badge (which crops it), or its emoji. The emoji comes
+ *  back if the picture won't load. project: for an agent of a project that isn't open (an Overview pane). */
+export function AgentFace({
+  agent,
+  fallback = '🤖',
+  project,
+}: {
+  agent: FaceOf;
+  fallback?: ReactNode;
+  project?: string | null;
+}) {
+  const src = agentPictureUrl(agent, project);
+  const [broken, setBroken] = useState<string | null>(null);
+  if (!src || broken === src) return <>{agent.emoji || fallback}</>;
+  return <img src={src} alt="" draggable={false} className={PICTURE_CLASS} onError={() => setBroken(src)} />;
+}
+
+/** An agent's small mark in a list or menu row: its emoji in `className`, or its picture in a little rounded square
+ *  of the same width (the plain-DOM agentGlyph()). */
+export function AgentGlyph({
+  agent,
+  className = 'w-3.5 flex-none text-center',
+  project,
+}: {
+  agent: FaceOf;
+  className?: string;
+  project?: string | null;
+}) {
+  const pic = !!agentPictureUrl(agent, project);
+  return (
+    <span className={pic ? 'inline-block size-3.5 flex-none overflow-hidden rounded-[4px]' : className}>
+      <AgentFace agent={agent} project={project} />
+    </span>
+  );
+}
+
+/** An agent's round badge: its picture or emoji on its colour (the plain-DOM avatar()).
+ *  project: for an agent of a project that isn't open (an Overview pane). */
+export function Avatar({
+  agent,
+  lg = false,
+  project,
+}: {
+  agent: FaceOf & { color?: string };
+  lg?: boolean;
+  project?: string | null;
+}) {
   return (
     <div
       className={`avatar${lg ? ' lg' : ''}`}
       style={{ '--agent-color': agent.color || 'var(--color-accent)' } as CSSProperties}
     >
-      {agent.emoji || '🤖'}
+      <AgentFace agent={agent} project={project} />
     </div>
   );
 }

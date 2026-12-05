@@ -10,6 +10,7 @@ import type { ToastKind } from './ui/overlays.tsx';
 import { CHIPS_CLASS, buttonClass, chipClass, pillClass } from './ui/classes.ts';
 import { zoomView } from './zoomview.ts';
 import { slideSegment } from './segmotion.ts';
+import { agentFace } from './agentface.ts';
 
 // ---------- API ----------
 // Requests live in web/client/; pages keep importing them from here.
@@ -585,11 +586,12 @@ export function engineBadge(
   return h('span', { class: pillClass('dim') }, `${label}${extra}`);
 }
 
-export function avatar(agent: Partial<Pick<Agent, 'color' | 'emoji'>>, lg = false): HTMLDivElement {
+/** An agent's round badge: its picture or emoji on its colour (the React Avatar). */
+export function avatar(agent: Partial<Pick<Agent, 'id' | 'color' | 'emoji' | 'picture'>>, lg = false): HTMLDivElement {
   return h(
     `div.avatar${lg ? '.lg' : ''}`,
     { style: { '--agent-color': agent.color || 'var(--color-accent)' } },
-    agent.emoji || '🤖',
+    agentFace(agent),
   );
 }
 

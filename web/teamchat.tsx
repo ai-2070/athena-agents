@@ -598,7 +598,7 @@ const Message = memo(function Message({
     >
       <div className={m.from === 'user' ? 'sr-only' : WHO}>
         {author ? (
-          <Avatar agent={author} />
+          <Avatar agent={author} project={project} />
         ) : brain ? (
           <div className="avatar bg-accent/10 text-accent">
             <Icon name="brain" size={14} />
@@ -697,7 +697,7 @@ function LiveTurn({ agentId, chatId }: { agentId: string; chatId: string }) {
     <div className={MSG_LIVE}>
       <div className={WHO}>
         {a ? (
-          <Avatar agent={a} />
+          <Avatar agent={a} project={projectId} />
         ) : (
           <div className="avatar">
             <Icon name="bot" size={14} />
@@ -1299,7 +1299,7 @@ function TeamChat({
                 onMouseDown={(e) => (e.preventDefault(), pick(o))}
               >
                 {o.a ? (
-                  <Avatar agent={o.a} />
+                  <Avatar agent={o.a} project={projectId} />
                 ) : o.t ? (
                   <div className={TEAM_AV} style={{ '--team-color': o.t.color || 'var(--color-ice)' } as CSSProperties}>
                     {o.t.mark || '#'}

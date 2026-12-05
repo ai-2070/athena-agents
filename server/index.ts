@@ -32,6 +32,7 @@ import * as comfy from './comfyui.ts';
 import * as mcp from './mcp.ts';
 import * as social from './social.ts';
 import * as teamMarks from './teammark.ts';
+import * as agentPictures from './agentpicture.ts';
 import * as taskBoard from './taskboard.ts';
 import * as boardWork from './boardwork.ts';
 import { taskFilePath } from './boardfiles.ts';
@@ -341,6 +342,13 @@ function sendPdf(res: http.ServerResponse, p: string) {
 get('/api/workflows/:id/mark', async ({ id }, _b, _q, res) => {
   const f = teamMarks.markFile(need(workflows.get(id)));
   if (!f) throw new HttpError(404, 'No picture or model');
+  sendFileSafely(res, f);
+  return undefined;
+});
+// an agent's picture, instead of its emoji
+get('/api/agents/:id/picture', async ({ id }, _b, _q, res) => {
+  const f = agentPictures.pictureFile(need(agents.get(id)));
+  if (!f) throw new HttpError(404, 'No picture');
   sendFileSafely(res, f);
   return undefined;
 });
