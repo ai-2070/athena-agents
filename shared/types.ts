@@ -1041,7 +1041,8 @@ export interface Chat {
   rich?: boolean;
   /** When the agent's MEMORY.md had last changed as of its last run here (see engines/index.ts). */
   memoryAt?: number;
-  /** Vector memories already sent to its engine session (not sent again until the session starts over). */
+  /** Vector memories already sent to its engine session (not sent again until the session starts over, or the
+   *  memory's text changes): "<id>#<text hash>". */
   recalled?: { session: string | null; ids: string[] };
   /** A fingerprint of the instructions its session last got (the Brain on Codex, Hermes or OpenClaw, which hear them
    *  only when a session starts: changed ones are sent with the next message). */

@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { activeProject } from '../store.ts';
+import { activeProject, log } from '../store.ts';
 import { dataPath, noLinksBelow } from '../util.ts';
 import { embed, embedder, embedderId } from './embed.ts';
 import { isLive, listOwners, readRecords } from './records.ts';
@@ -349,6 +349,16 @@ export async function rebuildIndex(pid: string): Promise<void> {
 export function markIndexStale(pid: string): void {
   const index = indexes.get(pid);
   if (index) index.stale = true;
+}
+
+/** A search on this index threw. Closed meanwhile: nothing to do. Still open: it is broken (a damaged file, a disk
+ *  error), so it is closed and Settings says why; it opens again (made anew if its file is damaged) when next needed. */
+export function indexFailed(index: ProjectIndex, e: unknown): void {
+  if (indexes.get(index.pid) !== index) return;
+  closeIndex(index.pid);
+  const why = e instanceof Error ? e.message : String(e);
+  broken.set(index.pid, `The search index failed (${why}); searches use words only until it opens again.`);
+  log('error', `Vector memory's search index failed: ${why}`);
 }
 
 /** Closes the project's index (before its data folder is replaced or removed: Windows locks open files). */

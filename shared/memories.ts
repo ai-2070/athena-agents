@@ -1,7 +1,7 @@
 // Vector memory's limits and names both sides use (server/memories/, web/memories.tsx).
 import type { Agent, MemoryCategory } from './types.ts';
 
-/** The most one memory may hold, in characters. */
+/** The most one memory may hold, in UTF-16 code units (what `.length` and a text box's maxLength count). */
 export const MEMORY_TEXT_MAX = 500;
 
 export const MEMORY_CATEGORIES: readonly MemoryCategory[] = [

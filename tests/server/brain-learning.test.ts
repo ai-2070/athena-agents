@@ -13,6 +13,11 @@ import type { Chat } from '../../shared/types.ts';
 // (an Error makes the model fail; a promise is an answer that comes when it resolves)
 const answers: (string | Error | Promise<string>)[] = [];
 const asked: { system: string; user: string }[] = [];
+// vector memory's model as a fake (only loaded once a test turns vector memory on)
+vi.mock('../../server/memories/onnx.ts', async (original) => ({
+  ...(await original<typeof import('../../server/memories/onnx.ts')>()),
+  loadOnnxEmbedder: async () => (await import('./memory-fake.ts')).fakeEmbedder(),
+}));
 vi.mock('../../server/brainrun.ts', async (orig) => ({
   ...(await orig<typeof import('../../server/brainrun.ts')>()),
   runBrain: (await import('./brain-fake.ts')).thinkingBrain,
@@ -218,5 +223,31 @@ describe('review fixes', () => {
     await Promise.all([first, second, third]);
     // the first job, then the second: not a third review alongside
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe("the review and the Brain's vector memory", () => {
+  it('brings what the Brain remembers about the work, fenced, only while the project has it on', async () => {
+    const memories = await import('../../server/memories/memories.ts');
+    saveSettings({ brainSkills: [skills.SELF_IMPROVEMENT] });
+    const pid = activeProject().id;
+    await memories.setProjectMemory(true);
+    await memories.saveMemory('brain', 'Product shots for the client are rendered at 4K.', { by: 'brain' });
+    await memories.saveMemory('brain', 'The cat is called Miso.', { by: 'brain' });
+    const a = newAgent({ name: 'Shooter' });
+    asked.length = 0;
+    noteFinishedRun(a.id, finishedChat(a.id, 6).id);
+    await flushLearning(pid);
+    expect(asked[0].user).toMatch(
+      /WHAT YOU REMEMBER[^\n]*\n<recalled-memories>\n- \[other\] Product shots for the client are rendered at 4K\.[^\n]*\n<\/recalled-memories>/,
+    );
+    expect(asked[0].user).not.toContain('Miso');
+
+    await memories.setProjectMemory(false);
+    asked.length = 0;
+    noteFinishedRun(a.id, finishedChat(a.id, 6).id);
+    await flushLearning(pid);
+    expect(asked[0].user).not.toContain('WHAT YOU REMEMBER');
+    expect(asked[0].user).not.toContain('4K');
   });
 });

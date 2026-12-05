@@ -46,7 +46,7 @@ import {
 } from './versions.ts';
 import type { Version } from './versions.ts';
 import { cleanMemoryVersion, isMemoryOwner, putMemory } from './memory.ts';
-import { putRecords } from './memories/records.ts';
+import { agentOwnerOf, putRecords } from './memories/records.ts';
 import { closeIndex } from './memories/sqlite.ts';
 import type { Preset } from './presets.ts';
 import { getWorld, newWorld, worldDir } from './voxel/store.ts';
@@ -118,7 +118,8 @@ const VECTOR_MEMORY_PATH = /^(brain|(agents|teams)\/([\w.-]{1,80}))\.json$/;
 const vectorMemoryOwner = (p: string): string | null => {
   const m = VECTOR_MEMORY_PATH.exec(p);
   if (!m || m[3]?.startsWith('.')) return null;
-  return m[1] === 'brain' ? 'brain' : m[2] === 'teams' ? `team:${m[3]}` : (m[3] ?? null);
+  // (agents/brain.json isn't the Brain's)
+  return m[1] === 'brain' ? 'brain' : m[2] === 'teams' ? `team:${m[3]}` : m[3] ? agentOwnerOf(m[3]) : null;
 };
 // Files from the project folder that go in: the brief and the notes, not the whole folder (it can be a big repo)
 const BRAIN_FILES = ['PROJECT.md', 'BRAIN.md'];

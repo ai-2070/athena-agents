@@ -1083,7 +1083,7 @@ export function startRun(
       }
       if (sentNow) {
         const session = cli ? chat.sessionId : eveInput ? eveSessionKey(eveInput.bindingId) : null;
-        noteSent(chat, session, compacted ? [] : sentBefore, sentNow.memories);
+        noteSent(chat, session, compacted ? [] : sentBefore, sentNow);
       }
       // (what it wrote to its own memory meanwhile, it knows)
       if (memoryAt) chat.memoryAt = memoryStamp(agent.id);

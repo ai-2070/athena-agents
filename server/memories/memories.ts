@@ -173,7 +173,13 @@ export async function saveMemory(owner: string, text: unknown, opts: SaveOptions
   if (vector) {
     const index = await openIndex(pid);
     const near = index ? vectorSearch(index, [owner], vector, 1)[0] : undefined;
-    if (near && near.score >= SAME_FACT && records.some((r) => r.id === near.id && isLive(r)))
+    // (a correction close to the fact it replaces is still kept: the old one is marked replaced below)
+    if (
+      near &&
+      near.score >= SAME_FACT &&
+      !opts.replaces?.includes(near.id) &&
+      records.some((r) => r.id === near.id && isLive(r))
+    )
       return { record: refresh(owner, readRecords(owner, pid), near.id, Date.now(), pid), status: 'same' };
   }
   const fresh = readRecords(owner, pid);
@@ -298,6 +304,7 @@ export async function restoreMemory(owner: string, id: string, pid?: string): Pr
 export async function moveToMemoryMd(owner: string, id: string, pid?: string): Promise<MemoryRecord> {
   if (owner.startsWith('team:')) throw fail('A team has no MEMORY.md: only agents and the Brain do.');
   const r = getMemory(owner, id, pid);
+  if (!isLive(r)) throw fail('That memory was forgotten or replaced: restore it first.');
   const { addToMemory } = await import('../memory.ts');
   addToMemory(owner, r.text, pid);
   return forgetMemory(owner, id, pid);

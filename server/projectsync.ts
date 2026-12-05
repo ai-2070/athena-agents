@@ -45,7 +45,7 @@ import {
 } from './skills.ts';
 import type { SkillVersionItem } from './skills.ts';
 import { cleanMemoryVersion, isMemoryOwner, putMemory, MEMORY_FILE, MEMORY_MAX } from './memory.ts';
-import { isOwner as isVectorMemoryOwner, putRecords } from './memories/records.ts';
+import { agentOwnerOf, isOwner as isVectorMemoryOwner, putRecords } from './memories/records.ts';
 import { markIndexStale } from './memories/sqlite.ts';
 import { clearKnowledgeCache } from './knowledge.ts';
 import type { Version } from './versions.ts';
@@ -557,8 +557,11 @@ function restoreVectorMemory(folder: string, id: string): number {
     if (putRecords(id, owner, readJSON<unknown>(file, null))) n++;
   };
   one('brain', 'brain.json');
-  for (const name of jsonFiles(savedPath(folder, 'vector-memory', 'agents') || ''))
-    one(name.slice(0, -5), 'agents', name);
+  for (const name of jsonFiles(savedPath(folder, 'vector-memory', 'agents') || '')) {
+    // (agents/brain.json or agents/team:x.json would write over the Brain's or a team's)
+    const owner = agentOwnerOf(name.slice(0, -5));
+    if (owner) one(owner, 'agents', name);
+  }
   for (const name of jsonFiles(savedPath(folder, 'vector-memory', 'teams') || ''))
     one(`team:${name.slice(0, -5)}`, 'teams', name);
   // (an index open on the project takes them before it is next searched)

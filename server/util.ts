@@ -741,11 +741,17 @@ export async function settledWithin(promises: readonly (Promise<unknown> | undef
   }
 }
 
-// One word that looks like a key, token or password: long, with letters and digits, or a known key prefix.
-const KEYISH = /^(?=.*\d)(?=.*[a-z])[\w+=~.-]{20,}$/i;
-const KEY_PREFIX = /^(sk|pk|rk|ghp|gho|ghs|github_pat|glpat|xox[abpr]|AKIA|AIza|hf|ya29)[-_.]?[\w-]{8,}/;
+// One word that looks like a key, token or password: a long unbroken run of letters and digits (- . / only join runs,
+// so model ids, UUIDs and paths aren't keys, while a JWT's long parts are), a long base64 key (mixed case and digits,
+// slashes allowed, as AWS secret keys have), or a known key prefix with a digit after it (the short prefixes need a
+// separator: "skyscrapers2020" isn't a key).
+const KEYISH = /^(?=.*\d)(?=.*[a-z])[\w+=~]{20,}$/i;
+const BASE64ISH = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9+/]{30,}={0,2}$/;
+const KEY_PREFIX =
+  /^(?:(?:sk|pk|rk|hf)[-_]|(?:ghp|gho|ghs|github_pat|glpat|xox[abpr]|AKIA|AIza|ya29)[-_.]?)(?=[\w-]*\d)[\w-]{8,}/;
 /** One token (no spaces) that looks like a secret. For text, check each word. */
-export const looksSecret = (s: string): boolean => KEYISH.test(s) || KEY_PREFIX.test(s);
+export const looksSecret = (s: string): boolean =>
+  KEY_PREFIX.test(s) || BASE64ISH.test(s) || s.split(/[./-]/).some((p) => KEYISH.test(p));
 
 /** One "bytes=a-b" range of a file of this size; null for the whole file (no range, or one we don't serve). */
 export function byteRange(

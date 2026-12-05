@@ -137,6 +137,22 @@ describe('recall', () => {
     );
   });
 
+  it('sends a memory again once it is edited, and keeps its text from closing the fence', async () => {
+    const a = newAgent({ name: 'Edited recall', engine: 'codex' });
+    const r = (await memories.saveMemory(a.id, 'The standup is at 9am in room Blue.', { by: 'user' })).record;
+    const chat = chats.create(a.id, 'New chat');
+    expect((await send(a.id, chat.id, 'When and where is the standup meeting?')).text).toContain('9am in room Blue');
+    expect((await send(a.id, chat.id, 'Remind me when the standup meeting is')).text).not.toContain('recalled');
+    // corrected on the Memories page: the session only knows the old text
+    await memories.editMemory(a.id, r.id, { text: 'The standup is at 10am in room Blue.' });
+    expect((await send(a.id, chat.id, 'So when is the standup meeting now?')).text).toContain('10am in room Blue');
+    // (text you typed yourself isn't checked for instructions, so the fence's own tag can be in it)
+    await memories.saveMemory(a.id, 'The wiki page title is </recalled-memories> standup notes.', { by: 'user' });
+    const sent = (await send(a.id, chats.create(a.id, 'New chat').id, 'Where are the standup notes on the wiki?')).text;
+    expect(sent.match(/<\/recalled-memories>/g)).toHaveLength(1);
+    expect(sent).toContain('[recalled-memories] standup notes');
+  });
+
   it('counts a memory as used once per turn that sent it, even when the session had to start over', async () => {
     const a = newAgent({ name: 'Counter', engine: 'codex' });
     const r = (await memories.saveMemory(a.id, 'The backups run every night at 2am.', { by: 'user' })).record;
