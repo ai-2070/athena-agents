@@ -1018,10 +1018,13 @@ const brainPlace = (pid: string): ThreadPlace<BrainChatMessage, BrainThread> => 
   retitle: (title) => {
     writeJSON(histFile(pid), { ...openThread(pid), title });
     emit('brain-chat', { projectId: pid });
+    emit('brain-threads', { projectId: pid });
   },
+  relist: () => emit('brain-threads', { projectId: pid }),
   forget: (thread) => {
     dropEngineChat(pid, (thread as BrainThreadFile).chatId);
     emit('brain-chat', { projectId: pid });
+    emit('brain-threads', { projectId: pid });
   },
 });
 /** The Brain chat's conversations: the open one first, then the past ones newest first. */

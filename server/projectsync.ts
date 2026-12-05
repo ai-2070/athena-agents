@@ -758,6 +758,7 @@ const WATCH = new Set([
   'memory',
   'memories',
   'brain-chat',
+  'brain-threads',
   'chats',
   'skills',
 ]);

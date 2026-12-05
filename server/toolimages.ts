@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ensureDir } from './util.ts';
+import { ensureDir, noLinksBelow } from './util.ts';
 import { projectData } from './store.ts';
 import type { ChatItem } from '../shared/types.ts';
 
@@ -195,12 +195,17 @@ export function copyToolImages(agentId: string, fromChat: string, toChat: string
   const wanted = new Set(
     items.flatMap((it) => (it.type === 'tool' ? (it.images || []).flatMap((src) => nameOf(src) ?? []) : [])),
   );
+  // (no link anywhere on the way, the chats' folders included: a linked folder would read or write outside)
+  const root = projectData('tool-images');
   const copied = new Set<string>();
   for (const name of wanted)
     try {
       const file = path.join(from, name);
-      if (!fs.lstatSync(file).isFile()) continue;
-      fs.copyFileSync(file, path.join(ensureDir(to), name));
+      if (!fs.lstatSync(file).isFile() || !noLinksBelow(root, file)) continue;
+      const into = path.join(to, name);
+      if (!noLinksBelow(root, into)) continue;
+      ensureDir(to);
+      fs.copyFileSync(file, into);
       copied.add(name);
     } catch {
       /* gone, a full disk or the like: that picture keeps pointing to the first chat's copy */

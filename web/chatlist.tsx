@@ -34,6 +34,8 @@ export interface ChatListProps {
   end?: ReactNode;
   /** Goes up each time another chat is shown (New chat, or one opened from another tab): the list closes. */
   switched?: number;
+  /** Goes up when the chats changed in another tab (one renamed or deleted): an open list loads them again. */
+  relisted?: number;
 }
 
 // a search box once there are more than this
@@ -72,6 +74,10 @@ export function TasksAndChats({
   useEffect(() => {
     if (chats.switched) setShown((s) => (s === 'chats' ? null : s));
   }, [chats.switched]);
+  useEffect(() => {
+    if (chats.relisted && open) reload();
+    // (only when it changed: opening it loads it anyway)
+  }, [chats.relisted]);
 
   // empty chats aren't listed, except the open one (so you can see where you are); it comes first, then the newest
   const listed = (items || [])

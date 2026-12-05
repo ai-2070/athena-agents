@@ -67,7 +67,7 @@ vi.mock('../../server/util.ts', async (orig) => {
   };
 });
 
-const { createTerminal, closeAll, closeTerminal, listTerminals, syncTerminal } =
+const { createTerminal, closeAll, closeTerminal, listTerminals, syncChatTerminal, syncTerminal } =
   await import('../../server/terminals.ts');
 const { addTranscript } = await import('../../server/claude-transcript.ts');
 const { startRun } = await import('../../server/engines/index.ts');
@@ -196,6 +196,25 @@ describe("a Claude Code agent's terminal opened from its chat", () => {
       'user: one more',
       'tool: Bash',
     ]);
+  });
+
+  it('brings what was said in it into its chat when asked by the chat (a fork), and keeps going', async () => {
+    const agent = coder();
+    const other = coder();
+    const id = '44444444-4444-4444-8444-444444444444';
+    write(id, you('in the chat'));
+    const chat = chatWith(agent.id, id, [{ type: 'user', text: 'in the chat' }]);
+    const t = await createTerminal({ kind: 'agent', agent, chat });
+    write(id, you('in the terminal'), it_([{ type: 'text', text: 'terminal answer' }]));
+    // (another agent's chat id is no way in)
+    expect(syncChatTerminal(other.id, chat.id)).toBe(false);
+    expect(syncChatTerminal(agent.id, chat.id)).toBe(true);
+    expect(said(chats.get(agent.id, chat.id)!.items)).toEqual([
+      'user: in the chat',
+      'user: in the terminal',
+      'assistant: terminal answer',
+    ]);
+    expect(listTerminals().find((x) => x.id === t.id)).toMatchObject({ chatId: chat.id, exited: false });
   });
 
   it('a message sent in the chat takes the conversation back: the terminal ends and the chat resumes it', async () => {

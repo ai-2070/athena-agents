@@ -216,6 +216,25 @@ describe('the earlier chats beside the tasks', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('loads an open list again when the chats changed in another tab (one renamed)', async () => {
+    let title = 'Old name';
+    const load = vi.fn(async () => [item('now', 'Open', { open: true }), item('c1', title)]);
+    const chats: ChatListProps = { load, onOpen: () => {}, onRemove: async () => true };
+    const host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    act(() => root.render(<TasksAndChats tasks={{ view: 'brain' }} chats={{ ...chats, relisted: 0 }} />));
+    // (a closed list isn't loaded: opening it does that)
+    act(() => root.render(<TasksAndChats tasks={{ view: 'brain' }} chats={{ ...chats, relisted: 1 }} />));
+    expect(load).not.toHaveBeenCalled();
+    await openList();
+    expect(rows()[1]).toContain('Old name');
+    title = 'New name';
+    act(() => root.render(<TasksAndChats tasks={{ view: 'brain' }} chats={{ ...chats, relisted: 2 }} />));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(rows()[1]).toContain('New name');
+  });
+
   it('has a search box once the list is long', async () => {
     draw({
       items: [
@@ -344,6 +363,19 @@ describe("a team's chats", () => {
       'Each agent also forgets it, and it stops the team’s work.',
     );
     await confirm('Cancel');
+  });
+
+  it('loads an open list of chats again when one was renamed or deleted in another tab', async () => {
+    const el = await draw();
+    chatsList = [{ id: 't-old', title: 'Old name', count: 2, createdAt: 0, updatedAt: Date.now(), open: false }];
+    await act(async () => el.querySelector<HTMLButtonElement>('.chat-list-toggle')!.click());
+    await settle();
+    expect(el.querySelector('.chat-list')!.textContent).toContain('Old name');
+    chatsList = [{ id: 't-old', title: 'New name', count: 2, createdAt: 0, updatedAt: Date.now(), open: false }];
+    await teamEvent({ kind: 'threads' });
+    await settle();
+    expect(el.querySelector('.chat-list')!.textContent).toContain('New name');
+    expect(el.querySelector('.chat-list-toggle')!.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('shows the conversation opened instead, from here or another tab', async () => {

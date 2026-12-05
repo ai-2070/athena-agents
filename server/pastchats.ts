@@ -139,6 +139,8 @@ export interface ThreadPlace<M extends { ts?: number }, T extends Thread<M>> {
   clear(): void;
   /** names the open one (Rename) */
   retitle(title: string): void;
+  /** the list of conversations changed, not the open one (a past one was renamed): open tabs list them again */
+  relist(): void;
   /** a past one was deleted (or let go: there were more than PAST_KEEP) */
   forget(past: T): void;
 }
@@ -204,6 +206,7 @@ export function renameThread<M extends { ts?: number }, T extends Thread<M>>(
   const past = readPast<T>(place.owner, id, place.pid);
   if (!past || !Array.isArray(past.messages)) throw new Error('That chat is no longer there.');
   filePast(place.owner, { ...past, title: name }, place.pid);
+  place.relist();
 }
 
 /** Deletes a conversation. The open one is emptied instead. */

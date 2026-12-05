@@ -171,6 +171,15 @@ export function syncTerminal(id: string): boolean {
   return !!s && bringBack(s);
 }
 
+/** An agent's chat shows what was said so far in a terminal carrying on its conversation (before it is forked); the
+ *  terminal keeps going. */
+export function syncChatTerminal(agentId: string, chatId: string, projectId: string = activeProject().id): boolean {
+  const s = [...sessions.values()].find(
+    (x) => x.chatId === chatId && x.agentId === agentId && x.projectId === projectId,
+  );
+  return !!s && bringBack(s);
+}
+
 // A message sent in a chat whose conversation a terminal carries on: the chat takes it back first (what was said
 // there, then the terminal is ended), so one program at a time writes the conversation. Opening the terminal again
 // carries it on with the chat's turns too.

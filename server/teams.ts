@@ -1878,6 +1878,7 @@ const teamPlace = (teamId: string, pid = activeProject().id): ThreadPlace<TeamMe
     saveChat(teamId, { ...loadChat(teamId, pid), title }, pid);
     emit('team', { teamId, event: { kind: 'threads' } });
   },
+  relist: () => emit('team', { teamId, event: { kind: 'threads' } }),
   forget: (past) => {
     dropSessions(past.sessions);
     emit('team', { teamId, event: { kind: 'threads' } });

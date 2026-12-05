@@ -150,6 +150,19 @@ describe('where the actions go', () => {
     expect(before(messages, 3).map((m) => m.id)).toEqual(['m-0', 'm-1']);
   });
 
+  it('keeps your newest turn’s actions shown when another agent’s message comes after it', () => {
+    const items: ChatItem[] = [
+      ...SAVED,
+      { type: 'user', text: 'From the lead', from: 'Lead' },
+      { type: 'assistant', text: 'Done.' },
+    ];
+    const shown = [...messageBars(toUIMessages(items), []).values()].filter((b) => b.last);
+    expect(shown.map((b) => [b.kind, b.seq])).toEqual([
+      ['user', 3],
+      ['answer', 3],
+    ]);
+  });
+
   it('a message asked again right after Clear memory shows that the memory starts over there', () => {
     const items: ChatItem[] = [
       { type: 'user', text: 'Name a color' },

@@ -65,8 +65,9 @@ export type TeamEvent =
   | { kind: 'routed'; to: string[]; why: string }
   | { kind: 'turn'; agentId: string; state: 'start' | 'end'; chatId?: string }
   | { kind: 'cleared' }
-  /** another of its conversations is open now (it is loaded again), or one was deleted from its list */
+  /** another of its conversations is open now (it is loaded again) */
   | { kind: 'thread'; id: string }
+  /** its list of conversations changed (one renamed or deleted) */
   | { kind: 'threads' };
 /** GET /api/teams/:id/chat */
 export interface TeamChatResponse extends TeamState {
@@ -111,6 +112,8 @@ interface TeamChatData {
   turning: Set<string>;
   /** goes up each time another chat is shown here (the Chats list closes) */
   switched: number;
+  /** goes up when its chats changed elsewhere (one renamed or deleted): an open Chats list loads them again */
+  relisted: number;
 }
 interface MentionOption {
   label: string;
@@ -155,6 +158,7 @@ const blank = (): TeamChatData => ({
   sessions: {},
   turning: new Set(),
   switched: 0,
+  relisted: 0,
 });
 // The team's project, when it isn't the open one (an Overview pane): its members are the agents fetched for that
 // project (a copied project has agents with the same ids), and their turns are read from there.
@@ -262,6 +266,7 @@ function useTeamData(teamId: string, projectId?: string): [TeamChatData, () => v
           c.switched++;
           load(false);
         }
+        if (e.kind === 'threads') c.relisted++;
         if (e.kind === 'turn' && e.state === 'start') {
           if (e.chatId) c.sessions = { ...c.sessions, [e.agentId]: e.chatId };
           c.turning = new Set(c.turning).add(e.agentId);
@@ -1161,6 +1166,7 @@ function TeamChat({
           onRemove: removeThread,
           onRename: renameThread,
           switched: C.switched,
+          relisted: C.relisted,
           // (the open one is emptied: what goes on in it stops too)
           removeNote: (c) => {
             const stops = c.open ? going() : '';

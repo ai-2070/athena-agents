@@ -363,6 +363,8 @@ let thread: string | null = null;
 let switching = 0;
 /** Goes up each time another conversation is shown (the Chats list closes). */
 let switched = 0;
+// goes up when the Brain's chats changed in another tab (one renamed or deleted): an open Chats list loads again
+let relisted = 0;
 async function switchThread(
   go: () => Promise<{ id: string }>,
   { whole = false }: { whole?: boolean } = {},
@@ -1191,6 +1193,7 @@ function DockView({ bar }: { bar: HTMLElement }) {
               onRemove: removeConversation,
               onRename: renameConversation,
               switched,
+              relisted,
             }}
           />
         </div>
@@ -1792,6 +1795,10 @@ function handleEvent(ev: ServerEvent) {
   if (ev.type === 'workflows') loadWorkflows();
   if (ev.type === 'brain-chat' && ev.projectId === D.project && !ev.conversationId && typeof ev.thread === 'string')
     threadChanged(ev.thread);
+  if (ev.type === 'brain-threads' && ev.projectId === D.project) {
+    relisted++;
+    draw();
+  }
   // the Brain reviewed finished work by itself and recorded or improved a skill, or checked on work it
   // handed out (brain-note: done, stuck, or a team needs you)
   if ((ev.type === 'brain-learned' || ev.type === 'brain-note') && ev.projectId === D.project) {
