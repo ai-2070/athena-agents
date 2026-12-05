@@ -1,0 +1,27 @@
+web/chat/MessageBar.tsx
+  s_4b69ef87a295ca::t_3b7e79212cce88 19-20,24-32,41,54,101,127
+web/chat/messages.ts
+  s_4b69ef87a295ca::t_8fd2aa9c27bf9b 165-166,193-200
+web/chat/ChatView.tsx
+  s_4b69ef87a295ca::t_3b7e79212cce88 621-623,626,628-634,636-640,848
+tests/web/chat-versions.test.tsx
+  s_4b69ef87a295ca::t_24df01aae27577 163-166
+  s_4b69ef87a295ca::t_d4a76c66187066 60-61,81,99-102,152-162,222-234
+  s_4b69ef87a295ca::t_7964595c8916cf 167,235-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5b7462a1a5cea77b85f085caba048e963214b784",
+  "prompts": {},
+  "sessions": {
+    "s_4b69ef87a295ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c58ab58c-8607-4a2e-9d7c-96d1311a81a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
