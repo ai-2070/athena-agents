@@ -2,7 +2,6 @@
 // agent changed, or Start again on one that ended) ends the old one first; a Claude Code conversation carries on when
 // Claude Code saved it.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -64,9 +63,11 @@ vi.mock('../../server/util.ts', async (orig) => {
 
 const { createTerminal, closeAll, closeTerminal, listTerminals } = await import('../../server/terminals.ts');
 const { newAgent } = await import('../../server/library.ts');
+const { activeProject, setActiveProject } = await import('../../server/store.ts');
+const { createProject } = await import('../../server/projects.ts');
 
 const after = (argv: string[], flag: string) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-// (HOME is a throwaway folder in server tests)
+// (CLAUDE_CONFIG_DIR is a throwaway folder in server tests: tests/server/setup.ts)
 afterEach(() => {
   closeAll();
   vi.useRealTimers();
@@ -76,7 +77,7 @@ const ids = () =>
     .map((x) => x.id)
     .sort();
 const saveConversation = (id: string) => {
-  const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', 'ws');
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR!, 'projects', 'ws');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${id}.jsonl`), '{}\n');
 };
@@ -188,7 +189,8 @@ describe('a restart in place of a running terminal', () => {
     expect(ids()).toEqual([a.id]);
   });
 
-  it("leaves the old one running when the new program isn't there", async () => {
+  // (Windows doesn't look for the program first: a missing one fails when it starts)
+  it.skipIf(process.platform === 'win32')("leaves the old one running when the new program isn't there", async () => {
     const agent = coder();
     const first = await createTerminal({ kind: 'agent', agent });
     const old = ptys.at(-1)!;
@@ -197,6 +199,25 @@ describe('a restart in place of a running terminal', () => {
     ).rejects.toThrow(/pi was not found/);
     expect(old.killed).toEqual([]);
     expect(ids()).toEqual([first.id]);
+  });
+
+  it('belongs to the project it was asked in, even when another one is opened while the old program ends', async () => {
+    const agent = coder();
+    const home = activeProject().id;
+    const first = await createTerminal({ kind: 'agent', agent });
+    const old = ptys.at(-1)!;
+    old.endsOnKill = false;
+    const restarting = createTerminal({ kind: 'agent', agent: { ...agent, model: 'opus' }, replaces: first.id });
+    await new Promise((r) => setTimeout(r, 20));
+    const other = await createProject({ name: 'Elsewhere' });
+    setActiveProject(other.id);
+    try {
+      old.exit(0);
+      const second = await restarting;
+      expect(listTerminals().find((x) => x.id === second.id)?.projectId).toBe(home);
+    } finally {
+      setActiveProject(home);
+    }
   });
 
   it("says the old one was ended when the new one couldn't start after all, and leaves no files of its own", async () => {

@@ -129,7 +129,11 @@ describe('renaming', () => {
     const fresh = newBrainThread();
     const past = brainThreads().find((t) => t.id === open.id)!;
     expect(past).toMatchObject({ open: false, title: 'Launch plan' });
+    // (other tabs hear the list changed, and the project saves)
+    const relisted = events('brain-threads');
     renameBrainThread(open.id, 'Launch plan v2');
+    relisted.off();
+    expect(relisted.seen).toEqual([expect.objectContaining({ projectId: pid() })]);
     const renamed = brainThreads().find((t) => t.id === open.id)!;
     expect(renamed.title).toBe('Launch plan v2');
     // (renaming doesn't make it newer)
@@ -160,7 +164,10 @@ describe('renaming', () => {
     newTeamThread(team.id);
     const past = teamThreads(team.id).find((t) => !t.open)!;
     expect(past.title).toBe('Poems');
+    const relisted = events('team');
     renameTeamThread(team.id, past.id, 'Old poems');
+    relisted.off();
+    expect(relisted.seen).toEqual([expect.objectContaining({ teamId: team.id, event: { kind: 'threads' } })]);
     expect(teamThreads(team.id).find((t) => !t.open)!.title).toBe('Old poems');
     expect(teamHistory(team.id).find((t) => t.past)?.title).toBe('Old poems');
     expect(() => renameTeamThread('no-team', past.id, 'X')).toThrow();
@@ -386,7 +393,37 @@ describe('the routes', () => {
       status: 400,
       json: { error: 'Type a name for the chat.' },
     });
+    // (a chat that is gone isn't there: 404, but a blank name for it is still yours to fix)
+    expect(await put('/api/brain/chats/t-gone', { title: 'X' })).toEqual({
+      status: 404,
+      json: { error: 'That chat is no longer there.' },
+    });
+    expect((await put('/api/brain/chats/t-gone', { title: ' ' })).status).toBe(400);
     expect(await put('/api/teams/no-team/chats/t-x', { title: 'X' })).toMatchObject({ status: 404 });
+
+    const a = newAgent({ name: `Renamer ${Math.random()}`, engine: 'eve', provider: 'custom', model: 'mock' });
+    const team = workflows.save({ name: 'Renamers', members: [a.id], lead: a.id, steps: [] } as Partial<Team>);
+    writeJSON(dataPath('projects', pid(), 'teamchats', `${team.id}.json`), {
+      messages: [{ id: 'm1', ts: 1, from: 'user', text: 'Plan the week', mentions: [] }],
+      sessions: {},
+      seen: {},
+    });
+    const teamChats = async () =>
+      (await send('GET', `/api/teams/${team.id}/chats`)).json as { id: string; title: string; open: boolean }[];
+    const first = (await teamChats())[0];
+    expect(await put(`/api/teams/${team.id}/chats/${first.id}`, { title: 'Week plan' })).toEqual({
+      status: 200,
+      json: { ok: true },
+    });
+    expect((await teamChats())[0]).toMatchObject({ open: true, title: 'Week plan' });
+    expect(await put(`/api/teams/${team.id}/chats/t-gone`, { title: 'X' })).toEqual({
+      status: 404,
+      json: { error: 'That chat is no longer there.' },
+    });
+    expect(await put(`/api/teams/${team.id}/chats/${first.id}`, { title: ' ' })).toEqual({
+      status: 400,
+      json: { error: 'Type a name for the chat.' },
+    });
   });
 
   it('lists, starts, opens and deletes the Brain’s chats', async () => {

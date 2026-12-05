@@ -14,9 +14,11 @@ import { readUIMessageStream } from 'ai';
 import { contract } from '../../shared/api/index.ts';
 import { handleRpc } from '../../server/rpc.ts';
 import * as engines from '../../server/engines/index.ts';
+import * as terminals from '../../server/terminals.ts';
 import { newAgent } from '../../server/library.ts';
 import { chats, emit } from '../../server/store.ts';
-import { toolImagesDir } from '../../server/toolimages.ts';
+import { copyToolImages, toolImagesDir } from '../../server/toolimages.ts';
+import { dataPath } from '../../server/util.ts';
 import type { Chat, ChatItem, UIStream } from '../../shared/types.ts';
 
 let rpc: ContractRouterClient<typeof contract>;
@@ -267,5 +269,76 @@ describe('forking an agent chat over oRPC', () => {
       status: 400,
       error: 'There is nothing to fork yet. Send a message first.',
     });
+  });
+
+  it('copies what a terminal carrying on the chat said, and leaves the terminal going', async () => {
+    const a = newAgent({ name: 'Typist' });
+    const c = chats.create(a.id);
+    chats.save({ ...c, items: conversation });
+    const synced = vi.spyOn(terminals, 'syncChatTerminal').mockImplementation((agentId, chatId) => {
+      const saved = chats.get(agentId, chatId)!;
+      saved.items.push({ type: 'user', text: 'Said in the terminal' }, { type: 'assistant', text: 'Heard.' });
+      chats.save(saved);
+      return true;
+    });
+    const ended = vi.spyOn(engines, 'handBack');
+    const made = await rpc.agents.chats.fork({ id: a.id, chatId: c.id });
+    expect(synced).toHaveBeenCalledWith(a.id, c.id);
+    expect(ended).not.toHaveBeenCalled();
+    expect(said(chats.get(a.id, made.id)!.items)).toEqual([...said(conversation), 'Said in the terminal', 'Heard.']);
+  });
+
+  it('copies no picture through a linked folder, either way', () => {
+    const a = newAgent({ name: 'Linker' });
+    const kind = process.platform === 'win32' ? 'junction' : 'dir';
+    const outside = (name: string) => {
+      const dir = dataPath(`outside-${name}-${Math.random().toString(36).slice(2)}`);
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    };
+    const tool = (dir: string): ChatItem[] => [
+      {
+        type: 'tool',
+        id: 't1',
+        name: 'draw',
+        status: 'done',
+        result: 'ok',
+        images: [`/api/file?path=${encodeURIComponent(path.join(dir, 'pic.png'))}`],
+      },
+    ];
+    // the first chat's folder is a link out
+    const away = outside('from');
+    fs.writeFileSync(path.join(away, 'pic.png'), 'not the chat’s');
+    const from = toolImagesDir(a.id, 'c-from');
+    fs.mkdirSync(path.dirname(from), { recursive: true });
+    fs.symlinkSync(away, from, kind);
+    const linked = tool(from);
+    expect(copyToolImages(a.id, 'c-from', 'c-to', linked)).toEqual(linked);
+    expect(fs.existsSync(toolImagesDir(a.id, 'c-to'))).toBe(false);
+    // the new chat's folder is a link out
+    const real = toolImagesDir(a.id, 'c-real');
+    fs.mkdirSync(real, { recursive: true });
+    fs.writeFileSync(path.join(real, 'pic.png'), 'png bytes');
+    const into = outside('to');
+    fs.symlinkSync(into, toolImagesDir(a.id, 'c-into'), kind);
+    const plain = tool(real);
+    expect(copyToolImages(a.id, 'c-real', 'c-into', plain)).toEqual(plain);
+    expect(fs.readdirSync(into)).toEqual([]);
+  });
+
+  it('never forks another agent’s chat, even one a run is writing', async () => {
+    const mine = newAgent({ name: 'Mine' });
+    const other = newAgent({ name: 'Other' });
+    const theirs = chats.create(other.id);
+    vi.spyOn(engines, 'liveChat').mockReturnValue({ ...theirs, items: conversation });
+    expect(await refused(rpc.agents.chats.fork({ id: mine.id, chatId: theirs.id }))).toEqual({
+      status: 404,
+      error: 'That chat is unavailable.',
+    });
+    expect(await refused(rpc.agents.chats.change({ id: mine.id, chatId: theirs.id, title: 'Taken' }))).toEqual({
+      status: 404,
+      error: 'That chat is unavailable.',
+    });
+    expect(chats.list(mine.id)).toEqual([]);
   });
 });

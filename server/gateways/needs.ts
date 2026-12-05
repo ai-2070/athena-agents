@@ -162,11 +162,21 @@ const canAlways = (a: Approval) => a.kind !== 'workflow' && a.kind !== 'setting'
 export function needText(item: NeedItem, code: string, bang = '/'): string {
   if (item.approval) {
     const a = item.approval;
-    const detail = String(a.editable ?? a.detail ?? '').trim();
+    const detail = String(a.detail ?? '').trim();
+    // (a workflow checkpoint: its instructions, and what it goes on with; that can't be edited from a chat)
+    const editable = (
+      a.editable == null
+        ? ''
+        : typeof a.editable === 'string'
+          ? a.editable
+          : (JSON.stringify(a.editable, null, 2) ?? '')
+    ).trim();
+    const shown =
+      !editable || editable === detail ? detail : detail ? `${detail}\n\nWhat it goes on with:\n${editable}` : editable;
     return [
       `Needs you: ${a.title}`,
       a.brainNote ? `The Brain passed this to you: ${a.brainNote}` : '',
-      detail ? clip(detail, MAX_DETAIL) : '',
+      shown ? clip(shown, MAX_DETAIL) : '',
       `Reply ${bang}allow ${code}${canAlways(a) ? `, ${bang}always ${code}` : ''} or ${bang}deny ${code} (add why after the code).`,
     ]
       .filter(Boolean)
@@ -275,6 +285,10 @@ export async function decideByCode(
   };
   if (item.kind === 'approval') {
     if (how === 'answer') return `${want} is a permission request: ${bang}allow ${want} or ${bang}deny ${want}.`;
+    // (a workflow checkpoint, a setting or tools asked for are decided each time, as in Athena)
+    const asked = how === 'always' ? listApprovals().find((a) => a.id === item.id) : undefined;
+    if (asked && !canAlways(asked))
+      return `${want} can't be always allowed: ${bang}allow ${want} or ${bang}deny ${want}.`;
     const ok = decide(item.id, { approved: how !== 'deny', always: how === 'always', message: rest });
     done();
     if (!ok) return 'That was decided already.';

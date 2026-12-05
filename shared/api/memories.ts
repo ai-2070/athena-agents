@@ -1,5 +1,6 @@
 // Vector memory (server/api/memories.ts): the project's switch and status, and each owner's memories (an agent's
-// id, "team:<team id>" or "brain"). Also answered under /api/p/<project> for a project that isn't open.
+// id, "team:<team id>" or "brain"). The owners' routes are also answered under /api/p/<project> for a project that
+// isn't open; the switch, status and index are the open project's only.
 import { oc, type } from '@orpc/contract';
 import { z } from 'zod';
 import type { MemoryListing, MemoryRecord, VectorMemoryStatus } from '../types.ts';

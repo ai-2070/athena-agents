@@ -4,7 +4,7 @@ import type { CSSProperties, DependencyList, ReactNode } from 'react';
 import { createAppRoot } from './root.tsx';
 import { h, mount, onEvent, onState, state } from '../core.ts';
 import { release } from '../release.ts';
-import { agentPictureUrl, PICTURE_CLASS } from '../agentface.ts';
+import { agentPictureUrl, GLYPH_PICTURE_CLASS, PICTURE_CLASS } from '../agentface.ts';
 import type { FaceOf } from '../agentface.ts';
 import type { AppState, ServerEvent } from '../../shared/types.ts';
 
@@ -144,11 +144,22 @@ export function AgentFace({
   fallback?: ReactNode;
   project?: string | null;
 }) {
+  const [src, broke] = usePicture(agent, project);
+  if (!src) return <>{agent.emoji || fallback}</>;
+  return <PictureImg src={src} alt={agent.emoji || '🤖'} onError={broke} />;
+}
+
+// The picture's URL, or null with none or once it has failed to load (a new picture is tried again).
+function usePicture(agent: FaceOf, project?: string | null): [string | null, () => void] {
   const src = agentPictureUrl(agent, project);
   const [broken, setBroken] = useState<string | null>(null);
-  if (!src || broken === src) return <>{agent.emoji || fallback}</>;
-  return <img src={src} alt="" draggable={false} className={PICTURE_CLASS} onError={() => setBroken(src)} />;
+  return [src && broken !== src ? src : null, () => setBroken(src)];
 }
+
+// (the emoji stays the text: what a screen reader says, and what shows if pictures are off)
+const PictureImg = ({ src, alt, onError }: { src: string; alt: string; onError: () => void }) => (
+  <img src={src} alt={alt} draggable={false} className={PICTURE_CLASS} onError={onError} />
+);
 
 /** An agent's small mark in a list or menu row: its emoji in `className`, or its picture in a little rounded square
  *  of the same width (the plain-DOM agentGlyph()). */
@@ -161,10 +172,11 @@ export function AgentGlyph({
   className?: string;
   project?: string | null;
 }) {
-  const pic = !!agentPictureUrl(agent, project);
+  // (a picture that won't load gives way to the emoji, which sits as an emoji does)
+  const [src, broke] = usePicture(agent, project);
   return (
-    <span className={pic ? 'inline-block size-3.5 flex-none overflow-hidden rounded-[4px]' : className}>
-      <AgentFace agent={agent} project={project} />
+    <span className={src ? GLYPH_PICTURE_CLASS : className}>
+      {src ? <PictureImg src={src} alt={agent.emoji || '🤖'} onError={broke} /> : agent.emoji || '🤖'}
     </span>
   );
 }

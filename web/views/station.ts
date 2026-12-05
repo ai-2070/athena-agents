@@ -1745,14 +1745,8 @@ function restyle(): void {
     m.mesh.dispose();
   }
   S.meshBatches = undefined;
-  // the map is built again (desks keep what they were doing), so every material takes the new colours
-  const doing = new Map(S.desks.map((d) => [`${d.agent.id}@${d.wfId || ''}`, { act: d.act, activity: d.activity }]));
+  // the map is built again (desks keep what they were doing, see rebuild), so every material takes the new colours
   rebuild();
-  for (const d of S.desks) {
-    const was = doing.get(`${d.agent.id}@${d.wfId || ''}`);
-    if (was) Object.assign(d, was);
-    drawScreen(d, S.clock.elapsedTime);
-  }
   drawHud();
 }
 
@@ -2121,6 +2115,9 @@ function rebuild(): void {
           );
     });
   }
+  // what each desk was doing carries over to its new desk (a new colour, name or picture mustn't drop it)
+  const deskKey = (k: Desk) => `${k.agent.id}@${k.wfId || ''}`;
+  const doing = new Map(S.desks.map((k) => [deskKey(k), { act: k.act, activity: k.activity }]));
   for (const l of S.labelEls) l.el.remove();
   Object.assign(S, { labelEls: [], desks: [], nodes: [], curves: [], particles: [], spinners: [] });
   S.branches.clear();
@@ -2182,6 +2179,11 @@ function rebuild(): void {
   if (S.shape && S.shape !== shape) fitView();
   S.shape = shape;
   updateCamera();
+  for (const k of S.desks) {
+    const was = doing.get(deskKey(k));
+    if (was?.act || was?.activity) Object.assign(k, was);
+  }
+  // (each desk starts idle: those at work are drawn again there, with what they were doing)
   updateStatuses();
   // #/station?team=<id> opens that team (e.g. "Show" in the Brain chat)
   const want = new URLSearchParams(location.hash.split('?')[1] || '').get('team');

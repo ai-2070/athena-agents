@@ -3,7 +3,7 @@
 import { agents, workflows } from '../store.ts';
 import { teamOwner } from '../../shared/memories.ts';
 import { BRAIN_OWNER, listOwners } from './records.ts';
-import { memoryLine, ownerName, recallMemories, saveMemory } from './memories.ts';
+import { memoryLine, ownerName, projectMemoryOn, recallMemories, saveMemory } from './memories.ts';
 import type { BrainDone } from '../../shared/types.ts';
 
 type Args = Record<string, unknown>;
@@ -48,6 +48,8 @@ export async function brainRecall(args: Args): Promise<{ text: string; isError?:
 
 /** save_memory: {"text","category?","to?":"agent"|"team","id?"}. Without "to": the Brain's own. */
 export async function brainSaveMemory(args: Args): Promise<BrainDone> {
+  // (checked here too: the switch can go off while a Brain turn that was offered the tool is still going)
+  if (!projectMemoryOn()) throw new Error('vector memory is off in this project');
   const to = String(args.to ?? '').toLowerCase();
   let owner = BRAIN_OWNER;
   if (to && to !== 'brain') {

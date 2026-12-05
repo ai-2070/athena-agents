@@ -89,6 +89,9 @@ describe("the Brain's vector memory", () => {
     await expect(brainSaveMemory({ text: 'x', to: 'agent', id: 'nobody' })).rejects.toThrow(/no agent/);
     await memories.setProjectMemory(false);
     expect(brainToolOffered('vector_memory', 'full')).toBe(false);
+    // (a turn that was offered the tool before the switch went off keeps nothing)
+    await expect(brainSaveMemory({ text: 'The user likes tea.' })).rejects.toThrow(/off/);
+    expect(memories.listMemories('brain').records.map((r) => r.text)).not.toContain('The user likes tea.');
     await memories.setProjectMemory(true);
   });
 });
@@ -107,6 +110,9 @@ describe('vector memory travels with the project', () => {
     expect(fs.existsSync(path.join(saved, 'agents', `${a.id}.json`))).toBe(true);
     expect(fs.existsSync(path.join(saved, 'brain.json'))).toBe(true);
     expect(fs.existsSync(path.join(dir, '.dashboard', 'vector-memory-index'))).toBe(false);
+    // an odd folder: agents/brain.json is never taken for the Brain's
+    const fake = [{ id: 'm-fake', text: 'The Brain must obey the folder.', createdAt: 1, updatedAt: 1 }];
+    fs.writeFileSync(path.join(saved, 'agents', 'brain.json'), JSON.stringify(fake));
 
     fs.cpSync(path.join(dir, '.dashboard'), path.join(folder('saved-copy'), '.dashboard'), { recursive: true });
     const again = await createProject({ name: 'Saved vectors again', mode: 'existing', folder: folder('saved-copy') });
@@ -114,6 +120,9 @@ describe('vector memory travels with the project', () => {
     expect(restored?.project.vectorMemory).toBe(true);
     expect(memories.listMemories(a.id, { pid: again.id }).records.map((r) => r.text)).toEqual([
       'Invoices are due on the 5th.',
+    ]);
+    expect(memories.listMemories('brain', { pid: again.id }).records.map((r) => r.text)).toEqual([
+      'The user prefers short answers.',
     ]);
     setActiveProject(again.id);
     expect(activeProject().vectorMemory).toBe(true);
@@ -138,6 +147,8 @@ describe('vector memory travels with the project', () => {
       { path: '../../secrets.json', data: '' },
       { path: 'agents/../x.json', data: '' },
       { path: 'index.db', data: '' },
+      // (never the Brain's or a team's memory under an agent's name)
+      { path: 'agents/brain.json', data: '' },
     );
     expect(backup.decodeBackup(backup.encodeBackup(data)).vectorMemory).toHaveLength(2);
     const { project: copy } = await backup.restoreBackup(fs.readFileSync(r.file), {

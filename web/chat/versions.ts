@@ -36,7 +36,8 @@ export function messageBars(
   versions: readonly ChatForkInfo[],
 ): Map<string, MessageBar> {
   const out = new Map<string, MessageBar>();
-  const lastUser = messages.findLastIndex((m) => m.role === 'user');
+  // (your newest message: one from a teammate or a team after it doesn't hide its actions)
+  const lastUser = messages.findLastIndex((m) => m.role === 'user' && m.metadata?.seq != null && !m.metadata?.from);
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
     const seq = m.metadata?.seq;

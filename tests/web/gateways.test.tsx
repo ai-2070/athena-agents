@@ -197,13 +197,29 @@ describe('Settings › Gateways › Chats', () => {
     const needs = [...el.querySelectorAll<HTMLElement>('.switch-row')].find((r) =>
       r.textContent?.includes('Send what needs you'),
     )!;
+    expect(el.textContent).toContain('(/allow, /deny, /answer)');
     await act(async () => needs.querySelector<HTMLElement>('.toggle-text')!.click());
     await settle();
     expect(el.textContent).toContain('Home chat');
+    await act(async () => el.querySelector<HTMLElement>('[aria-label="Home chat"]')!.click());
+    await settle();
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+        .find((option) => option.textContent?.trim() === 'Ann')!
+        .click(),
+    );
+    await settle();
     await act(async () => button('Save').click());
     await settle();
     const save = requests.find((r) => r.url === '/api/gateways' && r.method === 'POST')!;
-    expect(save.body).toMatchObject({ id: 'g1', needsYou: true, homeChat: null });
+    expect(save.body).toMatchObject({ id: 'g1', needsYou: true, homeChat: '42' });
+  });
+
+  it('writes the commands for what needs you with ! for Slack', async () => {
+    list = [gateway({ platform: 'slack' })];
+    await open('#/settings?tab=gateways&instance=g1');
+    expect(el.textContent).toContain('(!allow, !deny, !answer)');
+    expect(el.textContent).not.toContain('/allow');
   });
 });
 

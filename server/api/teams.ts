@@ -6,6 +6,7 @@ import * as commands from '../commands.ts';
 import { pickMember } from '../brain.ts';
 import { openGoal } from '../briefs.ts';
 import { cleanAttachments } from '../uploads.ts';
+import { threadName } from '../pastchats.ts';
 import { refuse, refusing } from './refuse.ts';
 
 const os = implement(contract);
@@ -58,7 +59,10 @@ export const teamsRouter = os.router({
     refusing(() => teams.openTeamThread(teamOf(input.id), input.chatId), 404),
   ),
   renameThread: os.renameThread.handler(({ input }) => {
-    refusing(() => teams.renameTeamThread(teamOf(input.id), input.chatId, input.title));
+    const teamId = teamOf(input.id);
+    // (a blank name is yours to fix: 400; a chat that is gone: 404)
+    const title = refusing(() => threadName(input.title));
+    refusing(() => teams.renameTeamThread(teamId, input.chatId, title), 404);
     return { ok: true as const };
   }),
   removeThread: os.removeThread.handler(({ input }) => {

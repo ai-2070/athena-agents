@@ -125,6 +125,9 @@ export function newAgent(fields: Partial<Agent> = {}): Agent {
     temperature: fields.temperature ?? '',
     effort: isEffort(fields.effort) ? fields.effort : '',
     richAnswers: !!fields.richAnswers,
+    // (left out, they keep their defaults: see Agent in shared/types.ts)
+    ...(fields.vectorMemory === 'auto' || fields.vectorMemory === 'off' ? { vectorMemory: fields.vectorMemory } : {}),
+    ...(typeof fields.learnFromTasks === 'boolean' ? { learnFromTasks: fields.learnFromTasks } : {}),
     alwaysAllow: [], // grants stay with the agent they were given to, never copies
     skills: Array.isArray(fields.skills) ? fields.skills : [],
     source: fields.source || { type: 'custom' },

@@ -80,8 +80,8 @@ export function noteTurn(agentId: string, chatId: string): void {
   if (!chat) return;
   const team = chat.teamId ? realTeam(chat.teamId) : null;
   if (chat.teamId) {
-    // a team session's turn is the team's: read from its thread (the team's memory follows the project's switch, so
-    // a member with vector memory off adds nothing, and the next member's turn reads what it said)
+    // a team session's turn is the team's: read from its thread (a member with vector memory off adds nothing, and
+    // what it says there is left out when the thread is read: readTeam)
     if (!team || (agent && !vectorMemoryOn(agent))) return;
     enqueue(pid, teamOwner(team), { kind: 'team', threadId: chat.teamId }, () =>
       teamStart(getThread(chat.teamId!, 10_000).messages),
@@ -249,11 +249,19 @@ function readTeam(pid: string, s: Extract<Source, { kind: 'team' }>): Read | nul
   const messages: CaptureMessage[] = [];
   for (const m of fresh) {
     if (m.routine || m.quiet || m.from === 'system' || (m.replyTo && routines.has(m.replyTo))) continue;
+    // (a member with vector memory off: what it says is never learned from)
+    if (offMember(m.from)) continue;
     if (!m.text.trim()) continue;
     messages.push({ name: speaker(m), role: m.from === 'user' ? 'user' : 'agent', text: m.text });
   }
   const real = realTeam(s.threadId);
   return { messages, marks: [[key, newest(fresh, from)]], source: real ? { teamId: real } : {} };
+}
+
+function offMember(from: string): boolean {
+  if (from === 'user' || from === 'brain' || from.startsWith('team:')) return false;
+  const agent = agents.get(from);
+  return !!agent && !vectorMemoryOn(agent);
 }
 
 function speaker(m: TeamMessage): string {

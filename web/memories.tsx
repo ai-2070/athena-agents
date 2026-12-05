@@ -3,8 +3,6 @@
 // "memories" event). The Memories of a project that isn't open are read and changed there (Overview panes).
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { flushSync } from 'react-dom';
-import { createAppRoot } from './ui/root.tsx';
 import { attempt, ago, confirmBox, onEvent, state } from './core.ts';
 import { projectAt } from './client/connection.ts';
 import { rpc, rpcAt } from './client/rpc.ts';
@@ -137,7 +135,7 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void add();
               }
@@ -189,7 +187,7 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         void saveEdit(r);
                       } else if (e.key === 'Escape') setEditing(null);
@@ -288,13 +286,6 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
       ) : null}
     </div>
   );
-}
-
-/** The panel as an element, for plain-DOM pages. */
-export function memoriesPanel(owner: string, { projectId }: { projectId?: string } = {}): HTMLElement {
-  const el = document.createElement('div');
-  flushSync(() => createAppRoot(el).render(<MemoriesPanel owner={owner} projectId={projectId} />));
-  return el;
 }
 
 /** A window with the Memories of an agent, a team or the Brain. */

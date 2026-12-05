@@ -46,8 +46,8 @@ function load(): Promise<Embedder> {
 
 /** The embedder, if it is (or becomes) ready within ms; null when it can't be used now. */
 export async function embedder(ms: number): Promise<Embedder | null> {
+  if (unavailable || Date.now() < restUntil) return null;
   if (loaded) return loaded;
-  if (unavailable) return null;
   return within(load(), ms).catch(() => null);
 }
 

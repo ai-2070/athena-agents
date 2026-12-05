@@ -17,6 +17,7 @@ import { streamRun } from '../uistream.ts';
 import { withPreview } from '../eve/preview.ts';
 import { exists, openWithShell } from '../util.ts';
 import { copyToolImages } from '../toolimages.ts';
+import * as terminals from '../terminals.ts';
 import {
   answerAgain,
   branchAt,
@@ -36,6 +37,11 @@ const os = implement(contract);
 
 const agentOf = (id: string): Agent => agents.get(id) || refuse('That agent is unavailable.', 404);
 const chatOf = (id: string, chatId: string): Chat => chats.get(id, chatId) || refuse('That chat is unavailable.', 404);
+/** The copy a run is writing of one of the agent's chats, if one is going (never another agent's chat). */
+const liveOf = (agentId: string, chatId: string): Chat | null => {
+  const live = engines.liveChat(chatId);
+  return live?.agentId === agentId ? live : null;
+};
 
 /** /queue: a message that goes once the agent is done in this chat (now, if it isn't working). */
 function queueIn(a: Agent, c: Chat, text: string, attachments: string[]) {
@@ -230,7 +236,9 @@ export const agentsRouter = os.router({
     }),
     fork: os.chats.fork.handler(({ input: { id, chatId, upto } }) => {
       const a = agentOf(id);
-      const live = engines.liveChat(chatId);
+      // (what was said in a terminal carrying on the chat goes with it too; the terminal keeps going)
+      terminals.syncChatTerminal(a.id, chatId);
+      const live = liveOf(a.id, chatId);
       const c = live || chatOf(id, chatId);
       // (a turn still going isn't copied: only what is finished)
       const turn = live ? c.items.findLastIndex((i) => i.type === 'user') : -1;
@@ -251,7 +259,7 @@ export const agentsRouter = os.router({
     }),
     change: os.chats.change.handler(({ input: { id, chatId, title, reset } }) => {
       // While a run is going, change the copy it is writing so the edit sticks.
-      const c = engines.liveChat(chatId) || chatOf(id, chatId);
+      const c = liveOf(id, chatId) || chatOf(id, chatId);
       // (the agent's chats list leaves out chats named so: older team chats are only marked by it)
       if (title && !c.teamId && /^Team: /.test(title))
         return refuse('Names starting with “Team: ” are kept for team chats. Pick another name.');

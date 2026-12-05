@@ -260,9 +260,26 @@ describe('API', () => {
     const saved = await (await send('POST', `/api/agents/${a.id}/picture`, { name: 'me.png', data: png })).json();
     expect(saved.picture).toMatchObject({ ext: 'png' });
     expect((await send('GET', `/api/agents/${a.id}/picture`)).headers.get('content-type')).toBe('image/png');
-    const project = (await (await send('GET', '/api/projects')).json()).active.id as string;
-    expect((await send('GET', `/api/p/${project}/agents/${a.id}/picture`)).status).toBe(200);
     expect((await send('GET', '/api/agents/nobody/picture')).status).toBe(404);
+    // another project opens: the agent's picture comes from its own project's address, not the open one's
+    const mine = (await (await send('GET', '/api/projects')).json()).active.id as string;
+    const other = await (
+      await send('POST', '/api/projects', {
+        name: 'Picture other',
+        mode: 'new',
+        folder: path.join(tmp, 'home', 'picture-other'),
+      })
+    ).json();
+    try {
+      expect((await (await send('GET', '/api/projects')).json()).active.id).toBe(other.id);
+      expect((await send('GET', `/api/agents/${a.id}/picture`)).status).toBe(404);
+      const shown = await send('GET', `/api/p/${mine}/agents/${a.id}/picture`);
+      expect(shown.status).toBe(200);
+      expect(shown.headers.get('content-type')).toBe('image/png');
+      expect(Buffer.from(await shown.arrayBuffer())).toEqual(Buffer.from(png.split(',')[1], 'base64'));
+    } finally {
+      await send('POST', `/api/projects/${mine}/activate`, {});
+    }
   });
 
   it('makes and edits a routine that mentions an agent and a team', async () => {

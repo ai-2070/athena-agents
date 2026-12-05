@@ -8,6 +8,7 @@ import * as programs from '../programs.ts';
 import { brainSkillSlugs, setBrainSkills } from '../skills.ts';
 import { openWithShell } from '../util.ts';
 import { streamBrain } from '../uistream.ts';
+import { threadName } from '../pastchats.ts';
 import { saidSomething } from './said.ts';
 import { refusing } from './refuse.ts';
 
@@ -47,9 +48,12 @@ export const brainRouter = os.router({
   threads: os.threads.handler(() => overseer.brainThreads()),
   newThread: os.newThread.handler(() => overseer.newBrainThread()),
   openThread: os.openThread.handler(({ input }) => refusing(() => overseer.openBrainThread(input.chatId), 404)),
-  renameThread: os.renameThread.handler(
-    ({ input }) => (refusing(() => overseer.renameBrainThread(input.chatId, input.title)), { ok: true as const }),
-  ),
+  renameThread: os.renameThread.handler(({ input }) => {
+    // (a blank name is yours to fix: 400; a chat that is gone: 404)
+    const title = refusing(() => threadName(input.title));
+    refusing(() => overseer.renameBrainThread(input.chatId, title), 404);
+    return { ok: true as const };
+  }),
   removeThread: os.removeThread.handler(
     ({ input }) => (refusing(() => overseer.removeBrainThread(input.chatId), 404), { ok: true as const }),
   ),

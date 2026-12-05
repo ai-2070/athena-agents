@@ -17,10 +17,12 @@ export const readMarks = (pid: string): Record<string, number> => {
   return out;
 };
 
+/** Moves marks forward, never back: a capture that ends late can't make what was read since (or skipped while it was
+ *  off) be read again. */
 export function setMarks(pid: string, marks: [string, number][]): void {
   if (!marks.length) return;
   const all = readMarks(pid);
-  for (const [key, at] of marks) all[key] = at;
+  for (const [key, at] of marks) all[key] = Math.max(all[key] ?? at, at);
   writeJSON(file(pid), all);
 }
 

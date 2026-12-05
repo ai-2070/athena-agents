@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { activeProject, agents, emit, workflows, withProject, listProjects } from '../store.ts';
-import { dataPath, noLinksBelow, readJSON, writeJSON } from '../util.ts';
+import { activeProject, agents, emit, log, workflows, withProject, listProjects } from '../store.ts';
+import { dataPath, noLinksBelow, writeJSON } from '../util.ts';
 import { MEMORY_TEXT_MAX, isMemoryCategory, teamOfOwner } from '../../shared/memories.ts';
 import type { MemoryRecord } from '../../shared/types.ts';
 
@@ -28,6 +28,11 @@ export function isOwner(owner: unknown): owner is string {
   if (owner === BRAIN_OWNER) return true;
   const id = teamOfOwner(owner) ?? owner;
   return ID.test(id) && !id.startsWith('.');
+}
+
+/** The owner an agents/<name>.json file is for: an agent's id, never the Brain's or a team's. */
+export function agentOwnerOf(name: string): string | null {
+  return isOwner(name) && name !== BRAIN_OWNER && !teamOfOwner(name) ? name : null;
 }
 
 function fileOf(owner: string, pid?: string): string {
@@ -55,7 +60,9 @@ export const tidyText = (text: unknown): string =>
   String(text ?? '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, MEMORY_TEXT_MAX);
+    .slice(0, MEMORY_TEXT_MAX)
+    // (never half an emoji where the cut falls inside one)
+    .replace(/[\uD800-\uDBFF]$/, '');
 
 /** The same fact, written slightly differently (case, spaces, a full stop), hashes the same. */
 export function textHash(text: string): string {
@@ -120,8 +127,18 @@ export function readRecords(owner: string, pid?: string): MemoryRecord[] {
   } catch {
     return [];
   }
-  const raw = readJSON<unknown>(file, []);
-  if (!Array.isArray(raw)) return [];
+  // (a file that can't be read now throws: answering [] would let the next save write an empty list over it)
+  const text = fs.readFileSync(file, 'utf8');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    raw = null;
+  }
+  if (!Array.isArray(raw)) {
+    setAside(owner, file);
+    return [];
+  }
   const seen = new Set<string>();
   const out: MemoryRecord[] = [];
   for (const item of raw) {
@@ -131,6 +148,20 @@ export function readRecords(owner: string, pid?: string): MemoryRecord[] {
     out.push(r);
   }
   return out;
+}
+
+// A records file that isn't a list of records (broken, or changed by hand) is kept beside it under another name, so
+// the next save starts a new one without writing over what was there.
+function setAside(owner: string, file: string): void {
+  const aside = `${file}.broken-${Date.now()}`;
+  try {
+    fs.renameSync(file, aside);
+  } catch (e) {
+    // (another read set it aside just now)
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw new Error(`The memory file of ${owner} can’t be read (${e instanceof Error ? e.message : String(e)}).`);
+  }
+  log('memory', `The memory file of ${owner} couldn’t be read, so it was kept aside as ${path.basename(aside)}.`);
 }
 
 /** Replace an owner's records (forgotten ones past their time are purged). Tells open tabs. */

@@ -1018,10 +1018,13 @@ const brainPlace = (pid: string): ThreadPlace<BrainChatMessage, BrainThread> => 
   retitle: (title) => {
     writeJSON(histFile(pid), { ...openThread(pid), title });
     emit('brain-chat', { projectId: pid });
+    emit('brain-threads', { projectId: pid });
   },
+  relist: () => emit('brain-threads', { projectId: pid }),
   forget: (thread) => {
     dropEngineChat(pid, (thread as BrainThreadFile).chatId);
     emit('brain-chat', { projectId: pid });
+    emit('brain-threads', { projectId: pid });
   },
 });
 /** The Brain chat's conversations: the open one first, then the past ones newest first. */
@@ -3162,6 +3165,7 @@ export async function brainToolCall(
         return { text: `Skipped: at most ${TURN_LOOKUPS_MAX} MCP look-ups in one answer.`, isError: true };
       const r = await runMcpLookups([act], {
         signal: ctx.signal || turn.signal,
+        runId: ctx.runId,
         proceed,
         budget: MCP_TEXT_BUDGET - (turn.mcpText || 0),
       });

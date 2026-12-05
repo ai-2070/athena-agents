@@ -123,6 +123,8 @@ interface CallOptions {
   /** false: the answer is no longer wanted (stopped, a new conversation, another project), so nothing more runs */
   proceed: () => boolean;
   max: number;
+  /** The Brain's run it is part of: Needs you and the gateways tell where it came from by it. */
+  runId?: string | null;
 }
 const READ_ONLY = {
   text: "The Brain may only read (Settings › What the Brain may do), so it didn't run. Tell the user what you would do.",
@@ -134,7 +136,7 @@ async function call(
   server: string,
   tool: string,
   args: Record<string, unknown>,
-  { signal, proceed, max }: CallOptions,
+  { signal, proceed, max, runId }: CallOptions,
 ): Promise<{ text: string; isError: boolean; changed: boolean }> {
   const found = (await listTools(server)).find((t) => t.name === tool);
   if (!found)
@@ -159,6 +161,7 @@ async function call(
         tool: key,
         args,
         brainCall: ref,
+        ...(runId ? { runId } : {}),
         alwaysMeans: 'Let the Brain use this tool from now on without asking',
       },
       timeoutMs: ASK_MS,
@@ -202,8 +205,10 @@ export async function runMcpLookups(
     onStep,
     proceed = () => true,
     budget = MCP_TEXT_BUDGET,
+    runId,
   }: {
     signal?: AbortSignal;
+    runId?: string | null;
     onStep?: (step: McpStep, running: boolean) => void;
     proceed?: () => boolean;
     budget?: number;
@@ -250,7 +255,7 @@ export async function runMcpLookups(
       try {
         r =
           kind === 'mcp_call'
-            ? await call(server, tool, args, { signal, proceed, max })
+            ? await call(server, tool, args, { signal, proceed, max, runId })
             : { text: await toolList(server, String(a.query || ''), max), isError: false };
       } catch (e) {
         r = { text: e instanceof Error ? e.message : String(e), isError: true };

@@ -143,8 +143,8 @@ function AgentTerminal({
   const launch = info?.launch;
   const changed = !ended && launchChanged(launch, agent);
   const sameProgram = launch?.engine === agent.engine;
-  const named = (a: { engine: TerminalLaunch['engine']; model?: string; effort?: string }) =>
-    `${sameProgram ? '' : `${ENGINE_LABEL[a.engine] || a.engine} · `}${withEffort({ ...a, effort: a.effort as Agent['effort'], provider: agent.provider })}`;
+  const named = (a: Pick<TerminalLaunch, 'engine'> & Partial<Pick<TerminalLaunch, 'model' | 'effort'>>) =>
+    `${sameProgram ? '' : `${ENGINE_LABEL[a.engine] || a.engine} · `}${withEffort({ ...a, provider: agent.provider })}`;
   return (
     <div className={`flex flex-col gap-2 flex-1 min-h-0 ${edge}`}>
       {ended ? (
@@ -204,6 +204,10 @@ function AgentChatPane({
   const tui = tuiPicked && hasTui(agent);
   ask.tui = tui;
   const [termId, setTermId] = useState<string | null>(null);
+  // the chat (and the AI SDK) loads once it is first shown, not for a tab that opens on the terminal; it then stays,
+  // hidden while the terminal shows, so it keeps what it had
+  const [chatShown, setChatShown] = useState(false);
+  if (agent && !tui && !chatShown) setChatShown(true);
   // the chat picked (when the tab opens, or New chat): undefined while looking for its latest one,
   // null for a new one, made by the first message. n tells picks apart, so New chat starts afresh.
   const [pick, setPick] = useState<{ id: string | null; n: number } | undefined>(undefined);
@@ -369,7 +373,7 @@ function AgentChatPane({
         />
       ) : null}
       <div className={tui ? 'hidden' : 'contents'}>
-        {agent && pick ? (
+        {agent && pick && chatShown ? (
           <Suspense fallback={null}>
             <ChatView
               key={pick.n}

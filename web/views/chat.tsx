@@ -21,7 +21,7 @@ import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTri
 import { modelChip, modelInfo } from '../models.tsx';
 import { kTokens } from '../../shared/context.ts';
 import { attachTray } from '../attach.tsx';
-import { Avatar, Icon, reactPage } from '../ui/react.tsx';
+import { Avatar, Icon, reactPage, useAppState } from '../ui/react.tsx';
 import { Button, ButtonLink, IconButton } from '../ui/button.tsx';
 import type { PageContext } from '../ui/react.tsx';
 import type { AgentDetail } from './agents.tsx';
@@ -97,6 +97,9 @@ function ChatPage({ agentId, chatId, view }: { agentId: string; chatId?: string;
 }
 
 function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: Chat; firstChats: ChatSummary[] }) {
+  // its icon as it is now: a picture or emoji changed in another tab shows here too
+  const live = useAppState()?.agents.find((a) => a.id === agent.id);
+  const face = live ? { ...agent, emoji: live.emoji, picture: live.picture ?? null } : agent;
   const [chat, setChat] = useState(first);
   const [chats, setChats] = useState(firstChats);
   const [memory, setMemory] = useState<MemoryInfo | null>(null);
@@ -215,7 +218,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
       <aside className="flex min-h-0 flex-col border-r border-line bg-bg max-md:border-r-0 max-md:border-b">
         <div className="border-b border-line px-4 pt-5 pb-4">
           <div className="flex items-start gap-3">
-            <Avatar agent={agent} />
+            <Avatar agent={face} />
             <div className="min-w-0 flex-1 pt-0.5">
               <div className="truncate text-[15px] leading-[1.3] font-semibold text-ink" title={agent.name}>
                 {agent.name}
@@ -440,8 +443,8 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
               agent={{
                 id: agent.id,
                 name: agent.name,
-                emoji: agent.emoji,
-                picture: agent.picture,
+                emoji: face.emoji,
+                picture: face.picture,
                 specialty: agent.specialty,
                 tools: agent.tools,
               }}

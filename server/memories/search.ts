@@ -4,7 +4,7 @@
 import { activeProject } from '../store.ts';
 import { embed } from './embed.ts';
 import { isLive, readRecords } from './records.ts';
-import { keywordSearch, openIndex, queryWords, vectorSearch } from './sqlite.ts';
+import { indexFailed, keywordSearch, openIndex, queryWords, vectorSearch } from './sqlite.ts';
 import type { MemoryRecord } from '../../shared/types.ts';
 
 export interface MemoryHit {
@@ -45,8 +45,10 @@ export async function searchMemories(owners: string[], query: string, opts: Sear
       ? vectorSearch(index, ownerList, vector, CANDIDATES).filter((h) => h.score >= (opts.minSimilarity ?? 0.5))
       : [];
     byWords = keywordSearch(index, ownerList, query, CANDIDATES);
-  } catch {
-    // (closed while the model worked: the switch went off, or the project is being removed)
+  } catch (e) {
+    // closed while the model worked (the switch went off, the project is being removed), or broken: then Settings
+    // says why and it opens again when next needed. Either way this search goes on over the records.
+    indexFailed(index, e);
     return wordMatch([...live.values()], query, limit);
   }
   const scores = new Map<string, { score: number; similarity?: number }>();
@@ -80,14 +82,20 @@ function dedupe(hits: MemoryHit[]): MemoryHit[] {
   return hits.filter((h) => !seen.has(h.record.hash) && !!seen.add(h.record.hash));
 }
 
+// A query word is in a memory as a whole word; one of 4 letters or more also as the start of a word ("deploy" finds
+// "deploys", "north" finds "Northwind"), but "go" never finds "google".
+function hasWord(tokens: string[], word: string): boolean {
+  return tokens.some((t) => t === word || (word.length >= 4 && t.startsWith(word)));
+}
+
 /** Without the index: memories that share the query's words, most shared words first, then newest. */
 export function wordMatch(records: MemoryRecord[], query: string, limit: number): MemoryHit[] {
   const words = queryWords(query);
   if (!words.length) return [];
   const hits: MemoryHit[] = [];
   for (const record of records) {
-    const text = record.text.toLowerCase();
-    const n = words.filter((w) => text.includes(w)).length;
+    const tokens = record.text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const n = words.filter((w) => hasWord(tokens, w)).length;
     if (n) hits.push({ record, score: n / words.length });
   }
   return dedupe(hits.sort((a, b) => b.score - a.score || b.record.updatedAt - a.record.updatedAt)).slice(0, limit);

@@ -171,6 +171,15 @@ export function syncTerminal(id: string): boolean {
   return !!s && bringBack(s);
 }
 
+/** An agent's chat shows what was said so far in a terminal carrying on its conversation (before it is forked); the
+ *  terminal keeps going. */
+export function syncChatTerminal(agentId: string, chatId: string, projectId: string = activeProject().id): boolean {
+  const s = [...sessions.values()].find(
+    (x) => x.chatId === chatId && x.agentId === agentId && x.projectId === projectId,
+  );
+  return !!s && bringBack(s);
+}
+
 // A message sent in a chat whose conversation a terminal carries on: the chat takes it back first (what was said
 // there, then the terminal is ended), so one program at a time writes the conversation. Opening the terminal again
 // carries it on with the chat's turns too.
@@ -237,11 +246,13 @@ function spawnPty(
 /** Opens a terminal. One that replaces another (see CreateTerminalOptions.replaces) starts once the old program has
  *  ended, so a conversation carried on is never written by two programs at once. */
 export function createTerminal(options: CreateTerminalOptions): Promise<{ id: string; title: string }> {
+  // (pinned to the project it was asked in: another one opened while the old program ends doesn't get it)
+  const open = () => withProject(activeProject(), () => openTerminal(options));
   const key = options.replaces;
-  if (!key) return openTerminal(options);
+  if (!key) return open();
   const pending = replacing.get(key);
   if (pending) return pending;
-  const made = openTerminal(options).finally(() => replacing.delete(key));
+  const made = open().finally(() => replacing.delete(key));
   replacing.set(key, made);
   return made;
 }

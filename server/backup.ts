@@ -46,7 +46,7 @@ import {
 } from './versions.ts';
 import type { Version } from './versions.ts';
 import { cleanMemoryVersion, isMemoryOwner, putMemory } from './memory.ts';
-import { putRecords } from './memories/records.ts';
+import { agentOwnerOf, putRecords } from './memories/records.ts';
 import { closeIndex } from './memories/sqlite.ts';
 import type { Preset } from './presets.ts';
 import { getWorld, newWorld, worldDir } from './voxel/store.ts';
@@ -57,6 +57,7 @@ import { savedOpacity } from '../shared/look.ts';
 import { restoredTasks } from './tasks.ts';
 import { restoredBoard } from './taskboard.ts';
 import { taskFilePath } from './boardfiles.ts';
+import { isPicture } from './agentpicture.ts';
 import { PAST_NAME, packPast, unpackPast } from './pastchats.ts';
 import { packScene, unpackScene } from './scene/history.ts';
 import type { PackedScene } from './scene/history.ts';
@@ -117,7 +118,8 @@ const VECTOR_MEMORY_PATH = /^(brain|(agents|teams)\/([\w.-]{1,80}))\.json$/;
 const vectorMemoryOwner = (p: string): string | null => {
   const m = VECTOR_MEMORY_PATH.exec(p);
   if (!m || m[3]?.startsWith('.')) return null;
-  return m[1] === 'brain' ? 'brain' : m[2] === 'teams' ? `team:${m[3]}` : (m[3] ?? null);
+  // (agents/brain.json isn't the Brain's)
+  return m[1] === 'brain' ? 'brain' : m[2] === 'teams' ? `team:${m[3]}` : m[3] ? agentOwnerOf(m[3]) : null;
 };
 // Files from the project folder that go in: the brief and the notes, not the whole folder (it can be a big repo)
 const BRAIN_FILES = ['PROJECT.md', 'BRAIN.md'];
@@ -1105,9 +1107,12 @@ export async function restoreBackup(
   const teamIds = new Set(b.teams.map((t) => t.id));
   for (const f of b.teamMarks || [])
     if (teamIds.has(MARK_RE.exec(f.path)![1])) writePacked(ensureDir(projectDir(id, 'team-marks')), f);
-  // the agents' pictures, beside their agents
-  for (const f of b.agentPictures || [])
-    if (agentIds.has(PICTURE_RE.exec(f.path)![1])) writePacked(ensureDir(projectDir(id, 'agent-pictures')), f);
+  // the agents' pictures, beside their agents (only real pictures of the type their name says, as one from the page)
+  for (const f of b.agentPictures || []) {
+    const [, agentId, ext] = PICTURE_RE.exec(f.path)!;
+    if (agentIds.has(agentId) && isPicture(ext, Buffer.from(f.data, 'base64')))
+      writePacked(ensureDir(projectDir(id, 'agent-pictures')), f);
+  }
   const kRoot = ensureDir(projectDir(id, 'knowledge'));
   const knowledgeFiles = b.knowledge.filter((f) => writePacked(kRoot, f)).length;
   // MEMORY.md files go back under the agent (or the Brain) they were saved for
