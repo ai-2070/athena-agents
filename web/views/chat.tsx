@@ -22,7 +22,7 @@ import { modelChip, modelInfo } from '../models.tsx';
 import { kTokens } from '../../shared/context.ts';
 import { attachTray } from '../attach.tsx';
 import { Avatar, Icon, reactPage } from '../ui/react.tsx';
-import { Button, ButtonLink } from '../ui/button.tsx';
+import { Button, ButtonLink, IconButton } from '../ui/button.tsx';
 import type { PageContext } from '../ui/react.tsx';
 import type { AgentDetail } from './agents.tsx';
 import type { ChatViewApi } from '../chat/ChatView.tsx';
@@ -154,10 +154,23 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
     const c = await attempt(() => rpc.agents.chats.create({ id: agent.id }));
     if (c) navigate(`#/agents/${agent.id}/${c.id}`);
   };
-  const rename = async () => {
-    const t = await promptBox('Rename chat', { value: chat.title });
-    if (t && (await attempt(() => rpc.agents.chats.change({ id: agent.id, chatId: chat.id, title: t }))))
-      await api.current?.reload();
+  const refreshList = () =>
+    void rpc.agents.chats
+      .list({ id: agent.id })
+      .then(setChats)
+      .catch(() => {});
+  // this chat, or another one in the list
+  const rename = async (c: { id: string; title: string } = chat) => {
+    const t = (await promptBox('Rename chat', { value: c.title || 'Chat', ok: 'Rename' }))?.trim();
+    if (!t || t === c.title) return;
+    if (!(await attempt(() => rpc.agents.chats.change({ id: agent.id, chatId: c.id, title: t })))) return;
+    if (c.id === chat.id) await api.current?.reload();
+    else refreshList();
+  };
+  // a new chat with all of this one's messages, opened
+  const forkChat = async () => {
+    const c = await attempt(() => rpc.agents.chats.fork({ id: agent.id, chatId: chat.id }));
+    if (c) navigate(`#/agents/${agent.id}/${c.id}`);
   };
   const resetMemory = async () => {
     if (
@@ -309,21 +322,36 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
                 const on = c.id === chat.id;
                 const routine = /^Routine: /.test(c.title || '');
                 return (
-                  <a
-                    key={c.id}
-                    className={`group/chat flex items-center gap-2.5 rounded-ctl px-2 py-1.5 text-[13px] [transition:background-color_0.12s,color_0.12s] ${on ? 'on bg-ink/[0.06] text-ink' : 'text-dim hover:bg-ink/[0.04] hover:text-ink'}`}
-                    aria-current={on ? 'page' : undefined}
-                    href={`#/agents/${agent.id}/${c.id}`}
-                    title={`${c.title || 'Chat'} · ${c.count} item${c.count === 1 ? '' : 's'}`}
-                  >
-                    <Icon
-                      name={routine ? 'repeat' : 'message-circle'}
-                      size={14}
-                      className={`flex-none ${on ? 'text-accent' : 'text-faint'}`}
-                    />
-                    <span className={`t min-w-0 flex-1 truncate ${on ? 'font-medium' : ''}`}>{c.title || 'Chat'}</span>
-                    <span className="flex-none text-[11px] text-faint tabular-nums">{ago(c.updatedAt)}</span>
-                  </a>
+                  <div key={c.id} className="group/chat relative">
+                    <a
+                      className={`flex items-center gap-2.5 rounded-ctl px-2 py-1.5 text-[13px] [transition:background-color_0.12s,color_0.12s] ${on ? 'on bg-ink/[0.06] text-ink' : 'text-dim hover:bg-ink/[0.04] hover:text-ink'}`}
+                      aria-current={on ? 'page' : undefined}
+                      href={`#/agents/${agent.id}/${c.id}`}
+                      title={`${c.title || 'Chat'} · ${c.count} item${c.count === 1 ? '' : 's'}`}
+                    >
+                      <Icon
+                        name={routine ? 'repeat' : 'message-circle'}
+                        size={14}
+                        className={`flex-none ${on ? 'text-accent' : 'text-faint'}`}
+                      />
+                      <span className={`t min-w-0 flex-1 truncate ${on ? 'font-medium' : ''}`}>
+                        {c.title || 'Chat'}
+                      </span>
+                      {/* (Rename takes the time's place while you point at the row) */}
+                      <span className="flex-none text-[11px] text-faint tabular-nums group-focus-within/chat:invisible group-hover/chat:invisible">
+                        {ago(c.updatedAt)}
+                      </span>
+                    </a>
+                    <IconButton
+                      variant="quiet"
+                      className="chat-rename absolute top-1/2 right-0.5 -translate-y-1/2 opacity-0 focus-visible:opacity-100 group-hover/chat:opacity-100"
+                      title="Rename this chat"
+                      aria-label={`Rename ${c.title || 'Chat'}`}
+                      onClick={() => void rename({ id: c.id, title: c.title || 'Chat' })}
+                    >
+                      <Icon name="pencil" size={13} />
+                    </IconButton>
+                  </div>
                 );
               })}
             </div>
@@ -367,13 +395,20 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
             <DropdownTrigger
               className={iconButtonClass('inset', 'flex-none')}
               aria-label="Chat options"
-              title="Rename, clear memory or delete"
+              title="Rename, fork, clear memory or delete"
             >
               <Icon name="ellipsis" size={16} />
             </DropdownTrigger>
             <DropdownContent align="end" className="min-w-48">
               <DropdownItem icon="pencil" onClick={() => void rename()}>
                 Rename
+              </DropdownItem>
+              <DropdownItem
+                icon="git-branch"
+                title="A new chat with all of this one's messages, to go on from here another way"
+                onClick={() => void forkChat()}
+              >
+                Fork chat
               </DropdownItem>
               <DropdownItem
                 icon="rotate-ccw"
@@ -413,6 +448,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
               tray={tray}
               footer={footer}
               onChat={onChat}
+              onFork={(c) => navigate(`#/agents/${agent.id}/${c.id}`)}
               apiRef={api}
             />
           </Suspense>

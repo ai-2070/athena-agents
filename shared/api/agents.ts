@@ -11,6 +11,7 @@ import type {
   Autonomy,
   BrainBrief,
   Chat,
+  ChatForkInfo,
   ChatSummary,
   EngineId,
   HarnessCommand,
@@ -87,14 +88,38 @@ const oneChat = oneAgent.extend({ chatId: z.string() });
 /** A message sent now ({ runId }), or put in the queue because the agent is working here ({ queued }). */
 type Sent = { runId: string } | { queued: QueuedMessage };
 const chatPath = '/agents/{id}/chats/{chatId}';
+/** A place in a chat: an item's index, as the chat's items list it. */
+const place = (field: string) =>
+  z
+    .number({ error: `${field} must be a place in the chat.` })
+    .int({ error: `${field} must be a whole number.` })
+    .min(0, {
+      error: `${field} must be a place in the chat.`,
+    });
+/** The saved chat as the chat views get it: the other versions only counted (versions), not sent. */
+type ChatShown = Omit<Chat, 'forks'> & {
+  versions: ChatForkInfo[];
+  queued: QueuedMessage[];
+  loop: LoopInfo | null;
+  goal: BrainBrief | null;
+};
 
 /** An agent's chats. */
 const chats = {
   /** Sends a message and streams its run (the chat views, with the AI SDK). steer: sent while it works, it stops
-   *  the run going now and goes next (its /queue messages still wait). */
+   *  the run going now and goes next (its /queue messages still wait). edit: the place of your message this one
+   *  changes; regenerate: the place of your message whose answer is asked for again (its own words go again). Either
+   *  keeps the chat from there on as a version to go back to. */
   stream: oc
     .route({ method: 'POST', path: `${chatPath}/stream` })
-    .input(oneChat.extend({ ...message, steer: z.boolean({ error: 'steer must be true or false.' }).optional() }))
+    .input(
+      oneChat.extend({
+        ...message,
+        steer: z.boolean({ error: 'steer must be true or false.' }).optional(),
+        edit: place('edit').optional(),
+        regenerate: place('regenerate').optional(),
+      }),
+    )
     .output(type<UIStream>()),
   /** Picks up the run going in the chat: the turn so far, then the rest. null when nothing runs. */
   reconnect: oc
@@ -103,11 +128,24 @@ const chats = {
     .output(type<UIStream | null>()),
   list: oc.route({ method: 'GET', path: '/agents/{id}/chats' }).input(oneAgent).output(type<ChatSummary[]>()),
   create: oc.route({ method: 'POST', path: '/agents/{id}/chats' }).input(oneAgent).output(type<Chat>()),
-  /** With your /queue messages still waiting, and your /loop and /goal there. */
-  get: oc
-    .route({ method: 'GET', path: chatPath })
-    .input(oneChat)
-    .output(type<Chat & { queued: QueuedMessage[]; loop: LoopInfo | null; goal: BrainBrief | null }>()),
+  /** With where it has other versions, your /queue messages still waiting, and your /loop and /goal there. */
+  get: oc.route({ method: 'GET', path: chatPath }).input(oneChat).output(type<ChatShown>()),
+  /** Shows another version of the chat from where it parts (at, kind: as versions lists them; version: from 0). */
+  version: oc
+    .route({ method: 'PUT', path: `${chatPath}/versions` })
+    .input(
+      oneChat.extend({
+        at: place('at'),
+        kind: z.enum(['edit', 'answer'], { error: 'kind is edit or answer.' }),
+        version: z.number({ error: 'version must be a number.' }).int().min(0, { error: 'version starts at 0.' }),
+      }),
+    )
+    .output(type<{ ok: true }>()),
+  /** A new chat with this one's messages, to go on from there another way (upto: only the items before it). */
+  fork: oc
+    .route({ method: 'POST', path: `${chatPath}/fork` })
+    .input(oneChat.extend({ upto: place('upto').optional() }))
+    .output(type<Chat>()),
   remove: oc.route({ method: 'DELETE', path: chatPath }).input(oneChat).output(type<{ ok: true }>()),
   /** A new title, or reset: the agent starts fresh from your next message. */
   change: oc

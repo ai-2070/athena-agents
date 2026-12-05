@@ -910,6 +910,8 @@ function TeamChat({
     if (!(await leaveWork('Opening another chat'))) return;
     await attempt(() => rpcAt(at).teams.openThread({ id: teamId, chatId }));
   };
+  const renameThread = async (c: { id: string }, title: string) =>
+    (await attempt(() => rpcAt(at).teams.renameThread({ id: teamId, chatId: c.id, title }))) !== undefined;
   const removeThread = async (c: { id: string }) =>
     (await attempt(() => rpcAt(at).teams.removeThread({ id: teamId, chatId: c.id }))) !== undefined;
   const held = (q: QueuedMessage | undefined) => {
@@ -1157,6 +1159,7 @@ function TeamChat({
           load: () => rpcAt(at).teams.threads({ id: teamId }),
           onOpen: (c) => void openThread(c.id),
           onRemove: removeThread,
+          onRename: renameThread,
           switched: C.switched,
           // (the open one is emptied: what goes on in it stops too)
           removeNote: (c) => {

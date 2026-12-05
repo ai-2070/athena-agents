@@ -278,7 +278,14 @@ function AgentChatPane({
     if (c.id === chatId) openOne(null);
     return true;
   };
-  const chats = { load: listChats, onOpen: (c: ChatListItem) => openOne(c.id), onRemove: removeOne };
+  const renameOne = async (c: ChatListItem, title: string) =>
+    (await attempt(() => rpcAt(at).agents.chats.change({ id: agentId, chatId: c.id, title }))) !== undefined;
+  const chats = {
+    load: listChats,
+    onOpen: (c: ChatListItem) => openOne(c.id),
+    onRemove: removeOne,
+    onRename: renameOne,
+  };
   // a Claude Code terminal carries on the chat's conversation: a tab with no chat yet makes one for it to carry on
   const needsChat = tui && !!pick && !chatId && agent?.engine === 'claude-code';
   const making = useRef(false);
@@ -372,6 +379,7 @@ function AgentChatPane({
               tray={tray}
               footer={chip}
               onChat={(c: Chat) => setChatId(c.id)}
+              onFork={(c: Chat) => openOne(c.id)}
               apiRef={ask.api}
               chats={chats}
               {...(projectId ? { agents: theirs, projectId } : {})}

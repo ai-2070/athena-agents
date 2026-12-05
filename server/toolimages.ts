@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { ensureDir } from './util.ts';
 import { projectData } from './store.ts';
+import type { ChatItem } from '../shared/types.ts';
 
 const EXT: Record<string, string> = {
   'image/png': 'png',
@@ -169,4 +170,43 @@ export function keepToolImages(agentId: string, chatId: string, images: readonly
     }
   }
   return out;
+}
+
+/** A chat's items going to another chat of the agent (a fork): the images their tool calls returned are copied next
+ *  to the new chat (only plain files: never a link out of the folder), and the items point to the copies. */
+export function copyToolImages(agentId: string, fromChat: string, toChat: string, items: ChatItem[]): ChatItem[] {
+  if (!SAFE_ID.test(agentId) || !SAFE_ID.test(fromChat) || !SAFE_ID.test(toChat)) return items;
+  const from = toolImagesDir(agentId, fromChat);
+  const to = toolImagesDir(agentId, toChat);
+  let names: string[];
+  try {
+    names = fs
+      .readdirSync(from, { withFileTypes: true })
+      .filter((d) => d.isFile())
+      .map((d) => d.name);
+  } catch {
+    return items;
+  }
+  const copied = new Set<string>();
+  for (const name of names)
+    try {
+      fs.copyFileSync(path.join(from, name), path.join(ensureDir(to), name));
+      copied.add(name);
+    } catch {
+      /* a full disk or the like: that picture keeps pointing to the first chat's copy */
+    }
+  const link = `/api/file?path=${encodeURIComponent(from)}`;
+  const moved = (src: string): string => {
+    if (!src.startsWith(link)) return src;
+    let rest: string;
+    try {
+      rest = decodeURIComponent(src.slice(link.length));
+    } catch {
+      return src;
+    }
+    const name = rest.replace(/^[\\/]/, '');
+    if (name === rest || /[\\/]/.test(name) || !copied.has(name)) return src;
+    return `/api/file?path=${encodeURIComponent(path.join(to, name))}`;
+  };
+  return items.map((it) => (it.type === 'tool' && it.images?.length ? { ...it, images: it.images.map(moved) } : it));
 }

@@ -29,6 +29,7 @@ import {
   pastHolds,
   pastIds,
   readPast,
+  renameThread,
   reopenThread,
   startThread,
   threadTitle,
@@ -229,7 +230,7 @@ export function teamHistory(teamId: string): { past: boolean; title?: string; me
     { past: false, messages: loadChat(teamId).messages },
     ...past.map((t) => ({
       past: true,
-      title: threadTitle(t.messages.find((m) => m.from === 'user')?.text),
+      title: t.title?.trim() || threadTitle(t.messages.find((m) => m.from === 'user')?.text),
       messages: t.messages,
     })),
   ];
@@ -1872,6 +1873,10 @@ const teamPlace = (teamId: string, pid = activeProject().id): ThreadPlace<TeamMe
     emit('team', { teamId, event: how === 'new' ? { kind: 'cleared' } : { kind: 'thread', id: thread.id } });
   },
   clear: () => clearThread(teamId),
+  retitle: (title) => {
+    saveChat(teamId, { ...loadChat(teamId, pid), title }, pid);
+    emit('team', { teamId, event: { kind: 'threads' } });
+  },
   forget: (past) => {
     dropSessions(past.sessions);
     emit('team', { teamId, event: { kind: 'threads' } });
@@ -1899,6 +1904,11 @@ export function newTeamThread(teamId: string): { id: string } {
 export function openTeamThread(teamId: string, id: string): { id: string } {
   checkTeam(teamId);
   return reopenThread(teamPlace(teamId), id);
+}
+/** Renames a conversation (the open one, or a past one). */
+export function renameTeamThread(teamId: string, id: string, title: string): void {
+  checkTeam(teamId);
+  renameThread(teamPlace(teamId), id, title);
 }
 /** Deletes a conversation, and the agents forget it. The open one is emptied (as /clear does). */
 export function removeTeamThread(teamId: string, id: string): void {

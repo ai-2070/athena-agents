@@ -57,6 +57,10 @@ export const teamsRouter = os.router({
   openThread: os.openThread.handler(({ input }) =>
     refusing(() => teams.openTeamThread(teamOf(input.id), input.chatId), 404),
   ),
+  renameThread: os.renameThread.handler(({ input }) => {
+    refusing(() => teams.renameTeamThread(teamOf(input.id), input.chatId, input.title));
+    return { ok: true as const };
+  }),
   removeThread: os.removeThread.handler(({ input }) => {
     refusing(() => teams.removeTeamThread(teamOf(input.id), input.chatId), 404);
     return { ok: true as const };

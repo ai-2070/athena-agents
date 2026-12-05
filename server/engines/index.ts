@@ -647,6 +647,23 @@ export function resetMemory(chat: Chat, projectId: string = here()): void {
   void eveRuntime.retireBindings().catch(() => {});
 }
 
+/** The chat's history changed (a message edited, an answer asked for again, another version shown): the agent's
+ *  memory of it starts over from the saved messages as they are now (a CLI engine's next session is given them, an
+ *  Eve session is made again from them). */
+export function rewound(chat: Chat, projectId: string = here()): void {
+  invalidateConversation(projectId, chat.id);
+  chat.sessionId = null;
+  delete chat.instructions;
+  delete chat.context;
+  void eveRuntime.retireBindings().catch(() => {});
+}
+
+/** Before the chat's history changes: a terminal carrying on its conversation hands back what was said there (into
+ *  `chat`, not saved) and ends, so that goes with the version it belongs to. null when there is none. */
+export function handBack(chat: Chat, projectId: string = here()): Promise<void> | null {
+  return chatTurnHook?.(projectId, chat) ?? null;
+}
+
 function finishMemoryReset(chat: Chat, runId: string): void {
   if (!readExecution().runs.find((run) => run.id === runId)?.clearMemoryOnEnd) return;
   const sourceId = `reset:${runId}`;

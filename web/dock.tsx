@@ -378,6 +378,8 @@ async function switchThread(
 }
 const newConversation = () => switchThread(() => rpc.brain.newThread()).then((ok) => ok && D.input?.focus());
 const openConversation = (id: string) => switchThread(() => rpc.brain.openThread({ chatId: id }), { whole: true });
+const renameConversation = async (c: ChatListItem, title: string): Promise<boolean> =>
+  (await attempt(() => rpc.brain.renameThread({ chatId: c.id, title }))) !== undefined;
 async function removeConversation(c: ChatListItem): Promise<boolean> {
   if ((await attempt(() => rpc.brain.removeThread({ chatId: c.id }))) === undefined) return false;
   // (the open one was emptied: so is the chat)
@@ -1187,6 +1189,7 @@ function DockView({ bar }: { bar: HTMLElement }) {
               load: () => rpc.brain.threads(),
               onOpen: (c) => void openConversation(c.id),
               onRemove: removeConversation,
+              onRename: renameConversation,
               switched,
             }}
           />

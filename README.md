@@ -104,7 +104,7 @@ Everyone in a team sees the whole conversation. Your message goes to the lead, o
 
 Change course any time: write while they work and most agents read your message between steps and carry on with it, without starting over. Type **/** for the commands: `/queue` lines up the next message, `/loop` repeats one (`/loop 15m check the build`), `/goal` says what done looks like, and `/learn` makes a skill. When you ask for real work, the Brain checks it got done and follows up, and anything that needs you lands in **Needs you**.
 
-Chats open in floating windows. Drag tabs between windows, snap them side by side, or minimize them with **Ctrl+↓** / **⌘↓**. **New chat** starts a fresh conversation with a team, an agent or the Brain, and **Chats**, next to **Tasks** at the top of the chat, opens the earlier ones to pick up again or delete.
+Chats open in floating windows. Drag tabs between windows, snap them side by side, or minimize them with **Ctrl+↓** / **⌘↓**. **New chat** starts a fresh conversation with a team, an agent or the Brain, and **Chats**, next to **Tasks** at the top of the chat, opens the earlier ones to pick up again, rename or delete. In an agent's chat you can edit a message you sent or ask for a new answer, step between the versions with **<** **>**, and fork the chat into a new one from any answer.
 
 ![The Launch team's chat with the launch card the X Writer made, next to the team panel listing its members and their models](docs/images/team-chat.png)
 

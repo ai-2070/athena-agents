@@ -1,10 +1,10 @@
 // The Tasks row of the Brain chat, a team's chat or an agent's tab, with the earlier chats beside it: "Chats" opens them
 // below the row the way "Tasks" opens the tasks (one of the two at a time). The list is newest first and grouped by
-// day, with the open one first (whatever order they came in). Click one to open it; the bin deletes one (after asking); a search box shows once the
+// day, with the open one first (whatever order they came in). Click one to open it; the pencil renames one, the bin deletes one (after asking); a search box shows once the
 // list is long. Each place says how its chats are listed, opened and deleted. (New chat is a button of its own.)
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { ago, confirmBox, copy, dayGroups, dayOf } from './core.ts';
+import { ago, confirmBox, copy, dayGroups, dayOf, promptBox } from './core.ts';
 import { latestLoad } from './brainqueue.ts';
 import { TaskPanel } from './tasks.tsx';
 import { CollapsePanel, CollapseRoot } from './ui/collapse.tsx';
@@ -26,6 +26,8 @@ export interface ChatListProps {
   onOpen: (item: ChatListItem) => unknown;
   /** Deletes one (it was asked first); true once it is gone. */
   onRemove: (item: ChatListItem) => Promise<boolean>;
+  /** Renames one; true once it is renamed. Without it the list has no Rename. */
+  onRename?: (item: ChatListItem, title: string) => Promise<boolean>;
   /** What deleting one does, said when asking. */
   removeNote?: string | ((item: ChatListItem) => string);
   /** At the end of the row (a team's New chat). */
@@ -83,6 +85,10 @@ export function TasksAndChats({
   const pick = (c: ChatListItem) => {
     setShown(null);
     if (!c.open) chats.onOpen(c);
+  };
+  const rename = async (c: ChatListItem) => {
+    const t = (await promptBox('Rename chat', { value: c.title, ok: 'Rename' }))?.trim();
+    if (t && t !== c.title && (await chats.onRename?.(c, t))) reload();
   };
   const remove = async (c: ChatListItem) => {
     const what = c.open ? 'Delete this chat? It is the one open now, so it empties.' : `Delete “${c.title}”?`;
@@ -163,44 +169,60 @@ export function TasksAndChats({
             {groups.map((g) => (
               <div key={g.day} className="flex flex-col gap-px pb-1" role="group" aria-label={g.day}>
                 <div className="px-2 pt-1 pb-1 text-[11px] font-medium text-faint">{g.day}</div>
-                {g.list.map((c) => (
-                  <div key={c.id} className="chat-list-row group/row relative flex items-center">
-                    <button
-                      type="button"
-                      className={`st-menu-item min-w-0 flex-1 pr-16! ${c.open ? 'on' : ''}`}
-                      aria-current={c.open ? 'true' : undefined}
-                      title={`${c.title} · ${c.count} message${c.count === 1 ? '' : 's'}`}
-                      onClick={() => pick(c)}
-                    >
-                      <span className="min-w-0 flex-1 truncate">{c.title}</span>
-                      {/* (the bin and Copy ID take the time's place while you point at the row) */}
-                      <span className="flex-none text-[11px] text-faint tabular-nums group-hover/row:invisible group-focus-within/row:invisible">
-                        {c.count ? ago(c.updatedAt) : 'empty'}
-                      </span>
-                    </button>
-                    {/* (an empty one can't be gone on in: /resume lists only chats something was said in) */}
-                    {c.id && c.id !== 'open' && c.count > 0 ? (
+                {g.list.map((c) => {
+                  // (an empty one can't be gone on in: /resume lists only chats something was said in)
+                  const copyable = !!c.id && c.id !== 'open' && c.count > 0;
+                  const renamable = !!chats.onRename;
+                  const room = copyable && renamable ? 'pr-24!' : copyable || renamable ? 'pr-16!' : 'pr-9!';
+                  return (
+                    <div key={c.id} className="chat-list-row group/row relative flex items-center">
+                      <button
+                        type="button"
+                        className={`st-menu-item min-w-0 flex-1 ${room} ${c.open ? 'on' : ''}`}
+                        aria-current={c.open ? 'true' : undefined}
+                        title={`${c.title} · ${c.count} message${c.count === 1 ? '' : 's'}`}
+                        onClick={() => pick(c)}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                        {/* (the bin, Copy ID and Rename take the time's place while you point at the row) */}
+                        <span className="flex-none text-[11px] text-faint tabular-nums group-hover/row:invisible group-focus-within/row:invisible">
+                          {c.count ? ago(c.updatedAt) : 'empty'}
+                        </span>
+                      </button>
+                      {renamable ? (
+                        <IconButton
+                          variant="quiet"
+                          className={`chat-list-rename absolute opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 ${copyable ? 'right-15' : 'right-8'}`}
+                          title="Rename this chat"
+                          aria-label={`Rename ${c.title}`}
+                          onClick={() => void rename(c)}
+                        >
+                          <Icon name="pencil" size={14} />
+                        </IconButton>
+                      ) : null}
+                      {copyable ? (
+                        <IconButton
+                          variant="quiet"
+                          className="chat-list-copy absolute right-8 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100"
+                          title="Copy the chat ID, to go on in it from a gateway with /resume"
+                          aria-label={`Copy the ID of ${c.title}`}
+                          onClick={() => copy(c.id)}
+                        >
+                          <Icon name="copy" size={14} />
+                        </IconButton>
+                      ) : null}
                       <IconButton
                         variant="quiet"
-                        className="chat-list-copy absolute right-8 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100"
-                        title="Copy the chat ID, to go on in it from a gateway with /resume"
-                        aria-label={`Copy the ID of ${c.title}`}
-                        onClick={() => copy(c.id)}
+                        className="chat-list-remove absolute right-1 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100"
+                        title="Delete this chat"
+                        aria-label={`Delete ${c.title}`}
+                        onClick={() => void remove(c)}
                       >
-                        <Icon name="copy" size={14} />
+                        <Icon name="trash-2" size={14} />
                       </IconButton>
-                    ) : null}
-                    <IconButton
-                      variant="quiet"
-                      className="chat-list-remove absolute right-1 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100"
-                      title="Delete this chat"
-                      aria-label={`Delete ${c.title}`}
-                      onClick={() => void remove(c)}
-                    >
-                      <Icon name="trash-2" size={14} />
-                    </IconButton>
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             ))}
             {items && !earlier && !q ? (
