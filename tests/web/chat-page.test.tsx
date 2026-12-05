@@ -146,6 +146,23 @@ describe('the agent chat page', () => {
     expect([...el.querySelectorAll('.chat-tools code')].map((c) => c.textContent)).toEqual(['read_file', 'web_search']);
   });
 
+  it("shows the agent's picture as it is now: a new one, or none, from another tab", async () => {
+    await open(['a1', 'c1']);
+    await settle(80);
+    const badge = () => el.querySelector('aside .avatar')!;
+    expect(badge().querySelector('img')).toBeNull();
+    const change = (picture: unknown) =>
+      act(async () => {
+        state.data = { ...state.data!, agents: [{ ...agent, picture }] } as unknown as AppState;
+        for (const fn of state.listeners) fn(state.data);
+      });
+    await change({ ext: 'gif', at: 5 });
+    expect(badge().querySelector('img')!.getAttribute('src')).toContain('/api/agents/a1/picture');
+    await change(null);
+    expect(badge().querySelector('img')).toBeNull();
+    expect(badge().textContent).toBe('✍️');
+  });
+
   it('deletes the chat only after you confirm, then goes back to the agent', async () => {
     await open(['a1', 'c1']);
     // Rename, Fork chat, Clear memory, Copy chat ID (for /resume in a gateway) and Delete are in the "…" menu

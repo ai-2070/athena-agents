@@ -319,7 +319,7 @@ export function WhoMark({
       style={{ width: size, height: size, fontSize: Math.round(size * 0.55) }}
     >
       <AgentFace
-        agent={{ id: agent?.id, picture: agent?.picture, emoji }}
+        agent={{ id: agent?.id, picture: agent?.picture, emoji: emoji ?? agent?.emoji }}
         project={open ? null : project}
         fallback={
           <Icon

@@ -306,7 +306,7 @@ export function restoreVersion(kind: VersionKind, id: string, vid: string): { na
           lastModel: now?.lastModel,
           lastModelAt: now?.lastModelAt,
           // (its picture isn't part of a version either: the one it has now, or, brought back, the one it had)
-          picture: now ? (now.picture ?? null) : bringBackPicture(id, (v.item as Agent).picture),
+          picture: now ? (now.picture ?? null) : bringBackPicture(id),
         });
         log('agent', `${now ? 'Restored an earlier version of' : 'Brought back'} the agent ${a.name}`, { agentId: id });
         return { name: a.name };

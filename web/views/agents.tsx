@@ -597,11 +597,11 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
       setEmojiInstead(false);
     }
   };
-  const dropPicture = async () => {
-    if (await removeAgentPicture({ id })) {
-      setA((x) => ({ ...x, picture: null }));
-      setEmojiInstead(false);
-    }
+  const dropPicture = async (): Promise<boolean> => {
+    if (!(await removeAgentPicture({ id }))) return false;
+    setA((x) => ({ ...x, picture: null }));
+    setEmojiInstead(false);
+    return true;
   };
   const pickEmoji = (emoji: string) => {
     set('emoji', emoji);
@@ -610,11 +610,11 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
   const face = emojiInstead ? { ...a, picture: null } : a;
 
   const save = async (thenChat = false) => {
-    if (await attempt(() => rpc.agents.change({ ...a, id }), 'Saved')) {
-      if (emojiInstead) await dropPicture();
-      setDirty(false);
-      if (thenChat) navigate(`#/agents/${id}`);
-    }
+    if (!(await attempt(() => rpc.agents.change({ ...a, id }), 'Saved'))) return;
+    // (the picture is still there if it couldn't be taken away: the form stays not saved, to try again)
+    if (emojiInstead && !(await dropPicture())) return;
+    setDirty(false);
+    if (thenChat) navigate(`#/agents/${id}`);
   };
   // A new engine or provider may not have the effort level: keep the nearest one it has, the one the Effort field shows.
   const fit = (x: Agent): Agent =>

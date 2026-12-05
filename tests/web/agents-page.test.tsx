@@ -47,6 +47,8 @@ const coder = {
 let folders: string[];
 // what the editor's agent has besides the writer's (a picture)
 let extra: Partial<Agent>;
+// the server can't take the picture away
+let removeFails: boolean;
 let requests: { method: string; url: string; body: unknown }[];
 let el: HTMLElement;
 
@@ -55,6 +57,7 @@ beforeEach(() => {
   el = document.getElementById('view')!;
   folders = [];
   extra = {};
+  removeFails = false;
   requests = [];
   state.data = {
     agents: [writer, coder],
@@ -83,7 +86,10 @@ beforeEach(() => {
         workspacePath: 'C:\\data\\a1',
         tools: [],
       });
-    if (url === '/api/agents/a1/picture' && method === 'DELETE') return json({ ...writer, picture: null });
+    if (url === '/api/agents/a1/picture' && method === 'DELETE')
+      return removeFails
+        ? new Response(JSON.stringify({ error: 'Disk is full.' }), { status: 500 })
+        : json({ ...writer, picture: null });
     if (url === '/api/agents/a1/knowledge' && method === 'POST') {
       folders = [...folders, body.folder];
       return json({ ok: true });
@@ -336,6 +342,7 @@ describe('the agent editor', () => {
     expect(btn(el, 'Picture or GIF…')).toBeTruthy();
     expect(btn(el, 'Back to the emoji')).toBeUndefined();
     expect(el.querySelector('.avatar img')).toBeNull();
+    expect(el.querySelector('.avatar')!.textContent).toContain('🤖');
   });
 
   it('shows its picture, and Back to the emoji takes it away at once', async () => {
@@ -375,6 +382,26 @@ describe('the agent editor', () => {
     expect(put).toBeGreaterThanOrEqual(0);
     expect(del).toBeGreaterThan(put);
     expect(btn(el, 'Picture or GIF…')).toBeTruthy();
+  });
+
+  it('stays not saved, and on the page, when the picture could not be taken away', async () => {
+    extra = { picture: { ext: 'png', at: 7 } };
+    removeFails = true;
+    location.hash = '#/agents/a1/edit';
+    await open(['a1', 'edit']);
+    await pickFox();
+    await act(async () => btn(el, 'Chat').click());
+    await settle();
+    expect(pictureDeleted()).toBe(true);
+    expect(location.hash).toBe('#/agents/a1/edit');
+    expect(el.textContent).toContain('Not saved yet');
+    expect(btn(el, 'Save').disabled).toBe(false);
+    // the server can now: Save tries again
+    removeFails = false;
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    expect(el.textContent).not.toContain('Not saved yet');
+    expect(el.querySelector('.avatar img')).toBeNull();
   });
 
   it('keeps the picture when you change your mind after picking an emoji', async () => {

@@ -22,12 +22,16 @@ export function agentFace(a: FaceOf, fallback = '🤖', project?: string | null)
   if (!src) return document.createTextNode(emoji);
   const img = document.createElement('img');
   img.src = src;
-  img.alt = '';
+  // (the emoji stays the text: what a screen reader says, and what shows if pictures are off)
+  img.alt = emoji;
   img.draggable = false;
   img.className = PICTURE_CLASS;
   img.addEventListener('error', () => img.replaceWith(document.createTextNode(emoji)), { once: true });
   return img;
 }
+
+/** The little rounded square an agent's picture sits in, in a list or menu row. */
+export const GLYPH_PICTURE_CLASS = 'inline-block size-3.5 flex-none overflow-hidden rounded-[4px]';
 
 /** An agent's small mark in a list or menu row (plain DOM): its emoji in `emojiClass`, or its picture in a little
  *  rounded square of the same width. */
@@ -37,9 +41,10 @@ export function agentGlyph(
   project?: string | null,
 ): HTMLElement {
   const span = document.createElement('span');
-  span.className = agentPictureUrl(a, project)
-    ? 'inline-block size-3.5 flex-none overflow-hidden rounded-[4px]'
-    : emojiClass;
-  span.append(agentFace(a, '🤖', project));
+  span.className = agentPictureUrl(a, project) ? GLYPH_PICTURE_CLASS : emojiClass;
+  const face = agentFace(a, '🤖', project);
+  // a picture that won't load gives way to the emoji, which sits as an emoji does
+  face.addEventListener('error', () => (span.className = emojiClass), { once: true });
+  span.append(face);
   return span;
 }

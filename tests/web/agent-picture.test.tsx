@@ -44,7 +44,8 @@ describe('the plain-DOM badge', () => {
     const img = avatar(withPicture).querySelector('img')!;
     expect(img.getAttribute('src')).toBe(agentPictureUrl(withPicture));
     expect(img.className).toContain('object-cover');
-    expect(img.alt).toBe('');
+    // (the emoji is its text, for a screen reader or with pictures off)
+    expect(img.alt).toBe('🦊');
     const emoji = avatar(plain);
     expect(emoji.querySelector('img')).toBeNull();
     expect(emoji.textContent).toBe('🐙');
@@ -63,6 +64,14 @@ describe('the plain-DOM badge', () => {
     const pic = agentGlyph(withPicture);
     expect(pic.className).toContain('rounded-');
     expect(pic.querySelector('img')).not.toBeNull();
+  });
+
+  it("puts a list row back as the emoji's when the picture will not load", () => {
+    const pic = agentGlyph(withPicture, 'w-4 text-center');
+    pic.querySelector('img')!.dispatchEvent(new Event('error'));
+    expect(pic.querySelector('img')).toBeNull();
+    expect(pic.className).toBe('w-4 text-center');
+    expect(pic.textContent).toBe('🦊');
   });
 });
 
@@ -100,10 +109,27 @@ describe('the React badge', () => {
       </>,
     );
     const [glyph, agentMark, brainMark] = [...host().children];
-    expect(glyph.querySelector('img')).not.toBeNull();
+    expect(glyph.querySelector('img')!.getAttribute('alt')).toBe('🦊');
     expect(agentMark.querySelector('img')).not.toBeNull();
     // the Brain has no picture: its icon
     expect(brainMark.querySelector('img')).toBeNull();
+  });
+
+  it("a row glyph whose picture won't load sits as the emoji's", () => {
+    show(<AgentGlyph agent={withPicture} className="w-4 text-center" />);
+    const glyph = host().firstElementChild!;
+    expect(glyph.className).toContain('rounded-');
+    act(() => void glyph.querySelector('img')!.dispatchEvent(new Event('error')));
+    expect(glyph.querySelector('img')).toBeNull();
+    expect(glyph.className).toBe('w-4 text-center');
+    expect(glyph.textContent).toBe('🦊');
+  });
+
+  it("a worker's mark falls back to the agent's emoji when its picture won't load", () => {
+    show(<WhoMark who={`agent:${withPicture.id}`} face={withPicture} />);
+    act(() => void host().querySelector('img')!.dispatchEvent(new Event('error')));
+    expect(host().querySelector('img')).toBeNull();
+    expect(host().textContent).toBe('🦊');
   });
 
   it("a task mark keeps the agent's colour stripe over its picture", () => {

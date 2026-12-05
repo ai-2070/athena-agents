@@ -1,7 +1,7 @@
 // Pictures for the Station's desk monitors: a monitor drawn again many times while one loads keeps one callback, a
 // loaded one comes back at once, and one that won't load is given up on.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { canvasImage, waitingFor } from '../../web/canvasimage.ts';
+import { canvasImage, kept, waitingFor } from '../../web/canvasimage.ts';
 
 class FakeImage extends EventTarget {
   static made: FakeImage[] = [];
@@ -57,5 +57,16 @@ describe('canvasImage()', () => {
     expect(waitingFor('/gone.png')).toBe(0);
     expect(called).toBe(0);
     expect(FakeImage.made).toHaveLength(1);
+  });
+
+  it('lets an older version of a picture go when a new one is asked for', () => {
+    const desk = {};
+    canvasImage('/api/agents/a1/picture?v=1', desk);
+    canvasImage('/api/agents/a2/picture?v=1', desk);
+    canvasImage('/api/agents/a1/picture?v=2', desk);
+    expect(kept('/api/agents/a1/picture?v=1')).toBe(false);
+    expect(kept('/api/agents/a1/picture?v=2')).toBe(true);
+    // another agent's stays
+    expect(kept('/api/agents/a2/picture?v=1')).toBe(true);
   });
 });

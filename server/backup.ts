@@ -57,6 +57,7 @@ import { savedOpacity } from '../shared/look.ts';
 import { restoredTasks } from './tasks.ts';
 import { restoredBoard } from './taskboard.ts';
 import { taskFilePath } from './boardfiles.ts';
+import { isPicture } from './agentpicture.ts';
 import { PAST_NAME, packPast, unpackPast } from './pastchats.ts';
 import { packScene, unpackScene } from './scene/history.ts';
 import type { PackedScene } from './scene/history.ts';
@@ -1105,9 +1106,12 @@ export async function restoreBackup(
   const teamIds = new Set(b.teams.map((t) => t.id));
   for (const f of b.teamMarks || [])
     if (teamIds.has(MARK_RE.exec(f.path)![1])) writePacked(ensureDir(projectDir(id, 'team-marks')), f);
-  // the agents' pictures, beside their agents
-  for (const f of b.agentPictures || [])
-    if (agentIds.has(PICTURE_RE.exec(f.path)![1])) writePacked(ensureDir(projectDir(id, 'agent-pictures')), f);
+  // the agents' pictures, beside their agents (only real pictures of the type their name says, as one from the page)
+  for (const f of b.agentPictures || []) {
+    const [, agentId, ext] = PICTURE_RE.exec(f.path)!;
+    if (agentIds.has(agentId) && isPicture(ext, Buffer.from(f.data, 'base64')))
+      writePacked(ensureDir(projectDir(id, 'agent-pictures')), f);
+  }
   const kRoot = ensureDir(projectDir(id, 'knowledge'));
   const knowledgeFiles = b.knowledge.filter((f) => writePacked(kRoot, f)).length;
   // MEMORY.md files go back under the agent (or the Brain) they were saved for
