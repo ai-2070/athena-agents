@@ -587,21 +587,31 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
   }, [dirty]);
 
   // (a picture is saved at once, apart from Save: the server keeps the file and tells the open tabs)
+  // Picking an emoji (or typing one) goes back to the emoji, but only on Save: until then the picture is kept, so
+  // looking around the picker or leaving without saving doesn't lose it.
+  const [emojiInstead, setEmojiInstead] = useState(false);
   const choosePicture = async () => {
     const saved = await pickAgentPicture({ id, name: a.name });
-    if (saved) setA((x) => ({ ...x, picture: saved.picture ?? null }));
+    if (saved) {
+      setA((x) => ({ ...x, picture: saved.picture ?? null }));
+      setEmojiInstead(false);
+    }
   };
   const dropPicture = async () => {
-    if (await removeAgentPicture({ id })) setA((x) => ({ ...x, picture: null }));
+    if (await removeAgentPicture({ id })) {
+      setA((x) => ({ ...x, picture: null }));
+      setEmojiInstead(false);
+    }
   };
-  // picking an emoji goes back to the emoji
   const pickEmoji = (emoji: string) => {
     set('emoji', emoji);
-    if (a.picture) void dropPicture();
+    if (a.picture) setEmojiInstead(true);
   };
+  const face = emojiInstead ? { ...a, picture: null } : a;
 
   const save = async (thenChat = false) => {
     if (await attempt(() => rpc.agents.change({ ...a, id }), 'Saved')) {
+      if (emojiInstead) await dropPicture();
       setDirty(false);
       if (thenChat) navigate(`#/agents/${id}`);
     }
@@ -640,7 +650,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
           ← Agents
         </ButtonLink>
         <div className="flex min-w-0 flex-1 items-center gap-3 [&_.avatar]:size-10 [&_.avatar]:rounded-[11px] [&_.avatar]:text-[20px]">
-          <Avatar agent={a} />
+          <Avatar agent={face} />
           <div className="min-w-0">
             <h1 className="m-0 truncate text-[18px] leading-tight font-semibold text-ink">
               {a.name.trim() || 'Agent'}
@@ -676,9 +686,9 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
             >
               <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-4">
                 <div className="flex-none [&_.avatar]:size-15 [&_.avatar]:rounded-[14px] [&_.avatar]:text-[30px]">
-                  <Suspense fallback={<Avatar agent={a} lg />}>
+                  <Suspense fallback={<Avatar agent={face} lg />}>
                     <EmojiPicker value={a.emoji} onChange={pickEmoji}>
-                      <Avatar agent={a} lg />
+                      <Avatar agent={face} lg />
                     </EmojiPicker>
                   </Suspense>
                 </div>
@@ -703,7 +713,16 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                   <Icon name="image" size={14} />
                   {a.picture ? 'Change picture…' : 'Picture or GIF…'}
                 </Button>
-                {a.picture ? (
+                {emojiInstead ? (
+                  <>
+                    <span className="text-[12.5px] text-dim" role="status">
+                      The emoji takes the picture's place when you save.
+                    </span>
+                    <Button variant="ghost" size="small" onClick={() => setEmojiInstead(false)}>
+                      Keep the picture
+                    </Button>
+                  </>
+                ) : a.picture ? (
                   <Button variant="ghost" size="small" onClick={() => void dropPicture()}>
                     Back to the emoji
                   </Button>

@@ -76,6 +76,11 @@ describe('the React badge', () => {
     expect(host().querySelector('.avatar')!.textContent).toBe('🦊');
   });
 
+  it("asks the agent's own project for it, in a pane of a project that isn't open", () => {
+    show(<Avatar agent={withPicture} project="other" />);
+    expect(host().querySelector('.avatar img')!.getAttribute('src')).toBe(agentPictureUrl(withPicture, 'other'));
+  });
+
   it('shows the emoji without a picture, and the robot without either', () => {
     show(
       <>

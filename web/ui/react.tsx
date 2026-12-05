@@ -169,14 +169,23 @@ export function AgentGlyph({
   );
 }
 
-/** An agent's round badge: its picture or emoji on its colour (the plain-DOM avatar()). */
-export function Avatar({ agent, lg = false }: { agent: FaceOf & { color?: string }; lg?: boolean }) {
+/** An agent's round badge: its picture or emoji on its colour (the plain-DOM avatar()).
+ *  project: for an agent of a project that isn't open (an Overview pane). */
+export function Avatar({
+  agent,
+  lg = false,
+  project,
+}: {
+  agent: FaceOf & { color?: string };
+  lg?: boolean;
+  project?: string | null;
+}) {
   return (
     <div
       className={`avatar${lg ? ' lg' : ''}`}
       style={{ '--agent-color': agent.color || 'var(--color-accent)' } as CSSProperties}
     >
-      <AgentFace agent={agent} />
+      <AgentFace agent={agent} project={project} />
     </div>
   );
 }

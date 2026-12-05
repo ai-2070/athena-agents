@@ -351,16 +351,41 @@ describe('the agent editor', () => {
     expect(btn(el, 'Save').disabled).toBe(true);
   });
 
-  it('picking an emoji goes back to the emoji from a picture', async () => {
-    extra = { picture: { ext: 'png', at: 7 } };
-    await open(['a1', 'edit']);
+  const pickFox = async () => {
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Choose emoji"]')!.click());
     await settle();
     await type(document.querySelector<HTMLInputElement>('input[aria-label="Search emoji"]')!, 'fox');
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Fox"]')!.click());
     await settle();
-    expect(requests.some((r) => r.method === 'DELETE' && r.url === '/api/agents/a1/picture')).toBe(true);
+  };
+  const pictureDeleted = () => requests.some((r) => r.method === 'DELETE' && r.url === '/api/agents/a1/picture');
+
+  it('picking an emoji goes back to the emoji from a picture, but only on Save', async () => {
+    extra = { picture: { ext: 'png', at: 7 } };
+    await open(['a1', 'edit']);
+    await pickFox();
+    // shown at once, but the picture is still there until Save
+    expect(pictureDeleted()).toBe(false);
     expect(el.querySelector<HTMLButtonElement>('button[aria-label="Choose emoji"]')!.textContent).toContain('🦊');
+    expect(el.textContent).toContain("The emoji takes the picture's place when you save.");
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    const put = requests.findIndex((r) => r.method === 'PUT' && r.url === '/api/agents/a1');
+    const del = requests.findIndex((r) => r.method === 'DELETE' && r.url === '/api/agents/a1/picture');
+    expect(put).toBeGreaterThanOrEqual(0);
+    expect(del).toBeGreaterThan(put);
+    expect(btn(el, 'Picture or GIF…')).toBeTruthy();
+  });
+
+  it('keeps the picture when you change your mind after picking an emoji', async () => {
+    extra = { picture: { ext: 'png', at: 7 } };
+    await open(['a1', 'edit']);
+    await pickFox();
+    await act(async () => btn(el, 'Keep the picture').click());
+    expect(el.querySelector('.avatar img')).toBeTruthy();
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    expect(pictureDeleted()).toBe(false);
   });
 
   it('deletes the agent only after you confirm', async () => {
