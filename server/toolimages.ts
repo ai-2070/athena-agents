@@ -173,40 +173,42 @@ export function keepToolImages(agentId: string, chatId: string, images: readonly
 }
 
 /** A chat's items going to another chat of the agent (a fork): the images their tool calls returned are copied next
- *  to the new chat (only plain files: never a link out of the folder), and the items point to the copies. */
+ *  to the new chat (only those the items show, and only plain files: never a link out of the folder), and the items
+ *  point to the copies. */
 export function copyToolImages(agentId: string, fromChat: string, toChat: string, items: ChatItem[]): ChatItem[] {
   if (!SAFE_ID.test(agentId) || !SAFE_ID.test(fromChat) || !SAFE_ID.test(toChat)) return items;
   const from = toolImagesDir(agentId, fromChat);
   const to = toolImagesDir(agentId, toChat);
-  let names: string[];
-  try {
-    names = fs
-      .readdirSync(from, { withFileTypes: true })
-      .filter((d) => d.isFile())
-      .map((d) => d.name);
-  } catch {
-    return items;
-  }
-  const copied = new Set<string>();
-  for (const name of names)
-    try {
-      fs.copyFileSync(path.join(from, name), path.join(ensureDir(to), name));
-      copied.add(name);
-    } catch {
-      /* a full disk or the like: that picture keeps pointing to the first chat's copy */
-    }
   const link = `/api/file?path=${encodeURIComponent(from)}`;
-  const moved = (src: string): string => {
-    if (!src.startsWith(link)) return src;
+  // a picture in the first chat's folder: its file name there
+  const nameOf = (src: string): string | null => {
+    if (!src.startsWith(link)) return null;
     let rest: string;
     try {
       rest = decodeURIComponent(src.slice(link.length));
     } catch {
-      return src;
+      return null;
     }
     const name = rest.replace(/^[\\/]/, '');
-    if (name === rest || /[\\/]/.test(name) || !copied.has(name)) return src;
-    return `/api/file?path=${encodeURIComponent(path.join(to, name))}`;
+    return name === rest || !name || /[\\/]/.test(name) || name === '..' ? null : name;
+  };
+  const wanted = new Set(
+    items.flatMap((it) => (it.type === 'tool' ? (it.images || []).flatMap((src) => nameOf(src) ?? []) : [])),
+  );
+  const copied = new Set<string>();
+  for (const name of wanted)
+    try {
+      const file = path.join(from, name);
+      if (!fs.lstatSync(file).isFile()) continue;
+      fs.copyFileSync(file, path.join(ensureDir(to), name));
+      copied.add(name);
+    } catch {
+      /* gone, a full disk or the like: that picture keeps pointing to the first chat's copy */
+    }
+  if (!copied.size) return items;
+  const moved = (src: string): string => {
+    const name = nameOf(src);
+    return name && copied.has(name) ? `/api/file?path=${encodeURIComponent(path.join(to, name))}` : src;
   };
   return items.map((it) => (it.type === 'tool' && it.images?.length ? { ...it, images: it.images.map(moved) } : it));
 }

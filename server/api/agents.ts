@@ -17,7 +17,16 @@ import { streamRun } from '../uistream.ts';
 import { withPreview } from '../eve/preview.ts';
 import { exists, openWithShell } from '../util.ts';
 import { copyToolImages } from '../toolimages.ts';
-import { answerAgain, branchAt, forkInfo, forkItems, forkTitle, showVersion, yourMessage } from '../chatversions.ts';
+import {
+  answerAgain,
+  branchAt,
+  forkInfo,
+  forkItems,
+  forkTitle,
+  freshAgain,
+  showVersion,
+  yourMessage,
+} from '../chatversions.ts';
 import { refuse, refusing } from './refuse.ts';
 import { said, saidSomething } from './said.ts';
 import type { Agent, Chat } from '../../shared/types.ts';
@@ -43,19 +52,26 @@ function idleChat(a: Agent, chatId: string): Chat {
   return c;
 }
 
-/** Waits for a terminal carrying on the chat's conversation to hand back what was said there (see handBack). */
-async function handedBack(c: Chat): Promise<void> {
+/** Waits for a terminal carrying on the chat's conversation to hand back what was said there (see handBack), then
+ *  checks the chat is still idle. What it said is saved before the wait: a run that starts meanwhile (a /loop turn,
+ *  a queued message) reads the chat with it, and it isn't lost when this then refuses. */
+async function handedBack(a: Agent, c: Chat): Promise<void> {
   const handing = engines.handBack(c);
-  if (handing) await handing;
+  if (!handing) return;
+  chats.save(c);
+  await handing;
+  if (engines.chatRunId(a.id, c.id))
+    refuse(`${a.name} started working in this chat. Stop it or wait until it is done, then try again.`, 409);
 }
 
 /** Your message at `at` changed (edit) or asked again (regenerate): the chat from there on is kept as a version, the
  *  agent's memory starts over from what is left, and what to send now. */
 async function rewrite(
+  a: Agent,
   c: Chat,
   input: { edit?: number; regenerate?: number; steer?: boolean },
   typed: { text: string; attachments: string[] },
-): Promise<{ text: string; attachments: string[] }> {
+): Promise<{ text: string; attachments: string[]; fresh: boolean }> {
   if (input.steer === true) return refuse('A changed message can’t go in while the agent works.');
   if (input.edit != null && input.regenerate != null) return refuse('Change a message or ask again, not both.');
   const at = (input.edit ?? input.regenerate)!;
@@ -69,11 +85,13 @@ async function rewrite(
   const going = input.edit != null ? typed : { text: said.text, attachments: cleanAttachments(said.attachments) };
   if (!going.text && !going.attachments.length)
     return refuse('That message’s files are gone. Change the message to ask again.');
-  await handedBack(c);
+  await handedBack(a, c);
+  // (worked out before the Clear memory goes with the version put away)
+  const fresh = freshAgain(c, at);
   if (input.edit != null) branchAt(c, at, 'edit');
   else answerAgain(c, at);
   engines.rewound(c);
-  return going;
+  return { ...going, fresh };
 }
 
 /** Deletes an agent: its sessions end, and it comes off every team it was on. */
@@ -140,11 +158,11 @@ export const agentsRouter = os.router({
       const again = input.edit != null || input.regenerate != null;
       const c = again ? idleChat(a, input.chatId) : chatOf(input.id, input.chatId);
       const typed = input.regenerate != null ? said(input) : saidSomething(input);
-      const { text, attachments } = again ? await rewrite(c, input, typed) : typed;
+      const { text, attachments, fresh } = again ? await rewrite(a, c, input, typed) : { ...typed, fresh: false };
       const { runId, steerId } =
         input.steer === true
           ? await engines.steerChat(a, c, text, { attachments })
-          : { ...engines.startRun(a, c, text, { attachments }), steerId: undefined };
+          : { ...engines.startRun(a, c, text, { attachments, ...(fresh ? { fresh } : {}) }), steerId: undefined };
       // a new run (now, or once the one before it stopped) shows what it said before this stream listened; a
       // message that joined the turn going on doesn't replay it: the view shows that turn already
       const turn = steerId
@@ -191,7 +209,7 @@ export const agentsRouter = os.router({
       const c = idleChat(a, chatId);
       // (checked before the terminal hands back: a refusal then would lose what it said)
       refusing(() => showVersion(structuredClone(c), at, kind, version));
-      await handedBack(c);
+      await handedBack(a, c);
       if (showVersion(c, at, kind, version)) {
         engines.rewound(c);
         chats.save(c);
@@ -223,9 +241,14 @@ export const agentsRouter = os.router({
     change: os.chats.change.handler(({ input: { id, chatId, title, reset } }) => {
       // While a run is going, change the copy it is writing so the edit sticks.
       const c = engines.liveChat(chatId) || chatOf(id, chatId);
+      // (the agent's chats list leaves out chats named so: older team chats are only marked by it)
+      if (title && !c.teamId && /^Team: /.test(title))
+        return refuse('Names starting with “Team: ” are kept for team chats. Pick another name.');
       if (title) c.title = title.slice(0, 120);
       if (reset) engines.resetMemory(c);
-      return chats.save(c);
+      // (the other versions stay on the server, as with get)
+      const { forks: _forks, ...saved } = chats.save(c);
+      return saved;
     }),
     send: os.chats.send.handler(({ input }) => {
       const a = agentOf(input.id);

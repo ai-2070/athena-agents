@@ -114,6 +114,58 @@ describe('an agent chat’s versions over oRPC', () => {
     expect(said(chats.get(a.id, c.id)!.items)).toEqual(['Name a color', 'Red.', 'Another one', 'Blue.']);
   });
 
+  it('after Clear memory, the message asked again starts the memory over (the Clear memory stays with the old answer)', async () => {
+    const { a, c, started } = setup([...conversation, { type: 'meta', text: 'Memory cleared', reset: true }]);
+    await drain(await rpc.agents.chats.stream({ id: a.id, chatId: c.id, text: '', regenerate: 2 }), c.id, 'r1');
+    expect(started.mock.calls[0][3]).toMatchObject({ fresh: true });
+    // something said after the Clear memory: an edit before it goes back to before it
+    const second = setup([
+      ...conversation,
+      { type: 'meta', text: 'Memory cleared', reset: true },
+      { type: 'user', text: 'Hi again' },
+      { type: 'assistant', text: 'Hello.' },
+    ]);
+    await drain(
+      await rpc.agents.chats.stream({ id: second.a.id, chatId: second.c.id, text: 'Name a shape', edit: 2 }),
+      second.c.id,
+      'r1',
+    );
+    expect(second.started.mock.lastCall?.[3]?.fresh).toBeUndefined();
+  });
+
+  it('keeps what a terminal handed back, and refuses when a run started while the terminal ended', async () => {
+    const { a, c, started } = setup(conversation);
+    const going = vi.spyOn(engines, 'chatRunId').mockReturnValue(null);
+    vi.spyOn(engines, 'handBack').mockImplementation((chat) => {
+      chat.items.push({ type: 'user', text: 'Said in the terminal' }, { type: 'assistant', text: 'Heard.' });
+      // (a /loop turn starts while the terminal ends)
+      return tick().then(() => void going.mockReturnValue('r-loop'));
+    });
+    expect(await refused(rpc.agents.chats.stream({ id: a.id, chatId: c.id, text: 'x', edit: 0 }))).toEqual({
+      status: 409,
+      error: 'Scout started working in this chat. Stop it or wait until it is done, then try again.',
+    });
+    expect(started).not.toHaveBeenCalled();
+    const kept = chats.get(a.id, c.id)!;
+    expect(said(kept.items)).toEqual([...said(conversation), 'Said in the terminal', 'Heard.']);
+    expect(kept.forks).toBeUndefined();
+  });
+
+  it('a rename answers without the other versions, and won’t name a chat like a team chat', async () => {
+    const { a, c } = setup(conversation);
+    await drain(await rpc.agents.chats.stream({ id: a.id, chatId: c.id, text: 'Name a fruit', edit: 2 }), c.id, 'r1');
+    const renamed = await rpc.agents.chats.change({ id: a.id, chatId: c.id, title: 'Fruit' });
+    expect(renamed.title).toBe('Fruit');
+    expect('forks' in renamed).toBe(false);
+    expect(chats.get(a.id, c.id)!.forks).toHaveLength(1);
+    // (the agent's chats list leaves out chats named like a team chat)
+    expect(await refused(rpc.agents.chats.change({ id: a.id, chatId: c.id, title: 'Team: planning' }))).toEqual({
+      status: 400,
+      error: 'Names starting with “Team: ” are kept for team chats. Pick another name.',
+    });
+    expect(chats.get(a.id, c.id)!.title).toBe('Fruit');
+  });
+
   it('refuses in plain words, and leaves the chat as it was', async () => {
     const { a, c, started } = setup(conversation);
     expect(await refused(rpc.agents.chats.stream({ id: a.id, chatId: c.id, text: 'x', edit: 1 }))).toEqual({
@@ -161,6 +213,8 @@ describe('forking an agent chat over oRPC', () => {
     const dir = toolImagesDir(a.id, c.id);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'pic.png'), 'png bytes');
+    // (a picture only a later message or another version shows doesn't go with the fork)
+    fs.writeFileSync(path.join(dir, 'later.png'), 'png bytes');
     const link = `/api/file?path=${encodeURIComponent(path.join(dir, 'pic.png'))}`;
     const elsewhere = '/api/comfyui/view?filename=x.png';
     chats.save({
@@ -185,6 +239,7 @@ describe('forking an agent chat over oRPC', () => {
     const copied = path.join(toolImagesDir(a.id, made.id), 'pic.png');
     expect(images).toEqual([`/api/file?path=${encodeURIComponent(copied)}`, elsewhere]);
     expect(fs.readFileSync(copied, 'utf8')).toBe('png bytes');
+    expect(fs.readdirSync(toolImagesDir(a.id, made.id))).toEqual(['pic.png']);
     // the first chat is as it was, and deleting it leaves the fork's picture
     expect(chats.get(a.id, c.id)!.items).toHaveLength(5);
     chats.remove(a.id, c.id);
