@@ -1,0 +1,57 @@
+server/backup.ts
+  s_493143b3bf687b::t_436ffb4975e38e 60,1109-1114
+tests/web/agents-page.test.tsx
+  s_493143b3bf687b::t_1cbca982383d8a 50-51,60,89-92,345,387-404
+  s_493143b3bf687b::t_3f57577d148d64 405-406
+tests/server/agent-picture.test.ts
+  s_493143b3bf687b::t_d8e5e537b0cb73 10,12,16,20,23,25-27,54,57,98,104,142-154,158-159,197,214-240,254-315
+  s_493143b3bf687b::t_e0e328622a3211 155-157
+web/taskboard.tsx
+  s_493143b3bf687b::t_a595589744f177 322
+tests/server/api.test.ts
+  s_493143b3bf687b::t_9ce5e33b2ed69e 264-282
+web/views/agents.tsx
+  s_493143b3bf687b::t_9386d3ce4d77e4 600-604,613-617
+web/canvasimage.ts
+  s_493143b3bf687b::t_276f15a6032fba 3-4,17-18,41-42
+tests/web/canvasimage.test.ts
+  s_493143b3bf687b::t_1cbca982383d8a 4,61-70
+  s_493143b3bf687b::t_f738d9351e5a2b 71
+server/history.ts
+  s_493143b3bf687b::t_91c1dac3d40f0e 309
+web/views/chat.tsx
+  s_493143b3bf687b::t_9386d3ce4d77e4 101-102,221,446-447
+  s_493143b3bf687b::t_1925c88b875eed 24,100
+server/agentpicture.ts
+  s_493143b3bf687b::t_2652b39842c03f 7,19-31,36-44,46,51,54-57,76-78,95-98,108-109,111-113,116,122-124,126-131,133-134
+  s_493143b3bf687b::t_436ffb4975e38e 16-18
+tests/web/chat-page.test.tsx
+  s_493143b3bf687b::t_4739c29db0757c 149-165
+web/views/station.ts
+  s_493143b3bf687b::t_05c115500f3b4e 1748,2118-2120,2182-2186
+web/agentface.ts
+  s_493143b3bf687b::t_0ca9b0de558700 25-26,33-35,44-48
+web/ui/react.tsx
+  s_493143b3bf687b::t_0ca9b0de558700 7,147-153,156,159-163,175-176,178-179
+tests/web/agent-picture.test.tsx
+  s_493143b3bf687b::t_1cbca982383d8a 47-48,68-75,112,118-133
+  s_493143b3bf687b::t_20aee9d7e57735 134
+docs/guide.md
+  s_493143b3bf687b::t_7281611b5ccdbb 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "51aeff58b82ea620ef5da575a83bcafe1282182c",
+  "prompts": {},
+  "sessions": {
+    "s_493143b3bf687b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04a7d75d-209c-49d6-90c3-d53720ce20a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
