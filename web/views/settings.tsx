@@ -688,12 +688,28 @@ function KeepAwakeSection({
   reload: () => Promise<unknown>;
 }) {
   const [value, setValue] = useState<KeepAwake>(initial);
+  // one save at a time, and the last pick is saved last: quick clicks can't leave an older choice on the server
+  const wanted = useRef(initial);
+  const saving = useRef(false);
   const change = async (next: KeepAwake) => {
     setValue(next);
-    const said = KEEP_AWAKE.find((k) => k.value === next)!.said;
-    const saved = await attempt(() => rpc.settings.save({ keepAwake: next }), said);
-    if (saved) refreshSoon(0);
-    else await reload();
+    wanted.current = next;
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      let sent: KeepAwake;
+      do {
+        sent = wanted.current;
+        const said = KEEP_AWAKE.find((k) => k.value === sent)!.said;
+        if (!(await attempt(() => rpc.settings.save({ keepAwake: sent }), said))) {
+          await reload();
+          return;
+        }
+      } while (wanted.current !== sent);
+      refreshSoon(0);
+    } finally {
+      saving.current = false;
+    }
   };
   const now = awakeSaid(value, status);
   return (

@@ -37,6 +37,7 @@ const secrets = {
 let veniceAccount: VeniceAccountInfo;
 let requests: { method: string; url: string; body: unknown }[];
 let refuse: string | null;
+let gate: Promise<void> | null;
 let grants: { server: string; tool: string }[];
 let el: HTMLElement;
 
@@ -45,6 +46,7 @@ beforeEach(() => {
   el = document.getElementById('view')!;
   requests = [];
   refuse = null;
+  gate = null;
   grants = [];
   secrets.veniceKey.set = false;
   veniceAccount = { accessPermitted: true, expired: false, expiresAt: null, balances: { usd: 3, diem: 5, bundled: 0 } };
@@ -65,6 +67,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method || 'GET';
     requests.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (gate && method === 'PUT') await gate;
     if (refuse && url.endsWith(refuse) && method !== 'GET')
       return new Response(JSON.stringify({ error: 'nope' }), { status: 500 });
     if (url === '/api/settings')
@@ -233,6 +236,30 @@ describe('General & keys', () => {
     expect(requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([{ keepAwake: 'agent' }]);
     expect(choice('While agents work').getAttribute('aria-checked')).toBe('true');
     expect(status()).toBe('Waiting for an agent');
+  });
+
+  it('keep computer awake saves one pick at a time, and the last pick last', async () => {
+    (state.data as AppState).awake = { held: false, available: true };
+    await open();
+    const choice = (label: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('.awake-choice')].find((b) => b.textContent?.startsWith(label))!;
+    let open1 = () => {};
+    gate = new Promise((r) => (open1 = r));
+    await act(async () => choice('While agents work').click());
+    await act(async () => choice('On').click());
+    await act(async () => choice('Off').click());
+    await act(async () => choice('On').click());
+    await settle();
+    // the first save is still going: nothing else is sent over it
+    expect(requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([{ keepAwake: 'agent' }]);
+    gate = null;
+    open1();
+    await settle();
+    expect(requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([
+      { keepAwake: 'agent' },
+      { keepAwake: 'on' },
+    ]);
+    expect(choice('On').getAttribute('aria-checked')).toBe('true');
   });
 
   it('says when the computer is kept awake now, or cannot be', () => {
