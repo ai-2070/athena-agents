@@ -24,10 +24,21 @@ export function chatTransport(
   const one = () => ({ id: agentId, chatId: chatId() || 'none' });
   return {
     async sendMessages({ messages, body, abortSignal }) {
-      // (steer: sent while it works, it stops the run going now and goes next)
+      // (steer: sent while it works, it stops the run going now and goes next. edit / regenerate: the place of your
+      // message this one changes, or whose answer is asked for again)
       const steer = !!body && 'steer' in body && body.steer === true;
+      const place = (key: 'edit' | 'regenerate'): { [k in typeof key]?: number } => {
+        const v = body && key in body ? (body as Record<string, unknown>)[key] : undefined;
+        return typeof v === 'number' ? { [key]: v } : {};
+      };
       const it = await rpcAt(at).agents.chats.stream(
-        { ...one(), ...readUser(messages[messages.length - 1]), ...(steer ? { steer: true } : {}) },
+        {
+          ...one(),
+          ...readUser(messages[messages.length - 1]),
+          ...(steer ? { steer: true } : {}),
+          ...place('edit'),
+          ...place('regenerate'),
+        },
         { signal: abortSignal },
       );
       accepted?.();

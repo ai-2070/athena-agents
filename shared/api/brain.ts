@@ -73,6 +73,11 @@ export const brain = {
     .route({ method: 'POST', path: '/brain/chats/{chatId}/open' })
     .input(oneThread)
     .output(type<{ id: string }>()),
+  /** Renames a conversation. */
+  renameThread: oc
+    .route({ method: 'PUT', path: '/brain/chats/{chatId}' })
+    .input(oneThread.extend({ title: z.string({ error: 'Type a name for the chat.' }) }))
+    .output(type<{ ok: true }>()),
   /** Deletes a conversation (the open one is emptied). */
   removeThread: oc
     .route({ method: 'DELETE', path: '/brain/chats/{chatId}' })

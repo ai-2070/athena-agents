@@ -17,6 +17,8 @@ export interface ThreadMeta {
   id?: string;
   createdAt?: number;
   updatedAt?: number;
+  /** The name you gave it (Rename); without one it is named by the first thing you wrote. */
+  title?: string;
 }
 type Thread<M> = ThreadMeta & { messages: M[] };
 
@@ -135,6 +137,8 @@ export interface ThreadPlace<M extends { ts?: number }, T extends Thread<M>> {
   show(thread: T, how: 'new' | 'opened'): void;
   /** empties the open one */
   clear(): void;
+  /** names the open one (Rename) */
+  retitle(title: string): void;
   /** a past one was deleted (or let go: there were more than PAST_KEEP) */
   forget(past: T): void;
 }
@@ -176,6 +180,30 @@ export function reopenThread<M extends { ts?: number }, T extends Thread<M>>(
   dropPast(place.owner, id, place.pid);
   keepFew(place);
   return { id };
+}
+
+/** A conversation's name, as typed for Rename: one line, at most 120 characters. */
+export function threadName(title: string): string {
+  const t = String(title || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+  if (!t) throw new Error('Type a name for the chat.');
+  return t;
+}
+
+/** Renames a conversation (the open one, or a past one). */
+export function renameThread<M extends { ts?: number }, T extends Thread<M>>(
+  place: ThreadPlace<M, T>,
+  id: string,
+  title: string,
+): void {
+  const name = threadName(title);
+  const open = place.open();
+  if (id === OPEN_THREAD || id === open.id) return place.retitle(name);
+  const past = readPast<T>(place.owner, id, place.pid);
+  if (!past || !Array.isArray(past.messages)) throw new Error('That chat is no longer there.');
+  filePast(place.owner, { ...past, title: name }, place.pid);
 }
 
 /** Deletes a conversation. The open one is emptied instead. */
@@ -265,7 +293,7 @@ export function summarize<M extends { ts?: number }>(
   const last = messages.at(-1)?.ts;
   return {
     id: thread.id || '',
-    title: threadTitle(first ?? undefined),
+    title: (typeof thread.title === 'string' && thread.title.trim()) || threadTitle(first ?? undefined),
     count: messages.length,
     createdAt,
     updatedAt: Math.max(last || 0, thread.updatedAt || 0, createdAt),

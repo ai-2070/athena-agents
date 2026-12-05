@@ -63,6 +63,7 @@ describe('the earlier chats beside the tasks', () => {
     root = createRoot(host);
     const opened: string[] = [];
     const removed: string[] = [];
+    const renamed: string[] = [];
     let list = props.items;
     const chats: ChatListProps = {
       load: async () => list,
@@ -73,9 +74,18 @@ describe('the earlier chats beside the tasks', () => {
         return true;
       },
       removeNote: props.removeNote,
+      ...(props.onRename === undefined
+        ? {}
+        : {
+            onRename: async (c: ChatListItem, title: string) => {
+              renamed.push(`${c.id}:${title}`);
+              list = list.map((x) => (x.id === c.id ? { ...x, title } : x));
+              return true;
+            },
+          }),
     };
     act(() => root.render(<TasksAndChats tasks={{ view: 'brain' }} chats={chats} />));
-    return { opened, removed };
+    return { opened, removed, renamed };
   };
 
   it('shows the open one first and leaves out empty ones; picking another opens it', async () => {
@@ -164,6 +174,29 @@ describe('the earlier chats beside the tasks', () => {
     await settle();
     await confirm('Delete');
     expect(removed).toEqual(['a']);
+  });
+
+  it('renames one, named as you typed it; a place without Rename has no pencil', async () => {
+    const { renamed, opened } = draw({
+      items: [item('a', 'Launch', { open: true }), item('b', 'Old idea')],
+      onRename: async () => true,
+    });
+    await openList();
+    const pencil = document.querySelector<HTMLButtonElement>('[aria-label="Rename Old idea"]')!;
+    await act(async () => pencil.click());
+    await settle();
+    const input = document.querySelector<HTMLInputElement>('#modal-root input')!;
+    expect(input.value).toBe('Old idea');
+    input.value = '  Better idea ';
+    await confirm('Rename');
+    expect(renamed).toEqual(['b:Better idea']);
+    // (renaming doesn't open it, and the list shows the new name)
+    expect(opened).toEqual([]);
+    expect(rows()).toContain('Better idea1m ago');
+    act(() => root.unmount());
+    draw({ items: [item('a', 'Launch', { open: true }), item('b', 'Old idea')] });
+    await openList();
+    expect(document.querySelector('.chat-list-rename')).toBeNull();
   });
 
   it('closes when another chat is shown (New chat)', async () => {

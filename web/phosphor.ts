@@ -45,6 +45,7 @@ import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera';
 import { CameraRotateIcon } from '@phosphor-icons/react/dist/csr/CameraRotate';
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle';
 import { ChatTextIcon } from '@phosphor-icons/react/dist/csr/ChatText';
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
@@ -263,6 +264,7 @@ export const PHOSPHOR: Record<string, PhosphorIcon> = {
   'chevron-up': CaretUpIcon,
   'rotate-cw': ArrowClockwiseIcon,
   'chevron-right': CaretRightIcon,
+  'chevron-left': CaretLeftIcon,
   rocket: RocketIcon,
   puzzle: PuzzlePieceIcon,
   copy: CopyIcon,

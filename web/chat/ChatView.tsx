@@ -21,7 +21,9 @@ import { TasksAndChats } from '../chatlist.tsx';
 import type { ChatListProps } from '../chatlist.tsx';
 import { Dom, Handoffs, MessageView, isRichCode } from './parts.tsx';
 import type { Variant } from './parts.tsx';
-import { beforeTurn, handoffMap, handoffsIn, searchText, toUIMessages, userParts } from './messages.ts';
+import { beforeTurn, handoffMap, handoffsIn, readUser, searchText, toUIMessages, userParts } from './messages.ts';
+import { barSig, before, messageBars } from './versions.ts';
+import { EditMessage, MessageBarView } from './MessageBar.tsx';
 import { WINDOW_FROM, Windowed } from './window.tsx';
 import { useFind } from '../ui/find.tsx';
 import { Button } from '../ui/button.tsx';
@@ -39,7 +41,16 @@ import type { SlashOption } from '../../shared/commands.ts';
 import { goalLine, loopLine } from '../chatcommands.ts';
 import { QueuedList, keepLostEdit } from '../queuedlist.tsx';
 import type { ChatMessage } from './messages.ts';
-import type { AppState, BrainBrief, Chat, ChatItem, LoopInfo, QueuedMessage, Agent } from '../../shared/types.ts';
+import type {
+  AppState,
+  BrainBrief,
+  Chat,
+  ChatForkInfo,
+  ChatItem,
+  LoopInfo,
+  QueuedMessage,
+  Agent,
+} from '../../shared/types.ts';
 
 export { isRichCode };
 
@@ -80,6 +91,8 @@ export interface ChatViewProps {
   projectId?: string;
   /** Its earlier chats, shown beside the tasks. */
   chats?: ChatListProps;
+  /** A fork of this chat was made (Fork from here): open it. Without this the page is only told it was made. */
+  onFork?: (chat: Chat) => void;
 }
 
 /** The page's shared state (agents, runs, approvals), kept current. */
@@ -108,6 +121,11 @@ export function ChatView(p: ChatViewProps) {
   const chatIdRef = useRef<string | null>(p.chatId);
   const [chatId, setChatId] = useState<string | null>(p.chatId);
   const [, setItems] = useState<ChatItem[]>([]);
+  // where the chat has other versions (your edits, answers asked for again), and your message being changed (its place)
+  const [versions, setVersions] = useState<ChatForkInfo[]>([]);
+  const [editingSeq, setEditingSeq] = useState<number | null>(null);
+  // what you wrote in an edit that didn't go (the box opens with it again)
+  const [editDraft, setEditDraft] = useState<{ seq: number; text: string } | null>(null);
   const [statusText, setStatusText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   // long pasted text, folded into a chip until it is sent
@@ -210,6 +228,7 @@ export function ChatView(p: ChatViewProps) {
         .catch(() => null);
       if (!saved || !alive.current || mine !== loads.current || chatIdRef.current !== id) return;
       setItems(saved.items);
+      setVersions(saved.versions || []);
       setQueued(saved.queued || []);
       setLoop(saved.loop || null);
       setGoal(saved.goal || null);
@@ -542,6 +561,97 @@ export function ChatView(p: ChatViewProps) {
       toast('Your queued messages are back in the box. Attach their files again.');
   }, [agent.id, at, stopStream, restore]);
 
+  // Edit (your message changed) or Regenerate (its answer asked for again): the chat from there on is kept as a version
+  // on the server, and the new turn streams in after the messages before it. False when it didn't go.
+  const rewrite = useCallback(
+    async (seq: number, how: 'edit' | 'regenerate', typed?: string): Promise<boolean> => {
+      if (busy || sending.current || steering.current) {
+        toast(`${agent.name} is working. Wait for it or stop it, then try again.`);
+        return false;
+      }
+      const original = messages.find((m) => m.role === 'user' && m.metadata?.seq === seq);
+      if (!original || !chatIdRef.current) return false;
+      const was = readUser(original);
+      const text = how === 'edit' ? (typed ?? '').trim() : was.text;
+      if (!text && !was.attachments.length) {
+        toast('Type a message first.');
+        return false;
+      }
+      sending.current = true;
+      let finished = () => {};
+      sendDone.current = new Promise<void>((r) => (finished = r));
+      let sent = true;
+      try {
+        setMessages(before(messages, seq));
+        near.current = true;
+        failed.current = null;
+        accepted.current = false;
+        setStatusText('Thinking…');
+        await sendMessage(
+          { role: 'user', parts: userParts(text, was.attachments), metadata: {} },
+          { body: { [how]: seq } },
+        );
+        const fail = failed.current as { message: string; refused: boolean } | null;
+        if (fail) {
+          toast(fail.message, 'error');
+          sent = !fail.refused;
+        }
+      } finally {
+        sending.current = false;
+        setStatusText('');
+        await reload(true);
+        catchUp();
+        finished();
+      }
+      return sent;
+    },
+    [busy, messages, agent.name, setMessages, sendMessage, reload],
+  );
+  const editMessage = async (seq: number, text: string) => {
+    setEditingSeq(null);
+    // (refused: the box opens again with what you wrote)
+    if (!(await rewrite(seq, 'edit', text))) {
+      setEditDraft({ seq, text });
+      setEditingSeq(seq);
+    }
+  };
+  const startEdit = (seq: number) => {
+    if (busy) return void toast(`${agent.name} is working. Wait for it or stop it, then try again.`);
+    setEditDraft(null);
+    setEditingSeq(seq);
+  };
+  // (one switch at a time: a second click before the chat reloads would ask for the version it just went to)
+  const switchingRef = useRef(false);
+  const [switching, setSwitching] = useState(false);
+  const showVersion = async (fork: ChatForkInfo, version: number) => {
+    const id = chatIdRef.current;
+    if (!id || switchingRef.current) return;
+    if (busy) return void toast(`${agent.name} is working. Wait for it or stop it, then try again.`);
+    switchingRef.current = true;
+    setSwitching(true);
+    try {
+      if (
+        await attempt(() =>
+          rpcAt(at).agents.chats.version({ id: agent.id, chatId: id, at: fork.at, kind: fork.kind, version }),
+        )
+      )
+        await reload();
+    } finally {
+      switchingRef.current = false;
+      setSwitching(false);
+    }
+  };
+  const forkChat = async (upto: number | undefined) => {
+    const id = chatIdRef.current;
+    if (!id) return;
+    const made = await attempt(() =>
+      rpcAt(at).agents.chats.fork({ id: agent.id, chatId: id, ...(upto != null ? { upto } : {}) }),
+    );
+    if (!made) return;
+    if (p.onFork) p.onFork(made);
+    else toast(`Forked into a new chat: ${made.title}`);
+  };
+
   if (p.apiRef)
     p.apiRef.current = {
       reload,
@@ -690,11 +800,31 @@ export function ChatView(p: ChatViewProps) {
   const windowed = variant !== 'mini' && shown.length >= WINDOW_FROM;
   const lastId = messages[messages.length - 1]?.id;
   const owner = useMemo(() => ({ agentId: agent.id, chatId }), [agent.id, chatId]);
+  // the actions under your messages and their answers (not in the Station's small panel)
+  const bars = useMemo(
+    () => (variant === 'mini' ? new Map<string, never>() : messageBars(messages, versions)),
+    [variant, messages, versions],
+  );
   // (await_agent shows the agent its handle went to: the same map while words stream in)
   const handoffKey = handoffsIn(messages);
   const handoffs = useMemo(() => handoffMap(handoffKey), [handoffKey]);
   const row = (m: ChatMessage) => {
-    return (
+    const bar = bars.get(m.id);
+    const seq = m.metadata?.seq;
+    if (bar && bar.kind === 'user' && seq != null && seq === editingSeq) {
+      const { text, attachments } = readUser(m);
+      return (
+        <EditMessage
+          key={`${m.id}:edit`}
+          text={editDraft?.seq === seq ? editDraft.text : text}
+          files={attachments.length}
+          variant={variant}
+          onCancel={() => setEditingSeq(null)}
+          onSend={(t) => void editMessage(seq, t)}
+        />
+      );
+    }
+    const view = (
       <MessageView
         key={m.id}
         m={m}
@@ -705,6 +835,21 @@ export function ChatView(p: ChatViewProps) {
         onSend={(t) => void send(t)}
         owner={owner}
       />
+    );
+    if (!bar) return view;
+    return (
+      <div key={m.id} className="group/msg contents">
+        {view}
+        <MessageBarView
+          bar={bar}
+          variant={variant}
+          onEdit={startEdit}
+          onRegenerate={(s) => void rewrite(s, 'regenerate')}
+          onFork={(upto) => void forkChat(upto)}
+          onVersion={(f, v) => void showVersion(f, v)}
+          switching={switching}
+        />
+      </div>
     );
   };
   // Ctrl+F (⌘F): a long chat draws only some of its messages, so the search reads them all and scrolls to the one it found
@@ -720,7 +865,9 @@ export function ChatView(p: ChatViewProps) {
       atEnd={near.current}
       gap={compact ? 16 : 20}
       estimate={(m, width) => estimateHeight(m, width, compact)}
-      memoKey={(m) => `${agent.id}/${chatId || viewId}/${compact ? 'c' : ''}${m.id}/${messageSig(m)}`}
+      memoKey={(m) =>
+        `${agent.id}/${chatId || viewId}/${compact ? 'c' : ''}${m.id}/${messageSig(m)}/${barSig(bars.get(m.id))}${m.metadata?.seq === editingSeq ? '/e' : ''}`
+      }
       render={row}
       reveal={revealRow}
     />

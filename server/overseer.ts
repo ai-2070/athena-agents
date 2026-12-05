@@ -74,7 +74,16 @@ import type { BrainVerdict } from './approvals.ts';
 import { think, brainModel, parseJSON } from './brain.ts';
 import type { ThinkPart } from './brain.ts';
 import { readJSON, writeJSON, run, dataPath, exists, insideRoots, listFiles, uid, looksSecret } from './util.ts';
-import { deleteThread, filePast, listThreads, newThreadId, readPast, reopenThread, startThread } from './pastchats.ts';
+import {
+  deleteThread,
+  filePast,
+  listThreads,
+  newThreadId,
+  readPast,
+  renameThread,
+  reopenThread,
+  startThread,
+} from './pastchats.ts';
 import type { ThreadMeta, ThreadOwner, ThreadPlace } from './pastchats.ts';
 import { describeAttachmentsRead, attachmentNames } from './uploads.ts';
 import {
@@ -802,7 +811,12 @@ function remember(msgs: BrainChatMessage[], pid?: string, conversationId?: strin
   const was = readJSON<BrainThreadFile>(file);
   const meta =
     conversationId === undefined && (was?.id || msgs.length)
-      ? { id: was?.id || newThreadId(), createdAt: was?.createdAt || msgs[0]?.ts || Date.now() }
+      ? {
+          id: was?.id || newThreadId(),
+          createdAt: was?.createdAt || msgs[0]?.ts || Date.now(),
+          // (the name you gave it, while there is something in it)
+          ...(msgs.length && was?.title ? { title: was.title } : {}),
+        }
       : {};
   // (the engine's session goes with the conversation; emptied, it starts a new one)
   const session =
@@ -1001,6 +1015,10 @@ const brainPlace = (pid: string): ThreadPlace<BrainChatMessage, BrainThread> => 
   show: (thread) => showThread(pid, thread),
   // (as /clear did: the Brain starts fresh)
   clear: () => clearHistory(pid),
+  retitle: (title) => {
+    writeJSON(histFile(pid), { ...openThread(pid), title });
+    emit('brain-chat', { projectId: pid });
+  },
   forget: (thread) => {
     dropEngineChat(pid, (thread as BrainThreadFile).chatId);
     emit('brain-chat', { projectId: pid });
@@ -1013,6 +1031,9 @@ export const newBrainThread = (pid = activeProject().id): { id: string } => star
 /** Opens a past conversation: the one open now takes its place among the others. */
 export const openBrainThread = (id: string, pid = activeProject().id): { id: string } =>
   reopenThread(brainPlace(pid), id);
+/** Renames a conversation (the open one, or a past one). */
+export const renameBrainThread = (id: string, title: string, pid = activeProject().id): void =>
+  renameThread(brainPlace(pid), id, title);
 /** Deletes a conversation. The open one is emptied (as /clear did), and the Brain starts fresh. */
 export const removeBrainThread = (id: string, pid = activeProject().id): void => deleteThread(brainPlace(pid), id);
 

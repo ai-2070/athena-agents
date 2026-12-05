@@ -47,6 +47,9 @@ export const brainRouter = os.router({
   threads: os.threads.handler(() => overseer.brainThreads()),
   newThread: os.newThread.handler(() => overseer.newBrainThread()),
   openThread: os.openThread.handler(({ input }) => refusing(() => overseer.openBrainThread(input.chatId), 404)),
+  renameThread: os.renameThread.handler(
+    ({ input }) => (refusing(() => overseer.renameBrainThread(input.chatId, input.title)), { ok: true as const }),
+  ),
   removeThread: os.removeThread.handler(
     ({ input }) => (refusing(() => overseer.removeBrainThread(input.chatId), 404), { ok: true as const }),
   ),

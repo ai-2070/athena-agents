@@ -52,7 +52,8 @@ export type IconButtonVariant = 'default' | 'plain' | 'inset' | 'quiet';
 const ICON_BTN_BASE =
   'icon-btn inline-grid cursor-pointer place-items-center rounded-ctl ' +
   '[transition:transform_0.18s_var(--ease-soft),background-color_0.15s,border-color_0.15s,color_0.15s,box-shadow_0.2s,opacity_0.2s] ' +
-  'hover:bg-panel-2 hover:text-ink active:scale-[0.96]';
+  'hover:bg-panel-2 hover:text-ink active:scale-[0.96] ' +
+  'disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100';
 
 const ICON_BTN_VARIANTS: Record<IconButtonVariant, string> = {
   default: 'size-[34px] border border-transparent bg-transparent text-icon',

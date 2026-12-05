@@ -817,6 +817,9 @@ export type ChatItem = (
       runId?: string;
       /** Vector memory recalled for this message (they went in front of it, never into its text). */
       recalled?: RecalledMemory[];
+      /** The agent's memory starts at this message: it was changed or asked again right after a Clear memory, which
+       *  stays with the version it came after (server/chatversions.ts freshAgain). */
+      fresh?: boolean;
     }
   | { type: 'assistant'; text: string; ts?: number }
   /** A message sent while the agent worked that it took into the turn going on (it didn't stop):
@@ -989,11 +992,39 @@ export interface ChatContext {
   by?: string;
 }
 
+/** Versions of a chat from one place on: your message changed (edit), or its answer asked for again (answer). The
+ *  chat's items hold the version shown; the others wait here. */
+export interface ChatFork {
+  /** Where in the items the versions part: your changed message (edit), or the first item of the answer. */
+  at: number;
+  kind: 'edit' | 'answer';
+  /** Every version from `at` on, oldest first. The one shown is kept empty here: its items are the chat's. */
+  versions: ChatVersion[];
+  /** Which version the chat shows. */
+  current: number;
+}
+
+/** One version of a chat from a fork on: its items, and the forks further on in it. */
+export interface ChatVersion {
+  items: ChatItem[];
+  forks?: ChatFork[];
+}
+
+/** A fork as the chat page gets it (without the other versions' items): where, which kind, how many, which shows. */
+export interface ChatForkInfo {
+  at: number;
+  kind: ChatFork['kind'];
+  count: number;
+  current: number;
+}
+
 export interface Chat {
   id: string;
   agentId: string;
   title: string;
   items: ChatItem[];
+  /** Where your edits and answers asked for again made other versions (by where they part, in order). */
+  forks?: ChatFork[];
   sessionId: string | null;
   /** The engine that answered here last (and made sessionId): another engine can't resume it, so it
    *  starts a new session from the saved originals. */

@@ -12,7 +12,7 @@ class FakeSocket {
   onclose = null;
   onopen = null;
 }
-let requests: { method: string; url: string }[];
+let requests: { method: string; url: string; body?: unknown }[];
 let titles: string[];
 let el: HTMLElement;
 const agent = {
@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method || 'GET';
-    requests.push({ method, url });
+    requests.push({ method, url, ...(typeof init.body === 'string' ? { body: JSON.parse(init.body) } : {}) });
     const json = (v: unknown, status = 200) =>
       new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
     if (url === '/api/agents/a1') return json(agent);
@@ -54,6 +54,8 @@ beforeEach(() => {
       return json({ id: 'c1', title: 'Launch post', items: [] });
     if (url === '/api/agents/a1/chats/c1/memory')
       return json({ tokens: 170_000, window: 200_000, compactAt: 160_000, percent: 85, auto: true });
+    if (url === '/api/agents/a1/chats/c1/fork' && method === 'POST')
+      return json({ id: 'c9', title: 'Launch post (fork)', items: [] });
     if (url.endsWith('/stream')) return new Response(null, { status: 204 });
     return json(url.includes('/commands') ? [] : { ok: true });
   });
@@ -146,11 +148,12 @@ describe('the agent chat page', () => {
 
   it('deletes the chat only after you confirm, then goes back to the agent', async () => {
     await open(['a1', 'c1']);
-    // Rename, Clear memory, Copy chat ID (for /resume in a gateway) and Delete are in the "…" menu
+    // Rename, Fork chat, Clear memory, Copy chat ID (for /resume in a gateway) and Delete are in the "…" menu
     await act(async () => el.querySelector<HTMLButtonElement>('.chat-head [aria-label="Chat options"]')!.click());
     await settle();
     expect([...document.querySelectorAll('.st-menu .st-menu-item')].map((i) => i.textContent)).toEqual([
       'Rename',
+      'Fork chat',
       'Clear memory',
       'Copy chat ID',
       'Delete',
@@ -168,6 +171,47 @@ describe('the agent chat page', () => {
     await settle();
     expect(requests.some((r) => r.method === 'DELETE' && r.url === '/api/agents/a1/chats/c1')).toBe(true);
     expect(location.hash).toBe('#/agents/a1');
+  });
+
+  it('Fork chat makes a new chat with all of its messages and opens it', async () => {
+    await open(['a1', 'c1']);
+    await act(async () => el.querySelector<HTMLButtonElement>('.chat-head [aria-label="Chat options"]')!.click());
+    await settle();
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('.st-menu .st-menu-item')]
+        .find((b) => b.textContent === 'Fork chat')!
+        .click(),
+    );
+    await settle();
+    // (the whole chat: no place to stop at)
+    const sent = requests.find((r) => r.method === 'POST' && r.url === '/api/agents/a1/chats/c1/fork');
+    expect(sent).toBeTruthy();
+    expect((sent?.body as { upto?: number } | undefined)?.upto).toBeUndefined();
+    expect(location.hash).toBe('#/agents/a1/c9');
+  });
+
+  it('renames another chat from the list, without leaving the one open', async () => {
+    location.hash = '#/agents/a1/c1';
+    await open(['a1', 'c1']);
+    await settle(80);
+    const row = [...el.querySelectorAll('nav[aria-label="Chats"] .chat-rename')].find((b) =>
+      b.getAttribute('aria-label')?.endsWith(' Old'),
+    ) as HTMLButtonElement;
+    await act(async () => row.click());
+    await settle();
+    const input = document.querySelector<HTMLInputElement>('#modal-root input')!;
+    expect(input.value).toBe('Old');
+    input.value = '  Draft ideas  ';
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.modal-foot button')]
+        .find((b) => b.textContent === 'Rename')!
+        .click(),
+    );
+    await settle();
+    expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/agents/a1/chats/c2')?.body).toEqual({
+      title: 'Draft ideas',
+    });
+    expect(location.hash).toBe('#/agents/a1/c1');
   });
 
   it('puts a chat under Today, Yesterday, This week, This month or Older', () => {

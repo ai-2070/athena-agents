@@ -29,6 +29,7 @@ import {
   pastHolds,
   pastIds,
   readPast,
+  renameThread,
   reopenThread,
   startThread,
   threadTitle,
@@ -54,6 +55,7 @@ import { isStepList, teamSteps, parseTeamRefs, teamFrom, fromTeam } from '../sha
 import { attachmentNames, cleanAttachments } from './uploads.ts';
 import { soleHolder, servicesOf } from './services.ts';
 import { teamMessage } from './teamcontext.ts';
+import { memoryStart } from '../shared/context.ts';
 import { clearWork, openBrief, stopTeamWork } from './briefs.ts';
 import type {
   Agent,
@@ -229,7 +231,8 @@ export function teamHistory(teamId: string): { past: boolean; title?: string; me
     { past: false, messages: loadChat(teamId).messages },
     ...past.map((t) => ({
       past: true,
-      title: threadTitle(t.messages.find((m) => m.from === 'user')?.text),
+      title:
+        (typeof t.title === 'string' && t.title.trim()) || threadTitle(t.messages.find((m) => m.from === 'user')?.text),
       messages: t.messages,
     })),
   ];
@@ -1171,10 +1174,9 @@ async function runTurn(team: Team, item: QueueItem, native?: Promise<string>) {
   const first = created || c.seen[agent.id] == null;
   // Stable source ids survive compaction. Older clipped sessions import the retained transcript once.
   const history = chats.get(agent.id, chatId)?.items || [];
-  const reset = history.findLastIndex((i) => i.type === 'meta' && i.reset);
   const imported = new Set(
     history
-      .slice(reset + 1)
+      .slice(memoryStart(history))
       .flatMap((i) => ((i.type === 'user' || i.type === 'steer') && i.teamMessageId ? [i.teamMessageId] : [])),
   );
   const fresh = c.messages.filter((m) => !imported.has(m.id));
@@ -1872,6 +1874,10 @@ const teamPlace = (teamId: string, pid = activeProject().id): ThreadPlace<TeamMe
     emit('team', { teamId, event: how === 'new' ? { kind: 'cleared' } : { kind: 'thread', id: thread.id } });
   },
   clear: () => clearThread(teamId),
+  retitle: (title) => {
+    saveChat(teamId, { ...loadChat(teamId, pid), title }, pid);
+    emit('team', { teamId, event: { kind: 'threads' } });
+  },
   forget: (past) => {
     dropSessions(past.sessions);
     emit('team', { teamId, event: { kind: 'threads' } });
@@ -1899,6 +1905,11 @@ export function newTeamThread(teamId: string): { id: string } {
 export function openTeamThread(teamId: string, id: string): { id: string } {
   checkTeam(teamId);
   return reopenThread(teamPlace(teamId), id);
+}
+/** Renames a conversation (the open one, or a past one). */
+export function renameTeamThread(teamId: string, id: string, title: string): void {
+  checkTeam(teamId);
+  renameThread(teamPlace(teamId), id, title);
 }
 /** Deletes a conversation, and the agents forget it. The open one is emptied (as /clear does). */
 export function removeTeamThread(teamId: string, id: string): void {

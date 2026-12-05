@@ -2,7 +2,7 @@
 import { implement, streamToEventIterator } from '@orpc/server';
 import { agents as contract } from '../../shared/api/agents.ts';
 import * as store from '../store.ts';
-import { agents, chats, workflows, log } from '../store.ts';
+import { agents, chats, workflows, log, emit } from '../store.ts';
 import { clearWork, openGoal } from '../briefs.ts';
 import { cleanAttachments } from '../uploads.ts';
 import { queuedText } from '../../shared/queue.ts';
@@ -16,6 +16,17 @@ import * as teams from '../teams.ts';
 import { streamRun } from '../uistream.ts';
 import { withPreview } from '../eve/preview.ts';
 import { exists, openWithShell } from '../util.ts';
+import { copyToolImages } from '../toolimages.ts';
+import {
+  answerAgain,
+  branchAt,
+  forkInfo,
+  forkItems,
+  forkTitle,
+  freshAgain,
+  showVersion,
+  yourMessage,
+} from '../chatversions.ts';
 import { refuse, refusing } from './refuse.ts';
 import * as pictures from '../agentpicture.ts';
 import { said, saidSomething } from './said.ts';
@@ -30,6 +41,58 @@ const chatOf = (id: string, chatId: string): Chat => chats.get(id, chatId) || re
 function queueIn(a: Agent, c: Chat, text: string, attachments: string[]) {
   if (!text && !attachments.length) return refuse('Write the message after /queue.');
   return engines.queueMessage(a, c, text, attachments);
+}
+
+/** A chat whose history is about to change (an edit, an answer asked for again, another version shown): one of the
+ *  agent's own, with nothing running in it. */
+function idleChat(a: Agent, chatId: string): Chat {
+  const c = chatOf(a.id, chatId);
+  if (c.teamId) return refuse('This is the agent’s part of a team chat. Change messages in the team chat instead.');
+  if (engines.chatRunId(a.id, c.id))
+    return refuse(`${a.name} is working in this chat. Stop it or wait until it is done, then try again.`, 409);
+  return c;
+}
+
+/** Waits for a terminal carrying on the chat's conversation to hand back what was said there (see handBack), then
+ *  checks the chat is still idle. What it said is saved before the wait: a run that starts meanwhile (a /loop turn,
+ *  a queued message) reads the chat with it, and it isn't lost when this then refuses. */
+async function handedBack(a: Agent, c: Chat): Promise<void> {
+  const handing = engines.handBack(c);
+  if (!handing) return;
+  chats.save(c);
+  await handing;
+  if (engines.chatRunId(a.id, c.id))
+    refuse(`${a.name} started working in this chat. Stop it or wait until it is done, then try again.`, 409);
+}
+
+/** Your message at `at` changed (edit) or asked again (regenerate): the chat from there on is kept as a version, the
+ *  agent's memory starts over from what is left, and what to send now. */
+async function rewrite(
+  a: Agent,
+  c: Chat,
+  input: { edit?: number; regenerate?: number; steer?: boolean },
+  typed: { text: string; attachments: string[] },
+): Promise<{ text: string; attachments: string[]; fresh: boolean }> {
+  if (input.steer === true) return refuse('A changed message can’t go in while the agent works.');
+  if (input.edit != null && input.regenerate != null) return refuse('Change a message or ask again, not both.');
+  const at = (input.edit ?? input.regenerate)!;
+  const said = yourMessage(c, at);
+  if (!said)
+    return refuse(
+      input.edit != null
+        ? 'Only your own messages can be changed.'
+        : 'Only the answer to one of your own messages can be asked for again.',
+    );
+  const going = input.edit != null ? typed : { text: said.text, attachments: cleanAttachments(said.attachments) };
+  if (!going.text && !going.attachments.length)
+    return refuse('That message’s files are gone. Change the message to ask again.');
+  await handedBack(a, c);
+  // (worked out before the Clear memory goes with the version put away)
+  const fresh = freshAgain(c, at);
+  if (input.edit != null) branchAt(c, at, 'edit');
+  else answerAgain(c, at);
+  engines.rewound(c);
+  return { ...going, fresh };
 }
 
 /** Deletes an agent: its sessions end, and it comes off every team it was on. */
@@ -103,12 +166,14 @@ export const agentsRouter = os.router({
     // (the run is listened to from the moment it starts, so nothing it says is missed)
     stream: os.chats.stream.handler(async ({ input }) => {
       const a = agentOf(input.id);
-      const c = chatOf(input.id, input.chatId);
-      const { text, attachments } = saidSomething(input);
+      const again = input.edit != null || input.regenerate != null;
+      const c = again ? idleChat(a, input.chatId) : chatOf(input.id, input.chatId);
+      const typed = input.regenerate != null ? said(input) : saidSomething(input);
+      const { text, attachments, fresh } = again ? await rewrite(a, c, input, typed) : { ...typed, fresh: false };
       const { runId, steerId } =
         input.steer === true
           ? await engines.steerChat(a, c, text, { attachments })
-          : { ...engines.startRun(a, c, text, { attachments }), steerId: undefined };
+          : { ...engines.startRun(a, c, text, { attachments, ...(fresh ? { fresh } : {}) }), steerId: undefined };
       // a new run (now, or once the one before it stopped) shows what it said before this stream listened; a
       // message that joined the turn going on doesn't replay it: the view shows that turn already
       const turn = steerId
@@ -139,12 +204,45 @@ export const agentsRouter = os.router({
     }),
     list: os.chats.list.handler(({ input }) => chats.list(input.id)),
     create: os.chats.create.handler(({ input }) => chats.create(agentOf(input.id).id)),
-    get: os.chats.get.handler(({ input: { id, chatId } }) => ({
-      ...chatOf(id, chatId),
-      queued: engines.queuedMessages(chatId),
-      loop: engines.loopOf(chatId),
-      goal: openGoal('agent', id, chatId),
-    })),
+    get: os.chats.get.handler(({ input: { id, chatId } }) => {
+      // (the other versions stay on the server: the page shows where they are and how many)
+      const { forks: _forks, ...chat } = chatOf(id, chatId);
+      return {
+        ...chat,
+        versions: forkInfo({ items: chat.items, forks: _forks }),
+        queued: engines.queuedMessages(chatId),
+        loop: engines.loopOf(chatId),
+        goal: openGoal('agent', id, chatId),
+      };
+    }),
+    version: os.chats.version.handler(async ({ input: { id, chatId, at, kind, version } }) => {
+      const a = agentOf(id);
+      const c = idleChat(a, chatId);
+      // (checked before the terminal hands back: a refusal then would lose what it said)
+      refusing(() => showVersion(structuredClone(c), at, kind, version));
+      await handedBack(a, c);
+      if (showVersion(c, at, kind, version)) {
+        engines.rewound(c);
+        chats.save(c);
+        emit('chat-note', { agentId: a.id, chatId: c.id, projectId: store.activeProject().id });
+      }
+      return { ok: true as const };
+    }),
+    fork: os.chats.fork.handler(({ input: { id, chatId, upto } }) => {
+      const a = agentOf(id);
+      const live = engines.liveChat(chatId);
+      const c = live || chatOf(id, chatId);
+      // (a turn still going isn't copied: only what is finished)
+      const turn = live ? c.items.findLastIndex((i) => i.type === 'user') : -1;
+      const end = turn >= 0 ? Math.min(turn, upto ?? turn) : upto;
+      const items = forkItems(c, end);
+      if (!items.some((i) => i.type === 'user' || i.type === 'assistant'))
+        return refuse('There is nothing to fork yet. Send a message first.');
+      const made = chats.create(a.id, forkTitle(c.title));
+      made.items = copyToolImages(a.id, c.id, made.id, items);
+      log('agent', `Forked chat “${c.title}” of ${a.name}`, { agentId: a.id, chatId: made.id });
+      return chats.save(made);
+    }),
     remove: os.chats.remove.handler(({ input: { id, chatId } }) => {
       engines.forgetChat(chatId);
       clearWork('agent', id, chatId);
@@ -154,9 +252,14 @@ export const agentsRouter = os.router({
     change: os.chats.change.handler(({ input: { id, chatId, title, reset } }) => {
       // While a run is going, change the copy it is writing so the edit sticks.
       const c = engines.liveChat(chatId) || chatOf(id, chatId);
+      // (the agent's chats list leaves out chats named so: older team chats are only marked by it)
+      if (title && !c.teamId && /^Team: /.test(title))
+        return refuse('Names starting with “Team: ” are kept for team chats. Pick another name.');
       if (title) c.title = title.slice(0, 120);
       if (reset) engines.resetMemory(c);
-      return chats.save(c);
+      // (the other versions stay on the server, as with get)
+      const { forks: _forks, ...saved } = chats.save(c);
+      return saved;
     }),
     send: os.chats.send.handler(({ input }) => {
       const a = agentOf(input.id);

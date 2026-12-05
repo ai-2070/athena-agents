@@ -14,9 +14,18 @@ import {
   newBrainThread,
   openBrainThread,
   removeBrainThread,
+  renameBrainThread,
 } from '../../server/overseer.ts';
-import { getThread, newTeamThread, openTeamThread, removeTeamThread, teamThreads } from '../../server/teams.ts';
-import { PAST_KEEP, filePast, packPast, pastIds, threadTitle, unpackPast } from '../../server/pastchats.ts';
+import {
+  getThread,
+  newTeamThread,
+  openTeamThread,
+  removeTeamThread,
+  renameTeamThread,
+  teamHistory,
+  teamThreads,
+} from '../../server/teams.ts';
+import { PAST_KEEP, filePast, packPast, pastIds, readPast, threadTitle, unpackPast } from '../../server/pastchats.ts';
 import { handleRpc } from '../../server/rpc.ts';
 import type { BrainChatMessage, ServerEvent, Team, TeamMessage } from '../../shared/types.ts';
 
@@ -102,6 +111,63 @@ describe('the Brain chat', () => {
     expect(() => openBrainThread('t-nothing')).toThrow('That chat is no longer there.');
     expect(() => openBrainThread('../../settings')).toThrow('That chat is no longer there.');
     expect(() => removeBrainThread('..\\..\\settings')).toThrow('That chat is no longer there.');
+  });
+});
+
+describe('renaming', () => {
+  it('names the Brain’s open chat and an earlier one; the name stays as messages come, and goes when it is emptied', () => {
+    // (a chat saved before conversations had ids: it is the open one until something is said in it)
+    brainSays(said('First question', 30_000));
+    expect(brainThreads()[0].id).toBe('open');
+    renameBrainThread('open', '  Launch\n plan  ');
+    expect(brainThreads()[0]).toMatchObject({ open: true, title: 'Launch plan' });
+    // (a message in it keeps the name, and gives it its id)
+    addBrainNote(pid(), 'A note.');
+    const open = brainThreads()[0];
+    expect(open.title).toBe('Launch plan');
+    // filed away and opened again, it keeps it too
+    const fresh = newBrainThread();
+    const past = brainThreads().find((t) => t.id === open.id)!;
+    expect(past).toMatchObject({ open: false, title: 'Launch plan' });
+    renameBrainThread(open.id, 'Launch plan v2');
+    const renamed = brainThreads().find((t) => t.id === open.id)!;
+    expect(renamed.title).toBe('Launch plan v2');
+    // (renaming doesn't make it newer)
+    expect(renamed.updatedAt).toBe(past.updatedAt);
+    openBrainThread(open.id);
+    expect(brainThreads()[0]).toMatchObject({ id: open.id, open: true, title: 'Launch plan v2' });
+    expect(() => renameBrainThread(open.id, '   ')).toThrow('Type a name for the chat.');
+    expect(() => renameBrainThread('t-gone', 'X')).toThrow('That chat is no longer there.');
+    // emptied: named by what is said next again
+    removeBrainThread(open.id);
+    brainSays(said('Something else', 40_000));
+    expect(brainThreads()[0].title).toBe('Something else');
+    // (the empty one it started on wasn't kept)
+    expect(brainThreads().some((t) => t.id === fresh.id)).toBe(false);
+  });
+
+  it('names a team’s open chat and an earlier one', () => {
+    const a = newAgent({ name: `Namer ${Math.random()}`, engine: 'eve', provider: 'custom', model: 'mock' });
+    const team = workflows.save({ name: 'Namers', members: [a.id], lead: a.id, steps: [] } as Partial<Team>);
+    writeJSON(dataPath('projects', pid(), 'teamchats', `${team.id}.json`), {
+      messages: [{ id: 'm1', ts: 1000, from: 'user', text: 'Write a poem', mentions: [] }],
+      sessions: {},
+      seen: {},
+    });
+    const open = teamThreads(team.id)[0];
+    renameTeamThread(team.id, open.id, 'Poems');
+    expect(teamThreads(team.id)[0]).toMatchObject({ open: true, title: 'Poems' });
+    newTeamThread(team.id);
+    const past = teamThreads(team.id).find((t) => !t.open)!;
+    expect(past.title).toBe('Poems');
+    renameTeamThread(team.id, past.id, 'Old poems');
+    expect(teamThreads(team.id).find((t) => !t.open)!.title).toBe('Old poems');
+    expect(teamHistory(team.id).find((t) => t.past)?.title).toBe('Old poems');
+    expect(() => renameTeamThread('no-team', past.id, 'X')).toThrow();
+    // (a hand-edited file whose title isn't text: named by its first message instead)
+    const owner = { kind: 'team' as const, id: team.id };
+    filePast(owner, { ...readPast(owner, past.id)!, title: 5 as unknown as string });
+    expect(teamHistory(team.id).find((t) => t.past)?.title).toBe('Write a poem');
   });
 });
 
@@ -302,6 +368,26 @@ describe('the routes', () => {
     const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json' } });
     return { status: r.status, json: (await r.json()) as unknown };
   };
+
+  it('renames the Brain’s and a team’s chats, refusing an empty name in plain words', async () => {
+    brainSays(said('Rename me', 50_000));
+    const open = ((await send('GET', '/api/brain/chats')).json as { id: string }[])[0];
+    const put = async (p: string, body: unknown) => {
+      const r = await fetch(base + p, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return { status: r.status, json: (await r.json()) as unknown };
+    };
+    expect(await put(`/api/brain/chats/${open.id}`, { title: 'Named' })).toEqual({ status: 200, json: { ok: true } });
+    expect(((await send('GET', '/api/brain/chats')).json as { title: string }[])[0].title).toBe('Named');
+    expect(await put(`/api/brain/chats/${open.id}`, { title: ' ' })).toEqual({
+      status: 400,
+      json: { error: 'Type a name for the chat.' },
+    });
+    expect(await put('/api/teams/no-team/chats/t-x', { title: 'X' })).toMatchObject({ status: 404 });
+  });
 
   it('lists, starts, opens and deletes the Brain’s chats', async () => {
     brainSays(said('Over the wire', 20_000));

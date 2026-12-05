@@ -162,6 +162,8 @@ const USAGE = /^(Memory summary · )?(Estimated \$|\$\d|Cost unavailable|Cost no
 export const isUsageLine = (it: ChatItem): boolean =>
   it.type === 'meta' && !it.reset && (!!it.billing || USAGE.test(it.text));
 
+const FRESH = 'Memory cleared: the agent starts fresh from here.';
+
 export function toUIMessages(items: readonly ChatItem[], from = 0, to = items.length): ChatMessage[] {
   const out: ChatMessage[] = [];
   // the assistant message the next tool calls belong to (only within a turn)
@@ -188,6 +190,14 @@ export function toUIMessages(items: readonly ChatItem[], from = 0, to = items.le
     }
     open = null;
     if (isUsageLine(it)) continue;
+    // (a message changed or asked again right after Clear memory: the memory starts over at it, as it did then)
+    if (it.type === 'user' && it.fresh)
+      out.push({
+        id: `m-${seq}-fresh`,
+        role: 'assistant',
+        parts: [{ type: 'data-meta', data: { type: 'meta', text: FRESH, reset: true } } as ChatPart],
+        metadata: {},
+      });
     if (it.type === 'user')
       out.push({
         id: `m-${seq}`,

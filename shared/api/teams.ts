@@ -78,6 +78,11 @@ export const teams = {
     .route({ method: 'POST', path: '/teams/{id}/chats/{chatId}/open' })
     .input(oneThread)
     .output(type<{ id: string }>()),
+  /** Renames a conversation. */
+  renameThread: oc
+    .route({ method: 'PUT', path: '/teams/{id}/chats/{chatId}' })
+    .input(oneThread.extend({ title: z.string({ error: 'Type a name for the chat.' }) }))
+    .output(type<{ ok: true }>()),
   /** Deletes a conversation, and the agents forget it (the open one is emptied). */
   removeThread: oc
     .route({ method: 'DELETE', path: '/teams/{id}/chats/{chatId}' })

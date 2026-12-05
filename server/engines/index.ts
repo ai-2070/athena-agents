@@ -227,6 +227,8 @@ export interface StartRunOptions {
   queueId?: string;
   workAccess?: RunAccess;
   adopt?: Adoption;
+  /** The agent's memory starts at this message (ChatItem fresh). */
+  fresh?: boolean;
 }
 
 /** What a team adds while an agent works for it (tools, MCP servers, skills). */
@@ -647,6 +649,23 @@ export function resetMemory(chat: Chat, projectId: string = here()): void {
   void eveRuntime.retireBindings().catch(() => {});
 }
 
+/** The chat's history changed (a message edited, an answer asked for again, another version shown): the agent's
+ *  memory of it starts over from the saved messages as they are now (a CLI engine's next session is given them, an
+ *  Eve session is made again from them). */
+export function rewound(chat: Chat, projectId: string = here()): void {
+  invalidateConversation(projectId, chat.id);
+  chat.sessionId = null;
+  delete chat.instructions;
+  delete chat.context;
+  void eveRuntime.retireBindings().catch(() => {});
+}
+
+/** Before the chat's history changes: a terminal carrying on its conversation hands back what was said there (into
+ *  `chat`, not saved) and ends, so that goes with the version it belongs to. null when there is none. */
+export function handBack(chat: Chat, projectId: string = here()): Promise<void> | null {
+  return chatTurnHook?.(projectId, chat) ?? null;
+}
+
 function finishMemoryReset(chat: Chat, runId: string): void {
   if (!readExecution().runs.find((run) => run.id === runId)?.clearMemoryOnEnd) return;
   const sourceId = `reset:${runId}`;
@@ -743,6 +762,7 @@ export function startRun(
     workAccess,
     userInitiated = false,
     adopt,
+    fresh = false,
   }: StartRunOptions = {},
 ): { runId: string; promise: Promise<string>; signal: AbortSignal } {
   if (closing) throw new Error('The dashboard is stopping.');
@@ -828,10 +848,9 @@ export function startRun(
   const handedBack = inProject(() => chatTurnHook?.(project.id, chat) ?? null);
   // the turn before this one was stopped partway: the agent is told, so it builds on what it did
   const cut = stoppedBefore(chat.items);
-  const reset = chat.items.findLastIndex((i) => i.type === 'meta' && i.reset);
   const imported = new Set(
     chat.items
-      .slice(reset + 1)
+      .slice(contextInfo.memoryStart(chat.items))
       .flatMap((i) => ((i.type === 'user' || i.type === 'steer') && i.teamMessageId ? [i.teamMessageId] : [])),
   );
   const added: TeamContextMessage[] = [];
@@ -850,6 +869,7 @@ export function startRun(
     from,
     runId,
     ...(attachments.length ? { attachments } : {}),
+    ...(fresh ? { fresh: true } : {}),
   });
   if (chat.title === 'New chat')
     chat.title = (text || attachmentNames(attachments)).replace(/\s+/g, ' ').slice(0, 60) || 'New chat';
