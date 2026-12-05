@@ -1,5 +1,7 @@
 // Logos for programs that Simple Icons doesn't have and that aren't Craft apps (public/app-icons,
 // see its README). appLogo in views/stationdata.ts falls back to them.
+import { canvasImage } from './canvasimage.ts';
+
 // tile: a mark too light to read on a white page (ComfyUI's yellow) sits on a dark rounded square, as in the
 // program's own icon; on a near-black page the square disappears into it.
 const APP_ICONS: Record<string, { src: string; tile?: string }> = {
@@ -52,18 +54,12 @@ export function appIcon(name: string | null | undefined, size = 16): HTMLImageEl
 }
 
 // The same icon as a loaded image for drawing on a canvas (the Station's desk monitors). Null until it
-// has loaded; `onLoad` runs once when it arrives, so the caller can draw again.
-const loaded = new Map<string, HTMLImageElement>();
-export function appIconImage(name: string | null | undefined, onLoad?: () => void): HTMLImageElement | null {
+// has loaded; `onLoad` runs once when it arrives, so `owner` (a desk) can be drawn again.
+export function appIconImage(
+  name: string | null | undefined,
+  owner: unknown,
+  onLoad?: () => void,
+): HTMLImageElement | null {
   const src = appIconUrl(name);
-  if (!src) return null;
-  let img = loaded.get(src);
-  if (!img) {
-    img = new Image();
-    img.src = src;
-    loaded.set(src, img);
-  }
-  if (img.complete && img.naturalWidth) return img;
-  if (onLoad) img.addEventListener('load', onLoad, { once: true });
-  return null;
+  return src ? canvasImage(src, owner, onLoad) : null;
 }

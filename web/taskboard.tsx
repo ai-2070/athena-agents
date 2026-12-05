@@ -290,6 +290,7 @@ export function WhoMark({
   color,
   size = 20,
   face,
+  picture,
   project,
 }: {
   who: string;
@@ -298,23 +299,24 @@ export function WhoMark({
   size?: number;
   /** The agent, for its picture. Left out, an agent of the open project is looked up. */
   face?: FaceOf;
+  /** An agent's picture as the server sent it with a task (for an agent of a project that isn't open). */
+  picture?: FaceOf['picture'];
   /** The project the mark is in (an agent's picture is looked up there). */
   project?: string;
 }) {
   const app = useAppState();
   const open = !project || project === app?.project?.id;
+  const agentId = ref.startsWith('agent:') ? ref.slice('agent:'.length) : null;
+  // (the open project's agents are live; another project's come with the task)
   const agent =
-    face ?? (open && ref.startsWith('agent:') ? app?.agents.find((a) => `agent:${a.id}` === ref) : undefined);
+    face ??
+    (open && agentId ? app?.agents.find((a) => a.id === agentId) : undefined) ??
+    (agentId && picture ? { id: agentId, picture } : undefined);
   return (
     <span
       aria-hidden="true"
-      className="grid flex-none place-items-center overflow-hidden rounded-[7px] border border-line bg-panel-2 text-dim"
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.round(size * 0.55),
-        ...(color ? { boxShadow: `inset 0 -2px 0 ${color}` } : {}),
-      }}
+      className="relative grid flex-none place-items-center overflow-hidden rounded-[7px] border border-line bg-panel-2 text-dim"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.55) }}
     >
       <AgentFace
         agent={{ id: agent?.id, picture: agent?.picture, emoji }}
@@ -328,6 +330,13 @@ export function WhoMark({
           />
         }
       />
+      {/* the agent's colour along the bottom, over a picture too (an inset shadow would sit under it) */}
+      {color ? (
+        <span
+          className="who-stripe pointer-events-none absolute inset-x-0 bottom-0 h-0.5"
+          style={{ background: color }}
+        />
+      ) : null}
     </span>
   );
 }

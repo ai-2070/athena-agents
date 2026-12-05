@@ -35,6 +35,7 @@ import { fetchFile } from '../client/http.ts';
 import { loadModel } from '../modelviewer.ts';
 import { teamMarkUrl, DEFAULT_TEAM_MARK } from '../teammark.ts';
 import { agentPictureUrl } from '../agentface.ts';
+import { canvasImage } from '../canvasimage.ts';
 import { neighbours, stepIndex, floorDirection, shortName } from '../projectnav.ts';
 import { reducedMotion, slideIn, slideOut } from '../motion.ts';
 import { icon, logo, brandPath } from '../icons.ts';
@@ -798,21 +799,11 @@ function fitText(ctx: CanvasRenderingContext2D, text: unknown, max: number): str
 // The little monitor on each desk. Its colours come from the palette, so it is drawn again when the theme changes.
 const SCREEN_SANS = '"Geist", "Segoe UI", system-ui, sans-serif';
 const SCREEN_MONO = '"JetBrains Mono", Consolas, monospace';
-// An agent's picture for its monitor, once loaded (null before, or with none); onLoad runs when it arrives, so the
-// monitor can be drawn again. (A GIF shows its first frame here.)
-const deskPictures = new Map<string, HTMLImageElement>();
-function deskPicture(a: Agent, onLoad: () => void): HTMLImageElement | null {
+// An agent's picture for its monitor, once loaded (null before, with none, or when it won't load); onLoad runs when
+// it arrives, so the desk's monitor can be drawn again. (A GIF shows its first frame here.)
+function deskPicture(a: Agent, desk: Desk, onLoad: () => void): HTMLImageElement | null {
   const src = agentPictureUrl(a);
-  if (!src) return null;
-  let img = deskPictures.get(src);
-  if (!img) {
-    img = new Image();
-    img.src = src;
-    deskPictures.set(src, img);
-  }
-  if (img.complete && img.naturalWidth) return img;
-  img.addEventListener('load', onLoad, { once: true });
-  return null;
+  return src ? canvasImage(src, desk, onLoad) : null;
 }
 
 /** Draws a picture into a rounded square, cropped to fill it. */
@@ -852,7 +843,7 @@ function drawScreen(desk: Desk, tick = 0): void {
     ctx.textAlign = 'right';
     ctx.fillText(desk.stepNo && desk.stepNo !== '-' ? String(desk.stepNo) : 'Bench', W - 20, 21);
     ctx.textAlign = 'left';
-    const face = deskPicture(a, () => drawScreen(desk, S?.clock.elapsedTime ?? tick));
+    const face = deskPicture(a, desk, () => drawScreen(desk, S?.clock.elapsedTime ?? tick));
     if (face) drawPicture(ctx, face, 28, 98, 84);
     else {
       ctx.font = '84px "Segoe UI Emoji", sans-serif';
@@ -918,9 +909,10 @@ function drawScreen(desk: Desk, tick = 0): void {
     ctx.stroke();
     const bp = isTool && act.brand ? brandPath(act.brand) : null;
     // a program's own icon (ComfyUI); the monitor is drawn again once it has loaded
-    const pic = isTool && !bp ? appIconImage(act.app, () => drawScreen(desk, S?.clock.elapsedTime ?? tick)) : null;
+    const pic =
+      isTool && !bp ? appIconImage(act.app, desk, () => drawScreen(desk, S?.clock.elapsedTime ?? tick)) : null;
     // the agent's own picture, when it isn't using a program
-    const face = isTool ? null : deskPicture(a, () => drawScreen(desk, S?.clock.elapsedTime ?? tick));
+    const face = isTool ? null : deskPicture(a, desk, () => drawScreen(desk, S?.clock.elapsedTime ?? tick));
     if (bp) {
       ctx.save();
       ctx.translate(cx - 30, cy - 30);

@@ -2295,6 +2295,8 @@ export interface TaskComment {
 export interface BoardComment extends TaskComment {
   byName: string;
   byEmoji?: string;
+  /** an agent writer's picture, shown instead of its emoji */
+  byPicture?: Agent['picture'];
 }
 /** A board task as the board shows it: with its project and the names of who has it and who made it. The
  *  board's list carries only how many comments it has; the task's own page gets them. */
@@ -2307,6 +2309,8 @@ export interface BoardTask extends Omit<ProjectTask, 'comments'> {
   projectName: string;
   assigneeName: string;
   assigneeEmoji?: string;
+  /** an agent assignee's picture, shown instead of its emoji */
+  assigneePicture?: Agent['picture'];
   assigneeColor?: string;
   creatorName: string;
   /** who works on it, by name (with work) */

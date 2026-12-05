@@ -105,6 +105,29 @@ describe('the React badge', () => {
     // the Brain has no picture: its icon
     expect(brainMark.querySelector('img')).toBeNull();
   });
+
+  it("a task mark keeps the agent's colour stripe over its picture", () => {
+    show(<WhoMark who={`agent:${withPicture.id}`} face={withPicture} color="#ff0000" />);
+    const mark = host().firstElementChild!;
+    const stripe = mark.querySelector<HTMLElement>('.who-stripe')!;
+    expect(stripe.getAttribute('style')).toContain('background');
+    // drawn after the picture, so it sits on top
+    expect(mark.lastElementChild).toBe(stripe);
+    expect(mark.querySelector('img')).not.toBeNull();
+  });
+
+  it("a task of a project that isn't open shows the picture the server sent with it", () => {
+    show(
+      <WhoMark
+        who={`agent:${withPicture.id}`}
+        emoji="🦊"
+        picture={withPicture.picture}
+        project="other"
+        color="#336699"
+      />,
+    );
+    expect(host().querySelector('img')!.getAttribute('src')).toBe(agentPictureUrl(withPicture, 'other'));
+  });
 });
 
 describe('picking a picture', () => {
