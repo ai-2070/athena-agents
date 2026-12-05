@@ -475,11 +475,12 @@ Nothing on your computer is opened to the internet: the dashboard asks Telegram 
 and Slack and Discord keep a connection open from your side (Socket Mode and the Discord Gateway). Bots only work
 while Athena runs.
 
-**Who answers.** Each chat (a direct message, a group, a Slack thread, a Discord channel or thread) is a private
+**Who answers.** Each chat (a direct message, a group, a Slack thread, a Discord channel or thread) starts as a private
 conversation of its own with the Brain, the team or the agent you chose: it remembers what was said there. Session
-search never looks in it. The bot's **Chats** in Settings shows each chat, the conversation it talks in now with its
-ID, and what was said there (**Open in Athena** opens an agent's chat). Files people send are saved in the project's
-uploads and handed on with the message. Agents can send finished files back with `send_gateway_files` (it asks you first, like any
+search never looks in it. `/new` and `/resume` (below) move a chat to another conversation: after `/resume` into one of
+your chats in Athena, what is said in the chat goes on there and shows in Athena. The bot's **Chats** in Settings shows
+each chat, the conversation it talks in now with its ID, and what was said there (**Open in Athena** opens an agent's
+chat). Files people send are saved in the project's uploads and handed on with the message. Agents can send finished files back with `send_gateway_files` (it asks you first, like any
 other step that sends something out). While they work, Telegram and Discord show "typing…".
 
 **Who it listens to.**
@@ -510,12 +511,13 @@ easiest way to set it up is to leave the list empty, write to the bot yourself, 
 - `/new`: start a new conversation. The last one stays, to go back to.
 - `/resume`: the conversations with the bot's Brain, team or agent you can go on in, newest first: your chats with them
   in Athena and the conversations of every gateway in the same project, each with its own `/resume_` command (one tap
-  in Telegram). That command, or `/resume` and an ID, goes on in one (the last 8 characters of the ID are enough);
-  what is said next shows in Athena as it goes. **Copy chat ID** in a chat's menu,
-  or the copy button in a list of chats, gives the ID of a chat in Athena. Opening an earlier conversation of the
-  Brain or a team makes it the open one in Athena, as opening it there would; while they still work in the one open
-  now, the bot says to try again later instead of stopping that work. Changing who answers starts every chat of the
-  bot over in its own conversation.
+  in Telegram). That command, or `/resume` and an ID, goes on in one (the last 8 characters of the ID are enough). In
+  one of your chats in Athena, what is said next shows there as it goes; another gateway chat's conversation stays a
+  private one of the gateways. **Copy chat ID** in a chat's menu, or the copy button in a list of chats, gives the ID of
+  a chat in Athena; **Copy ID** in a bot's **Chats** gives the ID of the conversation a gateway chat talks in. Opening
+  an earlier conversation of the Brain or a team makes it the open one in Athena, as opening it there would; while they
+  still work in the one open now, the bot says to try again later instead of stopping that work. Changing who answers
+  starts every chat of the bot over in its own conversation.
 - `/help`: the commands.
 
 A message that only starts like a command ("/new idea for the landing page") goes to who answers as usual.
@@ -527,10 +529,10 @@ there, so resume from a direct message or a chat you trust.
 
 **What needs you, in the chat.** Turn on **Send what needs you** for a bot to get permission requests and agents'
 questions there: in the chat the work came from, or else in the **Home chat** you pick. Each comes with a short code:
-`/allow 4f2a`, `/always 4f2a` or `/deny 4f2a` and why; for a question, `/answer 4f2a 2` (the number of a choice) or
-`/answer 4f2a` and your own words, or `/deny 4f2a` to skip it. `/needs` lists what still waits. They still wait in
-Athena too, and whichever answer comes first counts. What an agent asks about (a command, a file name) is shown in the
-chat, so use it in chats you trust.
+`/allow 4f2a` or `/deny 4f2a` and why (`/always 4f2a` too when the request offers it); for a question,
+`/answer 4f2a 2` (the number of a choice) or `/answer 4f2a` and your own words, or `/deny 4f2a` to skip it. `/needs`
+lists what still waits. They still wait in Athena too, and whichever answer comes first counts. What an agent asks
+about (a command, a file name) is shown in the chat, so use it in chats you trust.
 
 **When something fails.** The bot's **Messages** list shows each message and how its answer went. A message that
 failed says why, and the person gets a short note that it is waiting in Athena. **Retry** keeps what it already has:

@@ -10,6 +10,7 @@ import { requestApproval } from '../../server/approvals.ts';
 import { addQuestion } from '../../server/questions.ts';
 import { admitExecution } from '../../server/execution.ts';
 import { privateAgentChat } from '../../server/private-conversations.ts';
+import { BRAIN_ID } from '../../server/brainmcp.ts';
 import {
   conversationOf,
   getChat,
@@ -359,6 +360,17 @@ describe('where chats talk, kept', () => {
     expect(listChats(instance.id)[0].session).toBeUndefined();
   });
 
+  it('gives the ID /resume takes only once something was said in the conversation', async () => {
+    knowChat();
+    const ctx = { instance, chat: getChat(instance.id, '42'), sender: { id: '42', name: 'Ann' } };
+    const empty = await runCommand(ctx, { name: 'status', arg: '' });
+    expect(empty).toContain('“New conversation”');
+    expect(empty).not.toContain('ID:');
+    const own = conversationOf(instance.id, '42');
+    addBrainNote(activeProject().id, 'Noted.', [], own);
+    expect(await runCommand(ctx, { name: 'status', arg: '' })).toContain(`ID: ${own.slice(-8)}.`);
+  });
+
   it("names the Brain's open chat in Athena while nothing was said in it yet", async () => {
     knowChat();
     setSession(instance.id, '42', { kind: 'app' });
@@ -374,7 +386,9 @@ describe('where chats talk, kept', () => {
 describe('what needs you', () => {
   it('sends a permission request to the home chat, and /allow with its code allows it', async () => {
     knowChat();
-    change({ needsYou: true, homeChat: '42' });
+    // (the home chat isn't the one that talked last)
+    rememberChat({ key: '43', instanceId: instance.id, chatId: '43', title: 'Team room', lastAt: Date.now() - 60_000 });
+    change({ needsYou: true, homeChat: '43' });
     setEnabled(instance.id, true);
     gateways.start();
     const decision = requestApproval({
@@ -386,9 +400,13 @@ describe('what needs you', () => {
     await until(() => texts().some((t) => t.startsWith('Needs you: Turn on the voxel look')));
     const notice = texts().find((t) => t.startsWith('Needs you'))!;
     expect(notice).toContain('It changes the Station.');
-    // (a setting is asked each time: no /always)
+    expect(calls.filter((c) => String(c.body.text).startsWith('Needs you')).map((c) => c.body.chat_id)).toEqual(['43']);
+    // (a setting is asked each time: no /always, and one typed anyway decides nothing)
     expect(notice).not.toContain('/always');
     const code = /\/allow (\w+)/.exec(notice)![1];
+    say(`/always ${code}`);
+    await until(() => texts().some((t) => t.startsWith(`${code} can't be always allowed`)));
+    expect(Object.values(readSent(instance.id)).map((s) => s.code)).toContain(code);
     say(`/allow ${code}`);
     await expect(decision).resolves.toMatchObject({ approved: true });
     await until(() => texts().includes('Allowed: Turn on the voxel look'));
@@ -434,6 +452,59 @@ describe('what needs you', () => {
     const code = /\/always (\w+)/.exec(notice)![1];
     say(`/deny ${code} not now`);
     await expect(decision).resolves.toMatchObject({ approved: false, message: 'not now' });
+  });
+
+  it("sends what the Brain asks in a gateway chat's conversation to that chat", async () => {
+    knowChat();
+    change({ needsYou: true });
+    // (the Brain's turn runs in its engine chat for the gateway chat's conversation; its requests carry the run)
+    const engine = chats.create(BRAIN_ID, 'The Brain', null, conversationOf(instance.id, '42'));
+    const runId = runningIn(BRAIN_ID, engine.id);
+    setEnabled(instance.id, true);
+    gateways.start();
+    const decision = requestApproval({
+      kind: 'tool',
+      title: 'The Brain wants to use composio__GMAIL_SEND_EMAIL',
+      agentId: BRAIN_ID,
+      agentName: 'The Brain',
+      data: { runId },
+    });
+    await until(() => texts().some((t) => t.startsWith('Needs you: The Brain wants')));
+    const notice = texts().find((t) => t.startsWith('Needs you'))!;
+    expect(calls.find((c) => c.body.text === notice)?.body.chat_id).toBe('42');
+    say(`/deny ${/\/deny (\w+)/.exec(notice)![1]}`);
+    await expect(decision).resolves.toMatchObject({ approved: false });
+  });
+
+  it("shows a workflow checkpoint's instructions and what it goes on with", () => {
+    const item = (editable: unknown, detail: string) => ({
+      key: 'a:w',
+      kind: 'approval' as const,
+      id: 'w',
+      projectId: activeProject().id,
+      title: 'Weekly post: check it',
+      approval: {
+        id: 'w',
+        kind: 'workflow',
+        title: 'Weekly post: check it',
+        detail,
+        agentId: null,
+        agentName: '',
+        editable,
+        data: {},
+        createdAt: 0,
+      },
+      routes: [],
+    });
+    const text = needText(item({ title: 'Launch', words: 120 }, 'Check the tone.'), 'ab12');
+    expect(text).toContain('Check the tone.');
+    expect(text).toContain('What it goes on with:\n{\n  "title": "Launch"');
+    expect(text).not.toContain('[object Object]');
+    expect(text).toContain('Reply /allow ab12 or /deny ab12');
+    // (the default message is what it goes on with: said once)
+    const same = needText(item('The draft', 'The draft'), 'ab12');
+    expect(same.split('The draft')).toHaveLength(2);
+    expect(same).not.toContain('What it goes on with');
   });
 
   it('sends nothing with it off', async () => {

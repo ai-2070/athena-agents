@@ -127,6 +127,8 @@ describe("the Brain's own MCP tools", () => {
     await vi.waitFor(() => expect(listApprovals()).toHaveLength(1));
     const item = listApprovals()[0];
     expect(item).toMatchObject({ agentId: 'brain', agentName: 'The Brain' });
+    // (the Brain's run it came from: a gateway chat talking in that conversation gets the request)
+    expect(item.data.runId).toEqual(expect.stringMatching(/^r/));
     expect(item.title).toContain('composio__GMAIL_SEND_EMAIL');
     expect(calls.map((c) => c.tool)).toEqual(['GMAIL_FETCH_EMAILS']);
     decide(item.id, { approved: false, message: 'not now' });

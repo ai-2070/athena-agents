@@ -255,6 +255,8 @@ function GatewayForm({
 }) {
   const app = useAppState();
   const projects = app?.projects || [];
+  // (Slack keeps /words for its own commands: there they start with !)
+  const bang = platform === 'slack' ? '!' : '/';
   const [name, setName] = useState(g?.name ?? `${PLATFORM[platform]} bot`);
   const [projectId, setProjectId] = useState(g?.projectId ?? app?.project.id ?? '');
   const [target, setTarget] = useState(targetValue(g?.target ?? { kind: 'brain' }));
@@ -427,7 +429,7 @@ function GatewayForm({
         checked={needsYou}
         onChange={setNeedsYou}
         title="Send what needs you"
-        description="Permission requests and agents' questions go to the chat the work came from, or else to the home chat below, with a code to answer with (/allow, /deny, /answer). Only people on the user list can decide. What they ask about is shown there, so use it in chats you trust."
+        description={`Permission requests and agents' questions go to the chat the work came from, or else to the home chat below, with a code to answer with (${bang}allow, ${bang}deny, ${bang}answer). Only people on the user list can decide. What they ask about is shown there, so use it in chats you trust.`}
       />
       {needsYou ? (
         <FieldRow

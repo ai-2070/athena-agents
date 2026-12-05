@@ -97,7 +97,10 @@ export async function runCommand(ctx: CommandContext, cmd: Command): Promise<str
       if (!now) return `This chat talks with ${who}, in a conversation that is gone. ${bang}new starts afresh.`;
       return [
         `This chat talks with ${who} in “${now.title}” (${now.where}${now.count ? `, ${messages(now.count)}` : ''}).`,
-        now.id ? `ID: ${shortId(now.id)}. ${resumeCommand(bang, now.id)} goes on in it from another chat.` : '',
+        // (a conversation nothing was said in yet isn't one /resume offers)
+        now.id && now.count
+          ? `ID: ${shortId(now.id)}. ${resumeCommand(bang, now.id)} goes on in it from another chat.`
+          : '',
       ]
         .filter(Boolean)
         .join('\n');
