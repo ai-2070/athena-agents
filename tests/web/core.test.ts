@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ago, approvalCard, freshElement, h, mount, toggleRow } from '../../web/core.ts';
 import type { Approval } from '../../shared/types.ts';
 
@@ -104,6 +104,36 @@ describe('approvalCard', () => {
   const buttons = (el: HTMLElement) => [...el.querySelectorAll('button')].map((b) => b.textContent);
   it('a tool call: Allow, Always allow, Deny', () => {
     expect(buttons(card({}))).toEqual(['Allow', 'Always allow', 'Deny']);
+  });
+  it('a workflow checkpoint shows its instructions above what it goes on with, an object as JSON', () => {
+    const el = card({ kind: 'workflow', detail: 'Check the tone before it is posted', editable: 'Hello world' });
+    expect(el.querySelector('pre')!.textContent).toBe('Check the tone before it is posted');
+    expect(el.querySelector('textarea')!.value).toBe('Hello world');
+    expect(buttons(el)).toEqual(['Approve', 'Stop']);
+    // no instructions of its own: the text isn't shown twice
+    expect(card({ kind: 'workflow', detail: 'Hello world', editable: 'Hello world' }).querySelector('pre')).toBeNull();
+    const obj = card({ kind: 'workflow', detail: 'Look', editable: { title: 'Q4', n: 2 } });
+    expect(JSON.parse(obj.querySelector('textarea')!.value)).toEqual({ title: 'Q4', n: 2 });
+    expect(obj.textContent).not.toContain('[object Object]');
+  });
+  it('a workflow checkpoint sends the text only when it was changed', async () => {
+    const sent: { edited: unknown }[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) => {
+      if (init.body) sent.push(JSON.parse(String(init.body)) as { edited: unknown });
+      return Response.json({ ok: true });
+    });
+    try {
+      const approve = (el: HTMLElement) => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!;
+      const left = card({ kind: 'workflow', detail: 'Look', editable: { title: 'Q4' } });
+      approve(left).click();
+      const changed = card({ kind: 'workflow', detail: 'Look', editable: 'Hello' });
+      changed.querySelector('textarea')!.value = 'Hello there';
+      approve(changed).click();
+      await vi.waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent.map((b) => b.edited)).toEqual([null, 'Hello there']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it('a setting says what yes does, and is never always allowed', () => {
     const el = card({ kind: 'setting', data: { allow: 'Turn on the voxel look' } });

@@ -601,7 +601,14 @@ export function isRunning(agentId: string): boolean {
 
 // One "Needs you" item: Allow / Always allow / Deny (or Approve / Stop with an editable text for workflows).
 export function approvalCard(a: Approval): HTMLDivElement {
-  const editor = a.editable != null ? h('textarea', { value: a.editable as string }) : null;
+  // (a workflow checkpoint: what it goes on with, shown as text; an object as JSON)
+  const text =
+    a.editable == null
+      ? null
+      : typeof a.editable === 'string'
+        ? a.editable
+        : (JSON.stringify(a.editable, null, 2) ?? String(a.editable));
+  const editor = text != null ? h('textarea', { value: text }) : null;
   const note = h('input', { placeholder: 'Optional note for the agent (why not, what instead)' });
   const decide = (approved: boolean, always = false) =>
     attempt(async () => {
@@ -610,7 +617,8 @@ export function approvalCard(a: Approval): HTMLDivElement {
         approved,
         always,
         message: note.value,
-        edited: editor ? editor.value : null,
+        // (left as it was, it goes on with what it had: an object stays an object)
+        edited: editor && editor.value !== text ? editor.value : null,
       });
       refreshSoon(0);
     });
@@ -633,7 +641,8 @@ export function approvalCard(a: Approval): HTMLDivElement {
                 : 'Tool call',
     ),
     a.brainNote ? h('div.hint', `The Brain passed this to you: ${a.brainNote}`) : null,
-    a.detail && !editor ? h('pre', a.detail) : null,
+    // the checkpoint's own words too, unless they are just the text below
+    a.detail && a.detail.trim() !== text?.trim() ? h('pre', a.detail) : null,
     editor ? h('div', h('div.hint', 'You can edit this before it continues:'), editor) : null,
     h('div', { class: 'mt-4' }, note),
     h(
