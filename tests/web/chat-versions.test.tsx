@@ -57,6 +57,8 @@ const SAVED: ChatItem[] = [
 let chat: Chat & { versions: ChatForkInfo[] };
 let requests: { method: string; url: string; body: Record<string, unknown> }[];
 let sendStream: ReturnType<typeof uiStream> | null;
+/** while set, the server takes this long to switch versions */
+let switchingFor: Promise<void> | null = null;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 40)));
 
 beforeAll(() => {
@@ -76,6 +78,7 @@ beforeEach(() => {
   };
   requests = [];
   sendStream = null;
+  switchingFor = null;
   document.body.append(Object.assign(document.createElement('div'), { id: 'toasts' }));
   state.data = { runs: [], approvals: [], agents: [] } as unknown as AppState;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -93,7 +96,10 @@ beforeEach(() => {
     if (url === '/api/agents/a1/chats/c1/stream' && method === 'GET') return new Response(null, { status: 204 });
     if (url === '/api/agents/a1/chats/c1/fork')
       return json({ ...chat, id: 'c2', title: 'Colors (fork)', items: chat.items.slice(0, 3) });
-    if (url === '/api/agents/a1/chats/c1/versions') return json({ ok: true });
+    if (url === '/api/agents/a1/chats/c1/versions') {
+      if (switchingFor) await switchingFor;
+      return json({ ok: true });
+    }
     if (url === '/api/agents/a1/commands') return json([]);
     return json({});
   });
@@ -142,6 +148,22 @@ describe('where the actions go', () => {
     ]);
     expect(barSig(got[1])).toBe('answer:0/3');
     expect(before(messages, 3).map((m) => m.id)).toEqual(['m-0', 'm-1']);
+  });
+
+  it('a message asked again right after Clear memory shows that the memory starts over there', () => {
+    const items: ChatItem[] = [
+      { type: 'user', text: 'Name a color' },
+      { type: 'assistant', text: 'Red.' },
+      { type: 'user', text: 'Another one', fresh: true },
+      { type: 'assistant', text: 'Blue.' },
+    ];
+    const messages = toUIMessages(items);
+    expect(messages.map((m) => m.id)).toEqual(['m-0', 'm-1', 'm-2-fresh', 'm-2', 'm-3']);
+    expect(messages[2].parts[0]).toMatchObject({ type: 'data-meta', data: { reset: true } });
+    // (the answer before ends with the note, as it does with Clear memory; a fork from there leaves the message out)
+    const bars = messageBars(messages, []);
+    expect([...bars.keys()]).toEqual(['m-0', 'm-2-fresh', 'm-2', 'm-3']);
+    expect(bars.get('m-2-fresh')).toMatchObject({ kind: 'answer', seq: 0, upto: 2, text: 'Red.' });
   });
 });
 
@@ -195,6 +217,21 @@ describe('changing and asking again in an agent chat', () => {
     expect(requests.filter((r) => r.method === 'GET' && r.url === '/api/agents/a1/chats/c1').length).toBeGreaterThan(
       loads,
     );
+  });
+
+  it('the arrows wait for one switch to finish before the next (a double click goes one version on)', async () => {
+    chat.versions = [{ at: 3, kind: 'edit', count: 3, current: 0 }];
+    const el = await open();
+    let done = () => {};
+    switchingFor = new Promise<void>((r) => (done = r));
+    const next = () => el.querySelector<HTMLButtonElement>('.msg-versions [aria-label="Next version"]')!;
+    await press(next());
+    expect(next().disabled).toBe(true);
+    await press(next());
+    await act(async () => done());
+    await settle();
+    expect(requests.filter((r) => r.url.endsWith('/versions')).map((r) => r.body.version)).toEqual([1]);
+    expect(next().disabled).toBe(false);
   });
 
   it('Regenerate sends your message again for a new answer', async () => {

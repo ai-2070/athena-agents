@@ -618,16 +618,26 @@ export function ChatView(p: ChatViewProps) {
     setEditDraft(null);
     setEditingSeq(seq);
   };
+  // (one switch at a time: a second click before the chat reloads would ask for the version it just went to)
+  const switchingRef = useRef(false);
+  const [switching, setSwitching] = useState(false);
   const showVersion = async (fork: ChatForkInfo, version: number) => {
     const id = chatIdRef.current;
-    if (!id) return;
+    if (!id || switchingRef.current) return;
     if (busy) return void toast(`${agent.name} is working. Wait for it or stop it, then try again.`);
-    if (
-      await attempt(() =>
-        rpcAt(at).agents.chats.version({ id: agent.id, chatId: id, at: fork.at, kind: fork.kind, version }),
+    switchingRef.current = true;
+    setSwitching(true);
+    try {
+      if (
+        await attempt(() =>
+          rpcAt(at).agents.chats.version({ id: agent.id, chatId: id, at: fork.at, kind: fork.kind, version }),
+        )
       )
-    )
-      await reload();
+        await reload();
+    } finally {
+      switchingRef.current = false;
+      setSwitching(false);
+    }
   };
   const forkChat = async (upto: number | undefined) => {
     const id = chatIdRef.current;
@@ -835,6 +845,7 @@ export function ChatView(p: ChatViewProps) {
           onRegenerate={(s) => void rewrite(s, 'regenerate')}
           onFork={(upto) => void forkChat(upto)}
           onVersion={(f, v) => void showVersion(f, v)}
+          switching={switching}
         />
       </div>
     );

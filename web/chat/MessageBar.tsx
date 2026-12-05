@@ -16,10 +16,20 @@ export interface MessageBarActions {
   onRegenerate: (seq: number) => void;
   onFork: (upto: number | undefined) => void;
   onVersion: (fork: ChatForkInfo, version: number) => void;
+  /** another version is on its way: the arrows wait for it */
+  switching?: boolean;
 }
 
 /** < 2/3 >: which version shows, and the way to the others. */
-function Versions({ fork, onVersion }: { fork: ChatForkInfo; onVersion: MessageBarActions['onVersion'] }) {
+function Versions({
+  fork,
+  onVersion,
+  switching = false,
+}: {
+  fork: ChatForkInfo;
+  onVersion: MessageBarActions['onVersion'];
+  switching?: boolean;
+}) {
   const { current, count } = fork;
   return (
     <span className="msg-versions inline-flex items-center text-[12px] text-dim tabular-nums" role="group">
@@ -28,7 +38,7 @@ function Versions({ fork, onVersion }: { fork: ChatForkInfo; onVersion: MessageB
         className="msg-version-prev"
         title="Previous version"
         aria-label="Previous version"
-        disabled={current <= 0}
+        disabled={switching || current <= 0}
         onClick={() => onVersion(fork, current - 1)}
       >
         <Icon name="chevron-left" size={14} />
@@ -41,7 +51,7 @@ function Versions({ fork, onVersion }: { fork: ChatForkInfo; onVersion: MessageB
         className="msg-version-next"
         title="Next version"
         aria-label="Next version"
-        disabled={current >= count - 1}
+        disabled={switching || current >= count - 1}
         onClick={() => onVersion(fork, current + 1)}
       >
         <Icon name="chevron-right" size={14} />
@@ -88,7 +98,7 @@ export function MessageBarView({ bar, variant, ...act }: { bar: MessageBar; vari
     >
       {mine ? (
         <>
-          {bar.fork ? <Versions fork={bar.fork} onVersion={act.onVersion} /> : null}
+          {bar.fork ? <Versions fork={bar.fork} onVersion={act.onVersion} switching={act.switching} /> : null}
           {copyBtn}
           {bar.unanswered ? again : null}
           <IconButton
@@ -114,7 +124,7 @@ export function MessageBarView({ bar, variant, ...act }: { bar: MessageBar; vari
           >
             <Icon name="git-branch" size={15} />
           </IconButton>
-          {bar.fork ? <Versions fork={bar.fork} onVersion={act.onVersion} /> : null}
+          {bar.fork ? <Versions fork={bar.fork} onVersion={act.onVersion} switching={act.switching} /> : null}
         </>
       )}
     </div>
