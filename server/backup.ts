@@ -58,6 +58,7 @@ import { restoredTasks } from './tasks.ts';
 import { restoredBoard } from './taskboard.ts';
 import { taskFilePath } from './boardfiles.ts';
 import { isPicture } from './agentpicture.ts';
+import { isMark } from './teammark.ts';
 import { PAST_NAME, packPast, unpackPast } from './pastchats.ts';
 import { packScene, unpackScene } from './scene/history.ts';
 import type { PackedScene } from './scene/history.ts';
@@ -1105,8 +1106,12 @@ export async function restoreBackup(
   }
   // the teams' pictures and models, beside their teams
   const teamIds = new Set(b.teams.map((t) => t.id));
-  for (const f of b.teamMarks || [])
-    if (teamIds.has(MARK_RE.exec(f.path)![1])) writePacked(ensureDir(projectDir(id, 'team-marks')), f);
+  for (const f of b.teamMarks || []) {
+    // (only real pictures and models of the type their name says, as one from the page)
+    const [, teamId, ext] = MARK_RE.exec(f.path)!;
+    if (teamIds.has(teamId) && isMark(ext, Buffer.from(f.data, 'base64')))
+      writePacked(ensureDir(projectDir(id, 'team-marks')), f);
+  }
   // the agents' pictures, beside their agents (only real pictures of the type their name says, as one from the page)
   for (const f of b.agentPictures || []) {
     const [, agentId, ext] = PICTURE_RE.exec(f.path)!;

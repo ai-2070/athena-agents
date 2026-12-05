@@ -107,6 +107,15 @@ export function isPlainDir(p: string): boolean {
   }
 }
 
+/** A plain file (lstat: a link in its place is not followed). */
+export function isPlainFile(p: string): boolean {
+  try {
+    return fs.lstatSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
 export function exists(p: string): boolean {
   try {
     fs.accessSync(p);

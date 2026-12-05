@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { agents, projectData, log } from './store.ts';
 import { sniffImage } from './projects.ts';
-import { dataPath, ensureDir, exists, isPlainDir, noLinksBelow } from './util.ts';
+import { dataPath, ensureDir, exists, isPlainDir, isPlainFile, noLinksBelow } from './util.ts';
 import type { Agent } from '../shared/types.ts';
 
 // (a GIF isn't shrunk by the page first, so it gets more room than a team's picture)
@@ -34,14 +34,6 @@ const safeId = (id: string): string => {
   return id;
 };
 const fileFor = (id: string, ext: Ext, d = folder()): string => path.join(d, `${safeId(id)}.${ext}`);
-// a plain file (lstat: a link planted in its place is not followed)
-const isPlainFile = (f: string): boolean => {
-  try {
-    return fs.lstatSync(f).isFile();
-  } catch {
-    return false;
-  }
-};
 
 /** The agent's picture file, or null (none, it has gone, or it or its folder is a link). */
 export function pictureFile(a: Pick<Agent, 'id' | 'picture'>): string | null {
