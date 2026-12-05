@@ -70,11 +70,35 @@ export function copyPicture(from: Pick<Agent, 'id' | 'picture'>, to: Agent): Age
   return agents.save({ ...to, picture: { ext: from.picture.ext, at: Date.now() } });
 }
 
-/** A deleted agent takes its picture with it. */
-export function dropPicture(id: string): void {
+// A deleted agent's picture waits in deleted/, so it comes back if the agent is brought back from History.
+// (Backups leave this folder out: they only take the pictures of agents that are there.)
+const asideDir = (): string => ensureDir(path.join(dir(), 'deleted'));
+
+/** A deleted agent's picture is set aside (any older one set aside for it goes). */
+export function setAsidePicture(id: string): void {
   try {
-    removeFiles(id);
+    for (const e of EXT) {
+      const from = fileFor(id, e);
+      const to = path.join(asideDir(), `${safeId(id)}.${e}`);
+      if (exists(from)) fs.renameSync(from, to);
+      else fs.rmSync(to, { force: true });
+    }
   } catch {
-    /* nothing to remove */
+    /* nothing to set aside */
+  }
+}
+
+/** The picture an agent brought back from History has: the one set aside when it was deleted, put back, or none. */
+export function bringBackPicture(id: string, was: Agent['picture']): Agent['picture'] {
+  if (!was || !isExt(was.ext)) return null;
+  try {
+    const aside = path.join(asideDir(), `${safeId(id)}.${was.ext}`);
+    if (exists(aside)) {
+      removeFiles(id);
+      fs.renameSync(aside, fileFor(id, was.ext));
+    }
+    return exists(fileFor(id, was.ext)) ? { ext: was.ext, at: Date.now() } : null;
+  } catch {
+    return null;
   }
 }

@@ -37,7 +37,7 @@ export function deleteAgent(gone: Agent): void {
   const id = gone.id;
   engines.retireAgentSessions(id);
   agents.remove(id);
-  pictures.dropPicture(id);
+  pictures.setAsidePicture(id);
   log('agent', `Deleted agent ${gone.name}`, { agentId: id });
   for (const wf of workflows.list()) {
     const steps = (wf.steps || []).filter((s) => !(s.type === 'agent' && s.agentId === id));

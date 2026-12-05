@@ -1,5 +1,5 @@
 // An agent's picture instead of its emoji: checked when it comes in, one file per agent, copied with a copy of the
-// agent, gone with the agent, and carried by backups, clones and the project folder.
+// agent, set aside with a deleted agent (and back with it), kept through History, and carried by backups, clones and the project folder.
 import fs from 'node:fs';
 import http from 'node:http';
 import type net from 'node:net';
@@ -11,6 +11,7 @@ import { agents, projectData, setActiveProject, withProject, workflows } from '.
 import { newAgent } from '../../server/library.ts';
 import { copyPicture, pictureFile, removePicture, setPicture } from '../../server/agentpicture.ts';
 import { cloneTeam, saveAgentPreset } from '../../server/presets.ts';
+import { historyOf, restoreVersion, undelete } from '../../server/history.ts';
 import { createProject } from '../../server/projects.ts';
 import { cloneProject } from '../../server/backup.ts';
 import * as sync from '../../server/projectsync.ts';
@@ -101,6 +102,47 @@ describe("an agent's picture", () => {
   });
 });
 
+describe("an agent's picture and its History", () => {
+  it('stays as it is now when an earlier version is put back', () => {
+    // a version from before it had a picture
+    const a = newAgent({ name: 'Before' });
+    agents.save({ ...agents.get(a.id)!, name: 'After' });
+    setPicture(a.id, 'me.gif', GIF);
+    restoreVersion('agent', a.id, historyOf('agent', a.id).versions[0].id);
+    expect(agents.get(a.id)?.name).toBe('Before');
+    expect(pictureFile(agents.get(a.id)!)).toBe(path.join(projectData('agent-pictures'), `${a.id}.gif`));
+    // a version from when it had another picture (whose file has gone)
+    const b = newAgent({ name: 'Png' });
+    setPicture(b.id, 'me.png', PNG);
+    agents.save({ ...agents.get(b.id)!, name: 'Png renamed' });
+    setPicture(b.id, 'me.gif', GIF);
+    restoreVersion('agent', b.id, historyOf('agent', b.id).versions[0].id);
+    expect(agents.get(b.id)?.picture).toMatchObject({ ext: 'gif' });
+    expect(pictureFile(agents.get(b.id)!)).not.toBeNull();
+  });
+
+  it('comes back with a deleted agent brought back', async () => {
+    const a = newAgent({ name: 'Returning' });
+    setPicture(a.id, 'me.png', PNG);
+    await send('DELETE', `/api/agents/${a.id}`);
+    expect(files(a.id)).toEqual([]);
+    undelete('agent', a.id);
+    const back = agents.get(a.id)!;
+    expect(back.picture).toMatchObject({ ext: 'png' });
+    expect(pictureFile(back)).not.toBeNull();
+    expect(fs.existsSync(path.join(projectData('agent-pictures'), 'deleted', `${a.id}.png`))).toBe(false);
+  });
+
+  it('is left off when the set-aside file has gone', async () => {
+    const a = newAgent({ name: 'Lost' });
+    setPicture(a.id, 'me.png', PNG);
+    await send('DELETE', `/api/agents/${a.id}`);
+    fs.rmSync(path.join(projectData('agent-pictures'), 'deleted', `${a.id}.png`));
+    undelete('agent', a.id);
+    expect(agents.get(a.id)?.picture ?? null).toBeNull();
+  });
+});
+
 describe("an agent's picture over oRPC", () => {
   it('comes only from its own route, and is refused in plain words when it is wrong', async () => {
     const a = newAgent({ name: 'Routed' });
@@ -124,7 +166,7 @@ describe("an agent's picture over oRPC", () => {
     expect((await send('DELETE', '/api/agents/nobody/picture')).status).toBe(404);
   });
 
-  it('is copied by Duplicate and goes with the agent when it is deleted', async () => {
+  it('is copied by Duplicate and set aside when the agent is deleted', async () => {
     const a = newAgent({ name: 'Twin' });
     setPicture(a.id, 'me.png', PNG);
     const copy = (await send('POST', `/api/agents/${a.id}/duplicate`)).json as { id: string };
