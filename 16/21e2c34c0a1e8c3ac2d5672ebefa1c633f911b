@@ -1,0 +1,27 @@
+server/eve/version.ts
+  s_b8935b37f3eed0::t_8bec329365913e 3
+runtime/eve/package.json
+  s_b8935b37f3eed0::t_8bec329365913e 8
+package.json
+  s_b8935b37f3eed0::t_79bcd7e2fa1502 63-64,97
+bun.lock
+  s_b8935b37f3eed0::t_e35cf263d959c5 8-9,42,87,93,739
+src-tauri/Cargo.lock
+  s_b8935b37f3eed0::t_307e827e880cf1 638,3244,3246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1621e2c34c0a1e8c3ac2d5672ebefa1c633f911b",
+  "prompts": {},
+  "sessions": {
+    "s_b8935b37f3eed0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b605219d-a4b0-4c55-84cc-1f17d18904cd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
