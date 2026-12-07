@@ -244,13 +244,12 @@ describe('limits', () => {
 
   it('caps what a package unpacks in all, and how many parts', async () => {
     // each sheet's header says it is under the per-part limit; together they're over the total (only declared, so
-    // nothing large is built here)
-    const heavy = declareSizes(
-      xlsx({ S0: '', S1: '', S2: '', S3: '' }),
-      /^xl\/worksheets\//,
-      UNPACKED_MAX_BYTES / 4 + 1,
-    );
+    // nothing large is built here). Stored, because fflate refuses a deflated part that claims more than it could hold.
+    const sheets = () => unzipSync(xlsx({ S0: '', S1: '', S2: '', S3: '' }));
+    const heavy = declareSizes(zipSync(sheets(), { level: 0 }), /^xl\/worksheets\//, UNPACKED_MAX_BYTES / 4 + 1);
     await expect(documentText('excel', heavy)).rejects.toThrow('too large');
+    const impossible = declareSizes(zipSync(sheets()), /^xl\/worksheets\//, UNPACKED_MAX_BYTES / 4 + 1);
+    await expect(documentText('excel', impossible)).rejects.toThrow("couldn't be unpacked");
     const many = xlsx(Object.fromEntries(Array.from({ length: PARTS_MAX }, (_, i) => [`S${i}`, ''])));
     await expect(documentText('excel', many)).rejects.toThrow('too many parts');
   });
