@@ -60,8 +60,8 @@
     "node": ">=26"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "3.0.99",
-    "@ai-sdk/react": "4.0.195",
+    "@ai-sdk/openai-compatible": "3.0.100",
+    "@ai-sdk/react": "4.0.196",
     "@anush008/tokenizers": "0.6.0",
     "@athena/eve-world": "file:./runtime/eve-world",
     "@base-ui/react": "1.9.0",
@@ -94,7 +94,7 @@
     "@xterm/xterm": "6.0.0",
     "ai": "7.1.1",
     "dompurify": "3.5.1",
-    "eve": "1.8.0",
+    "eve": "1.9.0",
     "fflate": "0.8.4",
     "just-bash": "3.6.2",
     "marked": "18.4.0",
