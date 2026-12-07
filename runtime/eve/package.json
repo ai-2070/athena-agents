@@ -6,7 +6,7 @@
     "@athena/eve-world": "file:../eve-world",
     "@workflow/world-local": "5.6.1",
     "eve": "1.8.0",
-    "ai": "7.1.0",
+    "ai": "7.1.1",
     "@ai-sdk/openai-compatible": "3.0.99",
     "zod": "4.6.7",
     "just-bash": "3.6.2"
