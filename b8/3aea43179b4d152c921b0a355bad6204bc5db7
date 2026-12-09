@@ -1,0 +1,35 @@
+docs/guide.md
+  s_43d1c86a253b1b::t_79289ca4b65913 443-444
+tests/compaction/chats.ts
+  s_43d1c86a253b1b::t_57ead4b56528e9 1-260
+  s_43d1c86a253b1b::t_56afe1167bee03 261-271
+AGENTS.md
+  s_43d1c86a253b1b::t_d0a1d15c1fdd82 28
+runtime/eve/agent/lib/compaction.ts
+  s_43d1c86a253b1b::t_07af451900ca76 6,8
+  s_43d1c86a253b1b::t_1e87bcdf060602 1-5,7,9,11-13
+  s_43d1c86a253b1b::t_4b6c0461a9c44a 10
+tests/server/eve-compaction.test.ts
+  s_43d1c86a253b1b::t_ddbcc7c72931c7 1-50
+  s_43d1c86a253b1b::t_e41dfd7fecef22 51-53
+scripts/compaction-ab.ts
+  s_43d1c86a253b1b::t_771e81f2df7c2a 1-138
+runtime/eve/agent/agent.ts
+  s_43d1c86a253b1b::t_3eea20cca6e53d 4,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b83aea43179b4d152c921b0a355bad6204bc5db7",
+  "prompts": {},
+  "sessions": {
+    "s_43d1c86a253b1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6cfe9bb-e648-48cc-a709-4e0953996ab4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
