@@ -1,11 +1,12 @@
 import { defineAgent, defineDynamic } from 'eve';
 import { runs, usage } from 'eve/events';
 import { bindingOf, bridgeCall, configuration } from './lib/bridge.ts';
+import { voicedCompaction } from './lib/compaction.ts';
 import { athenaModel, reachedCostLimit } from './lib/model.ts';
 
 export default defineAgent({
   defaultTools: false,
-  experimental: { workflow: { world: '@athena/eve-world' } },
+  experimental: { workflow: { world: '@athena/eve-world' }, compaction: voicedCompaction },
   build: { externalDependencies: ['@athena/eve-world', '@workflow/world-local'] },
   model: defineDynamic(async (ctx) => {
     const config = await configuration(ctx);
