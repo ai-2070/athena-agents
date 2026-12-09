@@ -1,0 +1,47 @@
+README.md
+  s_493143b3bf687b::t_bdead21fbf481c 150
+server/brainmcp.ts
+  s_493143b3bf687b::t_5001f7e91a197e 126-127,139,164,208,211,258
+tests/web/gateways.test.tsx
+  s_493143b3bf687b::t_0bf8a88f58248c 200,221-222
+  s_493143b3bf687b::t_17ca4e18e0fc81 204-211,215-217,219-220
+  s_493143b3bf687b::t_859a4497dec328 218
+docs/guide.md
+  s_493143b3bf687b::t_ebee55098136ef 481-483,517-520
+  s_493143b3bf687b::t_bdead21fbf481c 478,480,514-516
+  s_493143b3bf687b::t_22eb6beee43bd6 532-535
+tests/server/gateway-commands.test.ts
+  s_493143b3bf687b::t_868eba8822480c 13,363-373,457-508
+  s_493143b3bf687b::t_859a4497dec328 403
+  s_493143b3bf687b::t_4d78b38151ae58 389-391,404,407-409
+  s_493143b3bf687b::t_f88879eb55fb78 509
+web/views/gateways.tsx
+  s_493143b3bf687b::t_2e7b7c0a105d36 432
+  s_493143b3bf687b::t_5df6962a09ef89 258-259
+server/gateways/needs.ts
+  s_493143b3bf687b::t_859a4497dec328 168-172
+  s_493143b3bf687b::t_318665fbd58f9c 175
+  s_493143b3bf687b::t_ac8a7ce0073fd6 165-167,173-174,179,288-291
+tests/server/brain-mcp-tools.test.ts
+  s_493143b3bf687b::t_7a9e3195e501cd 130-131
+server/gateways/commands.ts
+  s_493143b3bf687b::t_fdef1811be24aa 100-103
+server/overseer.ts
+  s_493143b3bf687b::t_5001f7e91a197e 3165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7269a27af3ac9a60cbc282503dd2dd8778b58486",
+  "prompts": {},
+  "sessions": {
+    "s_493143b3bf687b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04a7d75d-209c-49d6-90c3-d53720ce20a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

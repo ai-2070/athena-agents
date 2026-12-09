@@ -1,0 +1,31 @@
+package.json
+  s_493143b3bf687b::t_1987c3dd28c17f 3
+server/mcp-bridge.ts
+  s_493143b3bf687b::t_1987c3dd28c17f 85
+server/mcp.ts
+  s_493143b3bf687b::t_1987c3dd28c17f 1597,1626
+server/reddit.ts
+  s_493143b3bf687b::t_1987c3dd28c17f 84
+server/webread.ts
+  s_493143b3bf687b::t_1987c3dd28c17f 28
+src-tauri/Cargo.toml
+  s_493143b3bf687b::t_1987c3dd28c17f 4
+src-tauri/Cargo.lock
+  s_493143b3bf687b::t_cd9cdd55ac263c 183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c6258f9b1ce12e5b95f41102c740f0ee72e068f",
+  "prompts": {},
+  "sessions": {
+    "s_493143b3bf687b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04a7d75d-209c-49d6-90c3-d53720ce20a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

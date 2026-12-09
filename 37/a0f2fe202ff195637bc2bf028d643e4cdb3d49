@@ -1,0 +1,22 @@
+tests/web/core.test.ts
+  s_493143b3bf687b::t_c2796a88eb37cd 1,109-137
+  s_493143b3bf687b::t_bbdaa2b92ad6e4 108
+web/core.ts
+  s_493143b3bf687b::t_11dc02bc5f3188 604-611,620-621,644-645
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "37a0f2fe202ff195637bc2bf028d643e4cdb3d49",
+  "prompts": {},
+  "sessions": {
+    "s_493143b3bf687b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04a7d75d-209c-49d6-90c3-d53720ce20a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

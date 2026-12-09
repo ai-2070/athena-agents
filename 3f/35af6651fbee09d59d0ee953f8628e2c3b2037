@@ -1,0 +1,28 @@
+server/backup.ts
+  s_493143b3bf687b::t_cc465f9fc6434b 1109-1114
+  s_493143b3bf687b::t_4f750b53ef50a1 61
+server/util.ts
+  s_493143b3bf687b::t_cc465f9fc6434b 110-118
+tests/server/team-mark.test.ts
+  s_493143b3bf687b::t_60b419c164674b 3,6-9,26,97-183
+server/teammark.ts
+  s_493143b3bf687b::t_cc465f9fc6434b 7,21-39,41,45,49-50,53,55-57,81,83
+server/agentpicture.ts
+  s_493143b3bf687b::t_cc465f9fc6434b 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f35af6651fbee09d59d0ee953f8628e2c3b2037",
+  "prompts": {},
+  "sessions": {
+    "s_493143b3bf687b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04a7d75d-209c-49d6-90c3-d53720ce20a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
