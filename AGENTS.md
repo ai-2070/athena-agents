@@ -25,6 +25,7 @@ bun run icons        # regenerate web/icons.ts after adding names in scripts/bui
 bun server/index.ts --port 4900 --no-open   # a second instance
 bun scripts/try-agent.ts <agentId> "message" [--port 4800] [--approve]
 bun scripts/soul-ab.ts <agent> [--against <ref>]   # a library soul vs. its last version on tests/souls tasks
+bun scripts/compaction-ab.ts [--chat <name>] [--model <m>]   # Eve's own compaction vs. the voiced one (tests/compaction)
 bun run desktop:dev  # desktop app (needs Rust); desktop:build makes installers
 bun scripts/build-desktop.ts && bun run desktop:smoke   # run the bundled server like the app does
 ```

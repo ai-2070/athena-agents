@@ -440,6 +440,8 @@ Some sites and programs can't be connected because they have no API or MCP serve
 
 API-model agents run through Eve. Eve keeps each session and handles its own context compaction, as the CLI engines do for their sessions. A **Compacted** mark records that the engine shortened its active memory; saved original messages and tool results stay visible and searchable.
 
+Eve's summary keeps the chat's voice. It lists the exact details first (files, commands, numbers, what's done and what's next), then recaps the chat the way you and the agent have been talking, with a few of your actual lines. So after compacting, the agent still talks the way it did, instead of like someone who only read about the chat. A terse working chat gets a terse summary.
+
 The dashboard no longer shortens conversations, writes summaries or lets you edit checkpoints. Use **Clear memory** to start a new session. When a new session starts (after changing engines or models, a lost session, a restart or an Eve update), it gets the saved originals after the last clear. If they don't all fit the model, it gets the newest part that does, starting at a message to it, and is told that older messages are left out and how to read them with the conversation tools. The chat itself keeps every original.
 
 The context meter uses the engine's last measurement when available, otherwise an estimate. Under **Settings → General & keys → Context**, set **Context window** if a model's reported size is wrong.
