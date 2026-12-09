@@ -35,6 +35,7 @@ describe('Eve compaction keeps the conversation voice', () => {
     const call = vi.fn<CompactionContext['call']>(async () => ({
       messages: [],
       text: 'we were chasing that flaky test',
+      finishReason: 'stop',
     }));
     const result = await voicedCompaction(context(call));
 

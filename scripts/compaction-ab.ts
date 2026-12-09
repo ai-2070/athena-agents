@@ -111,7 +111,7 @@ async function run(chat: CompactionChat, side: 'eve' | 'voice'): Promise<void> {
     estimate,
     call: async (request) => {
       const text = await ask(request.system ?? '', request.messages.map(textOf).join('\n\n'));
-      return { messages: [{ role: 'assistant', content: text }], text };
+      return { messages: [{ role: 'assistant', content: text }], text, finishReason: 'stop' };
     },
     abortSignal: AbortSignal.timeout(TIMEOUT_MS),
   };
