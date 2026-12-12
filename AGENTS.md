@@ -97,6 +97,9 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
   in `external`, like node-pty), files read relative to `ROOT` must be copied in `scripts/build-desktop.ts`, and the
   app folder is read-only: write under `DATA` only.
 - Large files (`web/views/station.ts`, `server/index.ts`): edit the relevant part; don't reformat unrelated code.
+- `scripts/build-eve.ts` runs Eve's build tool on Bun. From 1.11 Eve's CLI refuses Bun (for `withEve` under
+  `bun --bun next dev`, which Athena doesn't use): `patches/eve@<version>.patch` takes that check out. An Eve bump
+  carries it forward (`bun patch eve@<new>`, then `bun patch --commit node_modules/eve`) and runs `bun run eve:build`.
 
 ## Look
 

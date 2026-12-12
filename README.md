@@ -51,7 +51,7 @@ Closing the window keeps the app running in the tray; quit from the tray icon. I
 
 ### From the source code
 
-You need [Bun](https://bun.sh) 1.4 or newer and [Node.js](https://nodejs.org) 24 or newer. In this folder:
+You need [Bun](https://bun.sh) 1.4 or newer. In this folder:
 
 ```sh
 bun install

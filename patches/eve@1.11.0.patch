@@ -1,0 +1,23 @@
+diff --git a/bin/eve.js b/bin/eve.js
+index 74d959020e9e7a8211c1a8b5612861c7ccf8d4d9..06782a6e73c636988052bbc5a8054584ccd5a258 100644
+--- a/bin/eve.js
++++ b/bin/eve.js
+@@ -191,14 +191,11 @@ async function assertSupportedNodeVersion(
+   if (semver.validRange(requiredRange) === null) {
+     throw new Error(`eve declares an invalid Node.js engine range: "${requiredRange}".`);
+   }
++  // Athena Agents builds its Eve runtime on Bun (scripts/build-eve.ts). eve 1.11
++  // refuses Bun only for `withEve` under `bun --bun next dev`, which Athena
++  // doesn't use; Bun's reported Node version satisfies the range.
+   if (bunVersion !== undefined) {
+-    throw new Error(
+-      [
+-        `eve requires Node.js ${requiredRange}.`,
+-        `You are running Bun ${bunVersion}.`,
+-        "Run the app without `--bun`, or make sure `node` on PATH is Node.js.",
+-      ].join(" "),
+-    );
++    return;
+   }
+   if (semver.satisfies(version, requiredRange)) {
+     return;
