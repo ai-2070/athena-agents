@@ -60,7 +60,7 @@
     "node": ">=26"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "3.0.100",
+    "@ai-sdk/openai-compatible": "3.0.102",
     "@ai-sdk/react": "4.0.200",
     "@anush008/tokenizers": "0.6.0",
     "@athena/eve-world": "file:./runtime/eve-world",

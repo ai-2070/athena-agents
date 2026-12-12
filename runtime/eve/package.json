@@ -7,7 +7,7 @@
     "@workflow/world-local": "5.6.1",
     "eve": "1.11.0",
     "ai": "7.1.4",
-    "@ai-sdk/openai-compatible": "3.0.100",
+    "@ai-sdk/openai-compatible": "3.0.102",
     "zod": "4.6.7",
     "just-bash": "3.6.4"
   }
