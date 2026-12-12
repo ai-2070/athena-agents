@@ -617,6 +617,7 @@ The dashboard keeps the last **50 versions** per item and groups nearby edits. *
 ## Troubleshooting
 
 - **Bun is not found:** install it from [bun.sh](https://bun.sh), then open a new terminal. The Windows launcher also checks Bun's default install location.
+- **"Node.js 24 or newer is required to build the Eve runtime":** running from the source code builds the API engine's Eve runtime with Node.js. Install it from [nodejs.org](https://nodejs.org), open a new terminal and run `bun run eve:build`. The desktop app doesn't need it.
 - **The desktop app says it could not start:** it shows where the server's log is (`server.log`; the one before is `server.old.log`). Choose **Try again**, or check the log for the error.
 - **The page does not open:** visit http://localhost:4800 directly and check the server terminal for errors. Use the port you selected if you changed it.
 - **Browser changes are missing:** rebuild with `bun run build` and reload, or use `bun run dev` while editing: changes to the page then show without a reload. Direct server startup only builds when the bundle is missing.

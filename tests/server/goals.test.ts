@@ -428,9 +428,10 @@ describe('ordinary assignments keep going automatically', () => {
     const a = agent('Offline');
     const c = chats.create(a.id);
     startRun(a, c, 'Finish the assignment.');
-    // (each retry waits a moment, about 6 s in all: under a full test run's load it can take twice that)
+    // (each retry waits a moment, about 8 s in all: under a full test run's load it can take twice that)
     await until(() => briefIn(c.id)?.status === 'blocked', 25_000);
-    expect(calls.get('Offline')).toBe(3);
+    // Eve tries a model call up to 5 times (since 1.11.0; 1.10.0 stopped at 3)
+    expect(calls.get('Offline')).toBe(5);
     expect(questions.list().some((q) => q.briefId === briefIn(c.id).id && q.status === 'waiting')).toBe(true);
   }, 30_000);
 

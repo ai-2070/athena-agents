@@ -122,7 +122,7 @@ boundaries and during an unfinished model call. The pinned local store and its p
 
 ## Build it yourself
 
-You need [Rust](https://rustup.rs) and, on Linux, [Tauri's system libraries](https://tauri.app/start/prerequisites/#linux).
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 or newer (it builds the Eve runtime) and, on Linux, [Tauri's system libraries](https://tauri.app/start/prerequisites/#linux).
 On Windows, the WebView2 runtime comes with Windows 10 and 11.
 
 ```sh

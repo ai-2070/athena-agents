@@ -77,6 +77,11 @@ jobs:
         with:
           bun-version: 1.4.5
 
+      # Eve's build tool runs on Node (scripts/build-eve.ts).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
       - name: Install Linux libraries for Tauri
         if: runner.os == 'Linux'
         run: |
