@@ -1,0 +1,22 @@
+bun.lock
+  h_64425bc75e3f3d 42,81,740
+package.json
+  h_64425bc75e3f3d 97,134
+patches/eve@1.16.0.patch
+  h_64425bc75e3f3d 2,5
+runtime/eve/package.json
+  h_64425bc75e3f3d 8
+server/eve/version.ts
+  h_64425bc75e3f3d 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a14cd5e33f41ab3d9c7b0cfee5571881ac3c5a8",
+  "prompts": {},
+  "humans": {
+    "h_64425bc75e3f3d": {
+      "author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
