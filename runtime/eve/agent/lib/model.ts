@@ -121,7 +121,7 @@ export function athenaModel(
       images = [];
     };
     for (const message of options.prompt) {
-      // Eve 1.15 sends each instructions source as its own system message. Many local chat templates take only
+      // Eve (from 1.15) sends each instructions source as its own system message. Many local chat templates take only
       // one system message, first, so the leading ones go out joined, as Eve 1.11 sent them.
       const previous = prompt.at(-1);
       if (message.role === 'system' && previous?.role === 'system' && prompt.length === 1) {

@@ -94,7 +94,7 @@
     "@xterm/xterm": "6.0.0",
     "ai": "7.1.6",
     "dompurify": "3.5.1",
-    "eve": "1.15.0",
+    "eve": "1.16.0",
     "fflate": "0.8.4",
     "just-bash": "3.6.4",
     "marked": "18.4.2",
@@ -131,6 +131,6 @@
     "vitest": "5.1.2"
   },
   "patchedDependencies": {
-    "eve@1.15.0": "patches/eve@1.15.0.patch"
+    "eve@1.16.0": "patches/eve@1.16.0.patch"
   }
 }

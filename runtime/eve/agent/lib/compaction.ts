@@ -14,7 +14,7 @@ const MARKER = 'Summary of our conversation so far:';
 const compactText = textCompaction({ instructions: VOICE_INSTRUCTIONS });
 
 /** Eve's text compaction (what it already runs for our OpenAI-compatible models), keeping the conversation's voice.
- *  Eve 1.15 puts the summary inside its user marker message; the summary goes back to the agent's own message
+ *  Eve (from 1.15) puts the summary inside its user marker message; the summary goes back to the agent's own message
  *  after the marker, the shape Eve 1.11 made and Eve still reads as a checkpoint, so the voice above holds. */
 export async function voicedCompaction(ctx: CompactionContext): Promise<readonly StoredHistoryMessage[] | undefined> {
   const result = await compactText(ctx);
