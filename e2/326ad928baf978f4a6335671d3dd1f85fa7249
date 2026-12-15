@@ -1,0 +1,21 @@
+runtime/eve/package.json
+  s_bb3a6df96a1a35::t_c5dcd293437c9e 8
+server/eve/version.ts
+  s_bb3a6df96a1a35::t_327284d33ee62c 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2326ad928baf978f4a6335671d3dd1f85fa7249",
+  "prompts": {},
+  "sessions": {
+    "s_bb3a6df96a1a35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6cfc76c-aec3-4e7a-8840-f252dec25a1c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
