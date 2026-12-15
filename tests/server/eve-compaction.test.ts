@@ -51,4 +51,23 @@ describe('Eve compaction keeps the conversation voice', () => {
     // The newest messages stay word for word after the summary.
     expect(result?.at(-1)).toEqual(history.at(-1));
   });
+
+  it('reads its own summary back when it compacts again, and keeps one checkpoint', async () => {
+    const first = await voicedCompaction(
+      context(async () => ({ messages: [], text: 'we were chasing that flaky test', finishReason: 'stop' })),
+    );
+    const later: StoredHistoryMessage[] = [...(first ?? []), ...history.slice(0, 10)];
+    const call = vi.fn<CompactionContext['call']>(async () => ({
+      messages: [],
+      text: 'still on that flaky test',
+      finishReason: 'stop',
+    }));
+    const estimate = (messages: readonly StoredHistoryMessage[]) => Math.ceil(JSON.stringify(messages).length / 4);
+    const result = await voicedCompaction({ ...context(call), history: later, tokens: estimate(later) + 500 });
+
+    const prompt = JSON.stringify(call.mock.calls[0]?.[0].messages);
+    expect(prompt).toContain('we were chasing that flaky test');
+    expect(result?.filter((m) => m.role === 'user' && m.kind === 'context.compaction')).toHaveLength(1);
+    expect(result?.[1]).toEqual({ role: 'assistant', content: 'still on that flaky test' });
+  });
 });

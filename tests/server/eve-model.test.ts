@@ -181,6 +181,31 @@ describe('Eve model controls', () => {
     );
     expect(unavailable.modelImages).toEqual([]);
   });
+  it("sends Eve's leading system messages as one, which local chat templates need", async () => {
+    let body: { messages?: { role: string; content: unknown }[] } = {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      body = JSON.parse(String(init?.body)) as typeof body;
+      return Response.json({
+        id: 'joined',
+        created: 1,
+        model: config.model,
+        choices: [{ index: 0, message: { role: 'assistant', content: 'Hi' }, finish_reason: 'stop' }],
+      });
+    });
+    await athenaModel(config).doGenerate({
+      prompt: [
+        { role: 'system', content: 'Use the project instructions.' },
+        { role: 'system', content: 'You are Lead.' },
+        ...prompt(),
+        { role: 'system', content: 'A later note stays where it is.' },
+      ],
+    });
+    expect(body.messages?.map((m) => [m.role, m.content])).toEqual([
+      ['system', 'Use the project instructions.\n\nYou are Lead.'],
+      ['user', 'Hello'],
+      ['system', 'A later note stays where it is.'],
+    ]);
+  });
   it('does not grant another model call because subtracting decimal costs rounds down', () => {
     expect(reachedCostLimit(0.03, 0.02, 0.01)).toBe(true);
     expect(reachedCostLimit(0.03, 0.02, 0.011)).toBe(false);

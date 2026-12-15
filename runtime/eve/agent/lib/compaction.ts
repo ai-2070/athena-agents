@@ -1,3 +1,4 @@
+import type { CompactionContext, StoredHistoryMessage } from 'eve/experimental/compaction';
 import { textCompaction } from 'eve/experimental/compaction';
 
 // Eve puts the summary back as the assistant's own last message, and the next turn carries on in that message's
@@ -9,5 +10,23 @@ Open with a plain list of the exact details the work needs: file paths, ids, com
 
 Keep a few short quotes, word for word, from both sides: lines that show how you talk with each other, not only what was decided. Quote only lines that are in the conversation, exactly as written; never make one up, reword it or give it to the wrong person. When you update an earlier recap, keep its voice and the quotes that still matter. It is still only a recap: don't answer open questions or carry on the work in it.`;
 
-/** Eve's text compaction (what it already runs for our OpenAI-compatible models), keeping the conversation's voice. */
-export const voicedCompaction = textCompaction({ instructions: VOICE_INSTRUCTIONS });
+const MARKER = 'Summary of our conversation so far:';
+const compactText = textCompaction({ instructions: VOICE_INSTRUCTIONS });
+
+/** Eve's text compaction (what it already runs for our OpenAI-compatible models), keeping the conversation's voice.
+ *  Eve 1.15 puts the summary inside its user marker message; the summary goes back to the agent's own message
+ *  after the marker, the shape Eve 1.11 made and Eve still reads as a checkpoint, so the voice above holds. */
+export async function voicedCompaction(ctx: CompactionContext): Promise<readonly StoredHistoryMessage[] | undefined> {
+  const result = await compactText(ctx);
+  return result?.flatMap((m): StoredHistoryMessage[] =>
+    m.role === 'user' &&
+    m.kind === 'context.compaction' &&
+    typeof m.content === 'string' &&
+    m.content.startsWith(`${MARKER}\n\n`)
+      ? [
+          { role: 'user', kind: 'context.compaction', content: MARKER },
+          { role: 'assistant', content: m.content.slice(MARKER.length).trim() },
+        ]
+      : [m],
+  );
+}
