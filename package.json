@@ -97,7 +97,7 @@
     "eve": "1.16.0",
     "fflate": "0.8.4",
     "just-bash": "3.6.4",
-    "katex": "0.16.47",
+    "katex": "0.18.2",
     "marked": "18.4.2",
     "onnxruntime-node": "1.21.0",
     "quickjs-emscripten-core": "0.32.0",
