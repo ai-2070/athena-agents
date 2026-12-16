@@ -107,6 +107,11 @@ describe('the fonts', () => {
       expect(fs.existsSync(path.join(out, 'fonts', 'archivo-LICENSE.txt'))).toBe(true);
       expect(fs.existsSync(path.join(out, 'fonts', 'geist-LICENSE.txt'))).toBe(true);
       expect(fs.existsSync(path.join(out, 'fonts', 'cinzel-LICENSE.txt'))).toBe(true);
+      // KaTeX's, for formulas in chats (web/math.ts)
+      expect(css).toContain('font-family:KaTeX_Main');
+      expect(css).not.toMatch(/\.(woff|ttf)\)/);
+      expect(fs.existsSync(path.join(out, 'fonts', 'KaTeX_Main-Regular.woff2'))).toBe(true);
+      expect(fs.existsSync(path.join(out, 'fonts', 'katex-LICENSE.txt'))).toBe(true);
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }

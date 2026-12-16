@@ -1,5 +1,5 @@
 // Shared browser helpers: API, live events, DOM builder, modals, toasts, markdown.
-import { marked } from 'marked';
+import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import type { Agent, AppState, Approval, ServerEvent } from '../shared/types.ts';
 import { openSocket, setPageProject, setProjectFolders } from './client/connection.ts';
@@ -8,6 +8,7 @@ import { openDialog, showToast } from './ui/overlays.tsx';
 import type { ToastKind } from './ui/overlays.tsx';
 // (the class functions, not web/ui/dom.ts: that module builds on h() from here)
 import { CHIPS_CLASS, buttonClass, chipClass, pillClass } from './ui/classes.ts';
+import { mathExtension } from './math.ts';
 import { zoomView } from './zoomview.ts';
 import { slideSegment } from './segmotion.ts';
 import { agentFace } from './agentface.ts';
@@ -223,7 +224,7 @@ export const freshElement = <E extends Element>(el: E): E => {
   return fresh;
 };
 
-const MD_OPTIONS = { breaks: true, gfm: true } as const;
+const markdown = new Marked({ breaks: true, gfm: true }, { extensions: mathExtension() });
 function mdDiv(): HTMLDivElement {
   const div = document.createElement('div');
   // md: the browser's usual look for headings, lists and quotes (web/styles/components.css)
@@ -258,7 +259,7 @@ function mdFill(div: HTMLDivElement, html: string, plain: string): HTMLDivElemen
 
 export function md(text: unknown): HTMLDivElement {
   const src = String(text || '');
-  return mdFill(mdDiv(), DOMPurify.isSupported ? (marked.parse(src, MD_OPTIONS) as string) : '', src);
+  return mdFill(mdDiv(), DOMPurify.isSupported ? (markdown.parse(src, { async: false }) as string) : '', src);
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -324,7 +325,7 @@ export function mdChunks(text: string, size = 8000): { raw: string; render: () =
       render: () =>
         mdFill(
           mdDiv(),
-          DOMPurify.isSupported ? (marked.parse(p.open + raw + p.close + tail, MD_OPTIONS) as string) : '',
+          DOMPurify.isSupported ? (markdown.parse(p.open + raw + p.close + tail, { async: false }) as string) : '',
           raw,
         ),
     };

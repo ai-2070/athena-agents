@@ -50,3 +50,73 @@ describe('md() on agent output', () => {
     expect(block.classList.contains('whitespace-nowrap')).toBe(false);
   });
 });
+
+describe('formulas in md()', () => {
+  // the formula as MathML reads it (KaTeX draws it twice: MathML for screen readers, spans for the eye)
+  const formulas = (el: HTMLElement) => [...el.querySelectorAll('.katex math')].map((m) => m.textContent);
+
+  it('draws a \\[ … \\] block over several lines (as agents often write them)', () => {
+    const el = md(
+      'A friction ellipse:\n\n\\[\n\\left(\\frac{F_x}{F_{x,\\max}}\\right)^2+\n\\left(\\frac{F_y}{F_{y,\\max}}\\right)^2\n\\leq 1\n\\]\n\nAfter.',
+    );
+    const display = el.querySelector('.katex-display');
+    expect(display).not.toBeNull();
+    expect(display!.querySelector('mfrac')).not.toBeNull();
+    expect(el.textContent).not.toContain('\\frac');
+    expect(el.querySelectorAll('p')).toHaveLength(2);
+  });
+
+  it('draws a $$ block, even right under a line of text', () => {
+    const el = md('Then:\n$$\nx^2 + y^2\n$$\nafter');
+    expect(el.querySelector('.katex-display')).not.toBeNull();
+    expect(formulas(el)).toEqual(['x2+y2']);
+    expect(el.querySelector('p')!.textContent).toBe('Then:');
+  });
+
+  it('draws \\( … \\) and $ … $ inside a line', () => {
+    const el = md('Here \\(a^2\\) and $b_1$ meet.');
+    expect(formulas(el)).toEqual(['a2', 'b1']);
+    expect(el.querySelector('.katex-display')).toBeNull();
+    expect(el.querySelector('p')!.textContent).toMatch(/^Here .+ and .+ meet\.$/);
+  });
+
+  it('leaves prices and escaped dollars as text', () => {
+    for (const text of [
+      'It costs $5 and $10.',
+      'From $5-$10 a month.',
+      'US$5 or US$6, then $x.',
+      'A \\$5 fee and \\$x$.',
+    ]) {
+      const el = md(text);
+      expect(el.querySelector('.katex')).toBeNull();
+      expect(el.textContent).toContain('$5');
+    }
+  });
+
+  it('leaves code alone', () => {
+    const el = md('`$x$ and \\(y\\)`\n\n```\n$$z$$\n```');
+    expect(el.querySelector('.katex')).toBeNull();
+    expect(el.querySelector('code')!.textContent).toBe('$x$ and \\(y\\)');
+  });
+
+  it('shows TeX it cannot read as the text the agent wrote', () => {
+    const el = md('\\[\\frac{1}{\\]');
+    expect(el.querySelector('.katex')).toBeNull();
+    expect(el.textContent!.trim()).toBe('\\[\\frac{1}{\\]');
+  });
+
+  it('keeps an unclosed $$ from swallowing the paragraphs after it', () => {
+    const el = md('$$\nx\n\nNext paragraph $$');
+    expect(el.querySelector('.katex')).toBeNull();
+    expect(el.querySelectorAll('p')).toHaveLength(2);
+  });
+
+  it('runs no links or scripts from a formula, and keeps no TeX for screen readers to read twice', () => {
+    const el = md('$\\href{javascript:alert(1)}{x}$ \\(\\text{<img src=x onerror=alert(1)>}\\)');
+    expect(el.querySelector('a, img, [onerror]')).toBeNull();
+    expect(el.innerHTML).not.toMatch(/javascript:/i);
+    // (the tag the agent wrote is shown as text; KaTeX keeps its spaces as no-break spaces)
+    expect(el.textContent!.replace(/\s/g, ' ')).toContain('<img src=x onerror=alert(1)>');
+    expect(md('$x^2$').querySelector('math')!.textContent).toBe('x2');
+  });
+});

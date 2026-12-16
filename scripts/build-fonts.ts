@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PKGS = path.resolve(import.meta.dirname, '..', 'node_modules', '@fontsource-variable');
+const MODULES = path.resolve(import.meta.dirname, '..', 'node_modules');
+const PKGS = path.join(MODULES, '@fontsource-variable');
 
 // Family names stay the plain ones web/styles/app.css and the terminal ask for.
 export const FONTS = [
@@ -39,5 +40,21 @@ export function buildFonts(outdir: string | null): string {
         });
     }
   }
-  return css;
+  return `${css}\n${katexCss(fontsDir, base)}`;
+}
+
+/** KaTeX's stylesheet (formulas in Markdown, web/math.ts), its fonts beside the others. Only the woff2 files: every
+ *  browser the app runs in reads them. */
+function katexCss(fontsDir: string | null, base: string): string {
+  const dir = path.join(MODULES, 'katex');
+  if (fontsDir) fs.copyFileSync(path.join(dir, 'LICENSE'), path.join(fontsDir, 'katex-LICENSE.txt'));
+  return fs
+    .readFileSync(path.join(dir, 'dist', 'katex.min.css'), 'utf8')
+    .replace(
+      /src:url\(fonts\/([\w.-]+\.woff2)\) format\("woff2"\)(?:,url\([^)]*\) format\("[\w-]+"\))*/g,
+      (_, file: string) => {
+        if (fontsDir) fs.copyFileSync(path.join(dir, 'dist', 'fonts', file), path.join(fontsDir, file));
+        return `src:url(${base}${file}) format("woff2")`;
+      },
+    );
 }

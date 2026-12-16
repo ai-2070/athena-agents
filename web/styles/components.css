@@ -809,6 +809,12 @@ a.card.clickable {
 :where(.md) :where(th[align='right'], td[align='right']) {
   text-align: right;
 }
+/* formulas (web/math.ts): one too wide for the column scrolls sideways on its own line */
+:where(.md) :where(.katex-display) {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.1em 0;
+}
 
 /* a Markdown file read on its own (filepreview.ts): a document, set for reading in the chosen content font */
 .md.md-doc {
