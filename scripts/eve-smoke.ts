@@ -19,6 +19,8 @@ const sandboxTemplates = process.argv[4] || path.join(root, 'runtime/eve/.eve/sa
 if (!fs.existsSync(entry)) throw new Error('Build the Eve runtime before running its smoke check.');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'athena-eve-smoke-'));
 fs.cpSync(sandboxTemplates, path.join(temporary, '.eve', 'sandbox-cache'), { recursive: true });
+// (an empty node_modules, as in many home folders, stops Bun downloading a package the runtime can't find)
+fs.mkdirSync(path.join(temporary, 'node_modules'));
 const token = crypto.randomBytes(32).toString('hex');
 const bridgeToken = crypto.randomBytes(32).toString('hex');
 const binding = crypto.randomBytes(16).toString('hex');

@@ -8,6 +8,9 @@ import { afterAll, inject } from 'vitest';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-test-'));
 process.env.DASH_DATA = path.join(dir, 'data');
 fs.mkdirSync(process.env.DASH_DATA, { recursive: true });
+// An empty node_modules above the data folder, as many real home folders have: it stops Bun quietly downloading a
+// package the Eve runtime can't find, which once hid that every new Eve session failed on such machines.
+fs.mkdirSync(path.join(dir, 'node_modules'));
 // project folders default to <home>/Documents/Athena Agents: keep those in the throwaway folder too
 const home = path.join(dir, 'home');
 fs.mkdirSync(home, { recursive: true });
