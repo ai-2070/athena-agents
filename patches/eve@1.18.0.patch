@@ -1,5 +1,5 @@
 diff --git a/bin/eve.js b/bin/eve.js
-index 74d959020e9e7a8211c1a8b5612861c7ccf8d4d9..cc55e91137bd3bc05acabc35c4643dc657908b8c 100755
+index 74d959020e9e7a8211c1a8b5612861c7ccf8d4d9..cc55e91137bd3bc05acabc35c4643dc657908b8c 100644
 --- a/bin/eve.js
 +++ b/bin/eve.js
 @@ -191,14 +191,11 @@ async function assertSupportedNodeVersion(
