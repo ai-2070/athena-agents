@@ -20,8 +20,10 @@ export default defineConfig({
           // Each API test process also owns a Bun worker. Leave CI room for both.
           maxWorkers: workers,
           sequence: { groupOrder: 0 },
-          testTimeout: 30_000,
-          expect: { poll: { timeout: 10_000 } },
+          // generous, for a busy Windows runner: a file's first run also starts the Eve worker (tests/server/wait.ts)
+          testTimeout: 60_000,
+          hookTimeout: 60_000,
+          expect: { poll: { timeout: 30_000 } },
         },
       },
       {

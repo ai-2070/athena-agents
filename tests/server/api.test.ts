@@ -8,6 +8,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { until } from './wait.ts';
 import WebSocket from 'ws';
 import type { GatewayInstance, GatewayListing, OutboxPost } from '../../shared/types.ts';
 
@@ -1107,11 +1108,11 @@ describe('agent runs and projects', () => {
         }),
       }).catch(() => null);
       const waiting = async () => ((await (await req('/api/approvals')).json()) as { title: string }[]).length;
-      for (let i = 0; i < 100 && !(await waiting()); i++) await new Promise((r) => setTimeout(r, 50));
+      await until(async () => (await waiting()) > 0);
       expect(await waiting()).toBe(1);
       stop.abort();
       await call;
-      for (let i = 0; i < 100 && (await waiting()); i++) await new Promise((r) => setTimeout(r, 50));
+      await until(async () => !(await waiting()));
       expect(await waiting()).toBe(0);
       expect(fs.existsSync(path.join(a.brainPath, 'cancelled.txt'))).toBe(false);
     } finally {
@@ -1204,12 +1205,12 @@ describe('agent runs and projects', () => {
       });
       await send(`/api/teams/${team.id}/messages`, { text: `@${agent.name} write it down` });
       let run: { id: string; agentId: string } | undefined;
-      for (let i = 0; i < 100 && !run; i++) {
+      await until(async () => {
         run = ((await (await req('/api/runs')).json()) as { id: string; agentId: string }[]).find(
           (r) => r.agentId === agent.id,
         );
-        if (!run) await new Promise((r) => setTimeout(r, 50));
-      }
+        return !!run;
+      });
       expect(run).toBeTruthy();
       const internal = {
         'content-type': 'application/json',
@@ -1357,14 +1358,12 @@ describe('effort and favorite models', () => {
       const ask = async (text: string) => {
         const chat = await send(`/api/agents/${agent.id}/chats`, {});
         await send(`/api/agents/${agent.id}/chats/${chat.id}/messages`, { text });
-        for (let i = 0; i < 100; i++) {
-          const items = (await (await req(`/api/agents/${agent.id}/chats/${chat.id}`)).json()).items as {
-            type: string;
-          }[];
-          if (items.some((x) => x.type === 'assistant' || x.type === 'error')) return items;
-          await new Promise((r) => setTimeout(r, 50));
-        }
-        throw new Error('no answer');
+        let items: { type: string }[] = [];
+        await until(async () => {
+          items = (await (await req(`/api/agents/${agent.id}/chats/${chat.id}`)).json()).items;
+          return items.some((x) => x.type === 'assistant' || x.type === 'error');
+        });
+        return items;
       };
       await ask('think hard');
       // max is more than an OpenAI-compatible server takes: it gets high

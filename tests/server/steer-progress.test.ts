@@ -4,6 +4,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
+import { until } from './wait.ts';
 import type { ChildProcess } from 'node:child_process';
 import type { Chat } from '../../shared/types.ts';
 
@@ -73,13 +74,6 @@ const { activeRuns, startRun, steerChat, stoppedBefore, STOP_NOTE } = await impo
 const { steer } = await import('../../server/engines/pi.ts');
 vi.spyOn(steer, 'can').mockReturnValue(false);
 
-const until = async (ok: () => boolean, ms = 10000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error('timed out');
-};
 const idle = (chat: Chat) => !activeRuns().some((r) => r.chatId === chat.id);
 const sessionArg = (args: string[]) => args[args.indexOf('--session-id') + 1];
 // what it was sent (its RPC prompt's message)

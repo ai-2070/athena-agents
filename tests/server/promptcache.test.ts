@@ -2,6 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeServer } from './wait.ts';
 import { asksForCache, brainSession, cacheFields, systemMessage } from '../../server/promptcache.ts';
 import { buildSystemPrompt, startRun } from '../../server/engines/index.ts';
 import { think } from '../../server/brain.ts';
@@ -108,7 +109,7 @@ describe('a run that read from the cache', () => {
       },
     });
   });
-  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+  afterAll(() => closeServer(server));
 
   it('says so next to the cost', async () => {
     const a = newAgent({ name: 'Cached run', engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });

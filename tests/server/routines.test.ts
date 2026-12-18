@@ -2,6 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { agents, bus, saveSettings, workflows } from '../../server/store.ts';
 import { getThread, postUserMessage } from '../../server/teams.ts';
@@ -179,12 +180,9 @@ beforeAll(async () => {
     },
   });
 });
-afterAll(() => new Promise<void>((r) => server.close(() => r())));
+afterAll(() => closeServer(server));
 
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
-const waitFor = async (fn: () => boolean) => {
-  for (let i = 0; i < 80 && !fn(); i++) await new Promise((r) => setTimeout(r, 100));
-};
 
 describe('a routine', () => {
   it("tells open tabs when it is saved or deleted (the Station counts a team's routines)", () => {
@@ -312,7 +310,7 @@ describe('a routine', () => {
     asked.length = 0;
     const run = await startRoutine(r.id, { input: 'Focus on AI.' });
     let latest: RoutineRun | undefined;
-    await waitFor(() => (latest = listRuns(r.id)[0])?.status !== 'running');
+    await until(() => (latest = listRuns(r.id)[0])?.status !== 'running');
     expect(latest!.status).toBe('done');
     expect(latest!.id).toBe(run.id);
     expect(latest!.skills).toEqual(['house-style']);
@@ -326,7 +324,7 @@ describe('a routine', () => {
     const thread = getThread(team.id);
     expect(thread.messages[0].text).toContain('Routine "Weekly post"');
     expect(thread.messages[0].mentions).toEqual([member.id]);
-    await waitFor(() => asked.some((a) => a.system.includes('You are Copywriter')));
+    await until(() => asked.some((a) => a.system.includes('You are Copywriter')));
     const forAnalyst = asked.find((a) => a.system.includes('You are Analyst'))!;
     const forCopywriter = asked.find((a) => a.system.includes('You are Copywriter'))!;
     // both got the skill for this work, and the message says to use it
@@ -360,15 +358,15 @@ describe("a routine's skills in a team", () => {
     await postUserMessage(team.id, 'Get it done.', { skills: ['handoff-guide'] });
     // another message, without skills, while the Boss is still on the first one
     await postUserMessage(team.id, '@Boss and keep me posted.');
-    await waitFor(() => helperAsks().length >= 1);
+    await until(() => helperAsks().length >= 1);
     // the Boss had the skill, and so did the Helper it handed the routine's work to
     expect(asked.find((a) => a.system.includes('You are Boss'))!.system).toContain('Handoff guide');
     expect(helperAsks()[0].system).toContain('Handoff guide');
-    await waitFor(() => quiet() && getThread(team.id).messages.length >= 4);
+    await until(() => quiet() && getThread(team.id).messages.length >= 4);
     // a plain message afterwards doesn't bring the routine's skill along
     const before = helperAsks().length;
     await postUserMessage(team.id, '@Helper one more thing.');
-    await waitFor(() => helperAsks().length > before);
+    await until(() => helperAsks().length > before);
     expect(helperAsks().at(-1)!.system).not.toContain('Handoff guide');
   });
 });

@@ -167,5 +167,5 @@ describe('native Eve context and media', () => {
       offset = page.nextOffset;
     }
     expect(text).toBe(original);
-  }, 45000);
+  });
 });

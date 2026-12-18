@@ -2,6 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { bus, chats, saveSettings, workflows } from '../../server/store.ts';
 import {
@@ -102,7 +103,7 @@ beforeAll(async () => {
     },
   });
 });
-afterAll(() => new Promise<void>((r) => server.close(() => r())));
+afterAll(() => closeServer(server));
 
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
 
@@ -131,11 +132,7 @@ describe('a team chat', () => {
     } as Partial<Team>);
     await postUserMessage(team.id, 'Make a thumbnail for my launch video');
     let thread = getThread(team.id);
-    // three Eve turns: up to 25 s, since the Windows runner can be slow
-    for (let i = 0; i < 250 && thread.messages.length < 4; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-      thread = getThread(team.id);
-    }
+    await until(() => (thread = getThread(team.id)).messages.length >= 4);
     const who = (id: string) => (id === lead.id ? 'Lead' : id === maker.id ? 'Maker' : id);
     expect(thread.messages.map((m) => `${who(m.from)}: ${m.text.trim()}`)).toEqual([
       'user: Make a thumbnail for my launch video',
@@ -161,8 +158,8 @@ describe('a team chat', () => {
       steps: [],
     } as Partial<Team>);
     await postUserMessage(team.id, 'Thank the checker');
-    await expect.poll(() => getThread(team.id).messages.length, { timeout: 25000 }).toBe(3);
-    await expect.poll(() => teamState(team.id).working.length, { timeout: 5000 }).toBe(0);
+    await expect.poll(() => getThread(team.id).messages.length).toBe(3);
+    await expect.poll(() => teamState(team.id).working.length).toBe(0);
     await new Promise((r) => setTimeout(r, 300));
     const thread = getThread(team.id);
     expect(thread.messages.length).toBe(3);
@@ -173,7 +170,7 @@ describe('a team chat', () => {
     expect(reply.mentions).toEqual([]);
     expect(asks.Thanker).toHaveLength(1);
     expect(briefing(team, checker)).toContain(NOTHING_TO_ADD);
-  }, 40000);
+  });
 
   it('briefs members to finish their part: no declining, no waiting on teammates, install or ask for what they need', () => {
     const one = agent('Solo');
@@ -205,9 +202,6 @@ describe('how long a team keeps going', () => {
     const paused = () => getThread(team.id).messages.some((m) => m.from === 'system' && m.text.startsWith('Paused'));
     return { team, replies, paused };
   };
-  const until = async (done: () => boolean) => {
-    for (let i = 0; i < 400 && !done(); i++) await new Promise((r) => setTimeout(r, 25));
-  };
 
   it('keeps going past any turn count while the agents do work', async () => {
     const { team, replies, paused } = await rally('Writer', 'Editor');
@@ -226,7 +220,7 @@ describe('how long a team keeps going', () => {
     expect(paused()).toBe(true);
     expect(replies()).toBe(MAX_CHATTER);
     stopTeam(team.id);
-  }, 30000);
+  });
 });
 
 describe("a reply's work", () => {
@@ -249,11 +243,7 @@ describe("a reply's work", () => {
     try {
       await postUserMessage(team.id, 'Make a thumbnail');
       let thread = getThread(team.id);
-      // three Eve turns: up to 25 s, since the Windows runner can be slow
-      for (let i = 0; i < 250 && thread.messages.length < 4; i++) {
-        await new Promise((r) => setTimeout(r, 100));
-        thread = getThread(team.id);
-      }
+      await until(() => (thread = getThread(team.id)).messages.length >= 4);
       // you → Lead → Maker → Lead: every reply came, and each of the three turns said it started
       expect(thread.messages).toHaveLength(4);
       expect(starts.map((s) => s.agentId)).toEqual([lead.id, maker.id, lead.id]);
@@ -278,10 +268,6 @@ describe("a reply's work", () => {
 });
 
 describe('steering: a message while the team works', () => {
-  const until = async (done: () => boolean) => {
-    for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 25));
-  };
-
   it('stops the turn going now, gives the message to whoever was working, and queued messages still wait', async () => {
     const slow = agent('Slow');
     const other = agent('Lead');
@@ -327,7 +313,7 @@ describe('steering: a message while the team works', () => {
     expect(next).toContain('My turn was stopped here, before it finished, to take the next message.');
     expect(msg.text).toBe('Change of plan: do the short one');
     expect(teamState(team.id).held).toEqual([]);
-  }, 15000);
+  });
 
   it('two messages sent quickly while it works are posted in the order sent', async () => {
     const slow = agent('Slow');
@@ -357,7 +343,7 @@ describe('steering: a message while the team works', () => {
       getThread(team.id).messages.some((m) => m.from === slow.id && m.text === '(stopped to take your new message)'),
     ).toBe(true);
     stopTeam(team.id);
-  }, 15000);
+  });
 
   it('with nobody working, a steer is an ordinary message', async () => {
     const lead = agent('Lead');
@@ -407,7 +393,7 @@ describe('queued messages: changed and put in order', () => {
       steps: [],
     } as Partial<Team>);
     await postUserMessage(team.id, 'the long job');
-    for (let i = 0; i < 200 && !teamState(team.id).working.length; i++) await new Promise((r) => setTimeout(r, 25));
+    await until(() => teamState(team.id).working.length > 0);
     const ids: string[] = [];
     for (const t of ['one', 'two', 'three']) {
       const r = await queueUserMessage(team.id, t);
@@ -429,9 +415,6 @@ describe('queued messages: changed and put in order', () => {
 });
 
 describe('fallback routing and concurrent assignments', () => {
-  const until = async (done: () => boolean) => {
-    await expect.poll(done).toBe(true);
-  };
   const setup = (dispatcher = false) => {
     asks.HoldOne = [];
     asks.HoldTwo = [];

@@ -44,7 +44,7 @@ describe('stopAllRuns()', () => {
     await postUserMessage(team.id, 'Team job');
     await queueUserMessage(team.id, 'Next team job');
     const ended = run.promise.catch(() => 'stopped');
-    await expect.poll(() => asked, { timeout: 20000 }).toBeGreaterThan(0);
+    await expect.poll(() => asked).toBeGreaterThan(0);
     await stopAllRuns();
     expect(run.signal.aborted).toBe(true);
     expect(activeRuns()).toHaveLength(0);

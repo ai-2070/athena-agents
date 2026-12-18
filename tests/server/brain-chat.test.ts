@@ -1,6 +1,7 @@
 // The Brain chat: clearing it while an answer is on its way, and messages meant for another project.
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { until } from './wait.ts';
 import {
   activeProject,
   bus,
@@ -48,10 +49,6 @@ vi.mock('../../server/irc.ts', async (orig) => {
     },
   };
 });
-const until = async (ok: () => boolean) => {
-  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
-  if (!ok()) throw new Error('timed out');
-};
 const answerNext = async (text: string) => {
   await until(() => pending.length > 0);
   pending.shift()!(text);

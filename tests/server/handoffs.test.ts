@@ -3,6 +3,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { saveSettings } from '../../server/store.ts';
 import { callTool } from '../../server/tools.ts';
@@ -39,7 +40,7 @@ beforeAll(async () => {
     },
   });
 });
-afterAll(() => new Promise<void>((r) => server.close(() => r())));
+afterAll(() => closeServer(server));
 
 const agent = (name: string, toolGroups: string[] = []) =>
   newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups });
@@ -87,7 +88,7 @@ describe('ask_agent and await_agent', () => {
         /^Helper A is still working on it \(.+ so far\)\.[\s\S]*Call await_agent again with handle h/,
       );
       // Both requests must arrive before either can finish, regardless of worker startup time.
-      await expect.poll(() => waiting, { timeout: 20000 }).toBe(2);
+      await expect.poll(() => waiting).toBe(2);
       release();
       expect((await callTool(boss, 'await_agent', { handle: ha }, { depth: 0 })).text).toBe(
         'Helper A says:\nDone: part one',

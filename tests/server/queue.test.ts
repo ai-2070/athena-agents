@@ -5,6 +5,7 @@ import { newBatch } from '../../server/uploads.ts';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeServer, until } from './wait.ts';
 
 // The steering here is the stop-and-go-next way (every engine that can't take a message mid-turn): Eve's
 // joining a turn is in steer-join.test.ts.
@@ -59,16 +60,9 @@ beforeAll(async () => {
 });
 afterAll(() => {
   for (const w of waiting.splice(0)) w.release();
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 
-const until = async (ok: () => boolean, ms = 15000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('timed out');
-};
 // let the model answer the next request; returns the message it was answering
 const release = async () => {
   await until(() => waiting.length > 0);

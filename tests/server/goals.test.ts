@@ -3,6 +3,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { ask, clearHistory } from '../../server/overseer.ts';
 import { forgetRunLinks, recoverWork, startIrc } from '../../server/irc.ts';
 import { addBrief, listBriefs, openGoal } from '../../server/briefs.ts';
@@ -125,7 +126,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
   held.splice(0).forEach((go) => go());
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 beforeEach(() => {
   saveSettings({ brainFollowsUp: true });
@@ -136,14 +137,6 @@ beforeEach(() => {
   brainRequests.length = 0;
 });
 
-// (generous: these runs go through a real model server and the Brain's checks, slow under a full test run's load)
-const until = async (ok: () => boolean, ms = 20_000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error('timed out');
-};
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
 const items = (agentId: string, chatId: string): ChatItem[] => chats.get(agentId, chatId)?.items || [];
 const users = (agentId: string, chatId: string) =>
@@ -429,11 +422,11 @@ describe('ordinary assignments keep going automatically', () => {
     const c = chats.create(a.id);
     startRun(a, c, 'Finish the assignment.');
     // (each retry waits a moment, about 8 s in all: under a full test run's load it can take twice that)
-    await until(() => briefIn(c.id)?.status === 'blocked', 25_000);
+    await until(() => briefIn(c.id)?.status === 'blocked');
     // Eve tries a model call up to 5 times (since 1.11.0; 1.10.0 stopped at 3)
     expect(calls.get('Offline')).toBe(5);
     expect(questions.list().some((q) => q.briefId === briefIn(c.id).id && q.status === 'waiting')).toBe(true);
-  }, 30_000);
+  });
 
   it('includes actual tool results in the completion check', async () => {
     const a = agents.save({ ...agent('Evidence'), toolGroups: ['agents'] });
@@ -647,7 +640,7 @@ describe('/goal in an agent chat', () => {
     const c = chats.create(a.id);
     for (let i = 0; i < NO_PROGRESS_LIMIT; i++) verdicts.push(notDone(`Try again ${i}.`));
     const { goal } = goalInChat(a.id, c.id, 'ship it');
-    await until(() => listBriefs().find((b) => b.id === goal!.id)?.status === 'stuck', 15000);
+    await until(() => listBriefs().find((b) => b.id === goal!.id)?.status === 'stuck');
     expect(users(a.id, c.id).filter((u) => u.startsWith('the Brain'))).toHaveLength(NO_PROGRESS_LIMIT - 1);
     await until(() => notes(a.id, c.id).some((n) => n.includes(`No new progress in ${NO_PROGRESS_LIMIT} checks.`)));
   });

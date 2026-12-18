@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { ask, clearHistory, history } from '../../server/overseer.ts';
 import { sendBrief, startIrc } from '../../server/irc.ts';
 import { NO_PROGRESS_LIMIT } from '../../shared/commands.ts';
@@ -76,19 +77,12 @@ beforeAll(async () => {
   });
   startIrc();
 });
-afterAll(() => new Promise<void>((r) => server.close(() => r())));
+afterAll(() => closeServer(server));
 beforeEach(() => {
   saveSettings({ brainFollowsUp: true });
   clearHistory();
 });
 
-const until = async (ok: () => boolean, ms = 8000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error('timed out');
-};
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
 const team = (name: string, lead: string) =>
   workflows.save({

@@ -2,6 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { until } from './wait.ts';
 import { applyActions } from '../../server/overseer.ts';
 import { newAgent } from '../../server/library.ts';
 import { runs, saveSettings, workflows } from '../../server/store.ts';
@@ -36,13 +37,6 @@ afterAll(
     }),
 );
 
-const until = async (ok: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('timed out');
-};
 const slow = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
 const running = (agentId: string) => activeRuns().some((r) => r.agentId === agentId);
 const team = (name: string, members: string[]) =>

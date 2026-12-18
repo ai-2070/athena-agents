@@ -2,6 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeServer } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { activeProject, chats, saveSettings, workflows } from '../../server/store.ts';
 import { dataPath, readJSON, writeJSON } from '../../server/util.ts';
@@ -52,7 +53,7 @@ beforeEach(() => {
   calls.length = 0;
   saveSettings({ contextWindowTokens: 128000 });
 });
-afterAll(() => new Promise<void>((r) => server.close(() => r())));
+afterAll(() => closeServer(server));
 
 const message = (i: number, text = `Message ${i}: ${'x'.repeat(2600)} REQUIREMENT_AT_END_${i}`): TeamMessage => ({
   id: `source-${i}`,

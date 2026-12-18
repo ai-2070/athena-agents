@@ -6,6 +6,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
+import { until } from './wait.ts';
 import type { ChildProcess } from 'node:child_process';
 import type { Chat } from '../../shared/types.ts';
 
@@ -61,13 +62,6 @@ const { chats } = await import('../../server/store.ts');
 const { activeRuns, queuedMessages, startRun, steerChat } = await import('../../server/engines/index.ts');
 const pi = await import('../../server/engines/pi.ts');
 
-const until = async (ok: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error('timed out');
-};
 const idle = (chat: Chat) => !activeRuns().some((r) => r.chatId === chat.id);
 const said = (chat: Chat) =>
   chat.items.flatMap((i) =>

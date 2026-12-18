@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type net from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { activeProject, bus, chats, workflows } from '../../server/store.ts';
 import { dataPath, writeJSON } from '../../server/util.ts';
@@ -370,7 +371,7 @@ describe('the routes', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
   });
-  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  afterAll(() => closeServer(server));
   const send = async (method: string, p: string) => {
     const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json' } });
     return { status: r.status, json: (await r.json()) as unknown };

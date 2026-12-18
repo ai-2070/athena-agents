@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import {
   activeProject,
@@ -48,8 +49,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
   release();
-  server.closeAllConnections();
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 const home = () => listProjects()[0];
 afterEach(() => {
@@ -59,9 +59,6 @@ afterEach(() => {
 });
 
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
-const wait = async (ok: () => boolean, ms = 6000) => {
-  for (let t = 0; t < ms && !ok(); t += 25) await new Promise((r) => setTimeout(r, 25));
-};
 const deferred = <T>() => {
   let resolve: (v: T) => void = () => {};
   const promise = new Promise<T>((r) => (resolve = r));
@@ -84,7 +81,7 @@ describe('a copied project', () => {
     hold();
     const n = calls;
     await postUserMessage(team.id, 'Long work');
-    await wait(() => calls > n);
+    await until(() => calls > n);
     expect(teamState(team.id).working).toEqual([a.id]);
     withProject(copy, () => {
       expect(teamState(team.id).working).toEqual([]);
@@ -92,7 +89,7 @@ describe('a copied project', () => {
     });
     expect(teamState(team.id).working).toEqual([a.id]);
     release();
-    await wait(() => texts(src.id, team.id).length >= 2);
+    await until(() => texts(src.id, team.id).length >= 2);
     expect(texts(src.id, team.id)).toEqual(['Long work', 'Late answer.']);
     expect(texts('copy-1', team.id)).toEqual(['Stopped. Nothing new will start until you write again.']);
   });
@@ -118,7 +115,7 @@ describe('picking who answers', () => {
     await sent;
     await new Promise((r) => setTimeout(r, 150));
     // Work continues in its own project without changing the project open now.
-    await wait(() => calls > n && texts(src.id, team.id).includes('Late answer.'));
+    await until(() => calls > n && texts(src.id, team.id).includes('Late answer.'));
     expect(calls).toBe(n + 1);
     expect(fs.existsSync(dataPath('projects', 'other-2', 'teamchats', `${team.id}.json`))).toBe(false);
     expect(teamState(team.id)).toMatchObject({ working: [], queued: [], resumable: false });
@@ -168,7 +165,7 @@ describe('@Brain', () => {
     clearThread(team.id);
     await postUserMessage(team.id, '@Brain second');
     first.resolve('First answer.');
-    await wait(() => getThread(team.id).messages.length >= 2);
+    await until(() => getThread(team.id).messages.length >= 2);
     expect(asked).toEqual(['@Brain first', '@Brain second']);
     expect(getThread(team.id).messages.map((m) => m.text)).toEqual(['@Brain second', 'Second answer.']);
   });
@@ -187,12 +184,12 @@ describe('what an agent has read', () => {
     hold();
     const n = calls;
     await postUserMessage(team.id, 'Start');
-    await wait(() => calls > n);
+    await until(() => calls > n);
     // written while the lead works: it hasn't seen this
     await postUserMessage(team.id, '@Reader mate side job');
-    await wait(() => calls > n + 1);
+    await until(() => calls > n + 1);
     release();
-    await wait(() => teamState(team.id).working.length === 0 && getThread(team.id).messages.length >= 4);
+    await until(() => teamState(team.id).working.length === 0 && getThread(team.id).messages.length >= 4);
     const file = readJSON<{ seen: Record<string, number> }>(
       dataPath('projects', activeProject().id, 'teamchats', `${team.id}.json`),
       { seen: {} },

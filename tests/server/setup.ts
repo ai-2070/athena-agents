@@ -53,5 +53,9 @@ afterAll(async () => {
   const { eveRuntime } = await import('../../server/eve/runtime.ts');
   await stopAllRuns(1000);
   await Promise.allSettled([eveCoordinator.close(), eveRuntime.close()]);
-  fs.rmSync(dir, { recursive: true, force: true });
+  // Windows can't remove a folder while a file in it is open: the memory index is closed first, and a process that
+  // just stopped gets a moment to let go of its files
+  const { closeAllIndexes } = await import('../../server/memories/sqlite.ts');
+  closeAllIndexes();
+  await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });

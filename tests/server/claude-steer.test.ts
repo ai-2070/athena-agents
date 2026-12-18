@@ -5,6 +5,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
+import { until } from './wait.ts';
 import type { ChildProcess } from 'node:child_process';
 import type { Chat } from '../../shared/types.ts';
 
@@ -61,13 +62,6 @@ const { activeRuns, joinChatTurn, liveChat, missedMessages, queuedMessages, star
   await import('../../server/engines/index.ts');
 const claude = await import('../../server/engines/claude.ts');
 
-const until = async (ok: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error('timed out');
-};
 const idle = (chat: Chat) => !activeRuns().some((r) => r.chatId === chat.id);
 const said = (chat: Chat) =>
   chat.items.flatMap((i) =>

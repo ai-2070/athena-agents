@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import {
   activeProject,
@@ -45,14 +46,10 @@ beforeAll(async () => {
 });
 afterAll(() => {
   release();
-  server.closeAllConnections();
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
-const wait = async (ok: () => boolean, ms = 6000) => {
-  for (let t = 0; t < ms && !ok(); t += 50) await new Promise((r) => setTimeout(r, 50));
-};
 
 describe('team ids', () => {
   it('rejects ids that would leave the team chat folder', () => {
@@ -72,11 +69,11 @@ describe('a running turn', () => {
     hold();
     const n = calls;
     await postUserMessage(team.id, 'Start something long');
-    await wait(() => calls > n);
+    await until(() => calls > n);
     expect(teamState(team.id).working).toEqual([a.id]);
     clearThread(team.id);
     release();
-    await wait(() => teamState(team.id).working.length === 0);
+    await until(() => teamState(team.id).working.length === 0);
     await new Promise((r) => setTimeout(r, 200));
     expect(getThread(team.id).messages).toEqual([]);
     expect(chats.list(a.id).filter((c) => c.title === 'Team: Solo team')).toEqual([]);
@@ -90,13 +87,13 @@ describe('a running turn', () => {
     hold();
     const n = calls;
     await postUserMessage(team.id, 'Do the thing');
-    await wait(() => calls > n);
+    await until(() => calls > n);
     setActiveProject('other-1');
     try {
       release();
       const file = (pid: string) => dataPath('projects', pid, 'teamchats', `${team.id}.json`);
       const msgs = (pid: string) => readJSON<{ messages: TeamMessage[] }>(file(pid), { messages: [] }).messages;
-      await wait(() => msgs(home.id).length >= 2);
+      await until(() => msgs(home.id).length >= 2);
       expect(msgs(home.id).map((m) => m.text)).toEqual(['Do the thing', 'Late answer.']);
       expect(fs.existsSync(file('other-1'))).toBe(false);
     } finally {

@@ -3,6 +3,7 @@
 // the user list may resume or decide, and permission requests and questions go to the chat the work came from (else the
 // home chat) with a code that /allow, /deny and /answer take. The Brain/team/agent run is a stand-in.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { until } from './wait.ts';
 import { activeProject, chats, questions, setGatewaySecrets, workflows } from '../../server/store.ts';
 import { newAgent } from '../../server/library.ts';
 import { addBrainNote } from '../../server/overseer.ts';
@@ -77,13 +78,6 @@ const say = (text: string, from = 42) => {
   });
 };
 const texts = () => calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text));
-async function until(check: () => boolean, ms = 5000) {
-  const end = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > end) throw new Error('timed out');
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
 const answered = (n: number) => () => listMessages(instance.id).filter((m) => m.status === 'done').length >= n;
 
 let instance: GatewayInstance;

@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { chats, saveSettings, workflows } from '../../server/store.ts';
 import { newBatch } from '../../server/uploads.ts';
@@ -53,16 +54,9 @@ beforeAll(async () => {
 });
 afterAll(() => {
   waiting.splice(0).forEach((w) => w.release());
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 
-const until = async (ok: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('timed out');
-};
 const release = async () => {
   await until(() => waiting.length > 0);
   waiting.shift()!.release();

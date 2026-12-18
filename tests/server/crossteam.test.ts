@@ -3,6 +3,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { saveSettings, workflows } from '../../server/store.ts';
 import { getThread, otherTeams, postUserMessage, queueUserMessage, stopTeam, teamState } from '../../server/teams.ts';
@@ -55,16 +56,16 @@ beforeAll(async () => {
     },
   });
 });
-afterAll(() => new Promise<void>((r) => server.close(() => r())));
+afterAll(() => closeServer(server));
 
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
 const team = (name: string, lead: string, ...others: string[]) =>
   workflows.save({ name, description: `${name} work`, members: [lead, ...others], lead, steps: [] } as Partial<Team>);
 
 // until both teams have nobody working and the check passes
-async function settle(teamIds: string[], check: () => boolean, ms = 8000) {
+function settle(teamIds: string[], check: () => boolean) {
   const quiet = () => teamIds.every((id) => !teamState(id).working.length && !teamState(id).queued.length);
-  for (let t = 0; t < ms && !(quiet() && check()); t += 50) await new Promise((r) => setTimeout(r, 50));
+  return until(() => quiet() && check());
 }
 const lines = (msgs: TeamMessage[], names: Record<string, string>) =>
   msgs.map((m) => `${names[m.from] || m.from}: ${m.text.trim()}`);

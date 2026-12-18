@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import {
   activeProject,
   agents,
@@ -82,16 +83,9 @@ beforeAll(async () => {
 afterAll(() => {
   for (const h of held.splice(0)) h.release();
   for (const r of modelWaits.splice(0)) r();
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 
-const until = async (ok: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('timed out');
-};
 // let every held request go until ok() (stopped runs leave theirs behind)
 const releaseUntil = (ok: () => boolean) =>
   until(() => {

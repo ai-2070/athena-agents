@@ -2,6 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { runs, saveSettings, workflows } from '../../server/store.ts';
 import { startWorkflow, stopRunsOf, stopWorkflowRun } from '../../server/workflows.ts';
@@ -26,17 +27,8 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => {
-  server.closeAllConnections();
-  await new Promise<void>((r) => server.close(() => r()));
+  await closeServer(server);
 });
-
-const until = async (ok: () => boolean, ms = 15000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('timed out');
-};
 
 describe('stopWorkflowRun()', () => {
   it('a run stopped during its final agent step ends stopped, and the step is not marked done', async () => {

@@ -3,6 +3,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { saveSettings, workflows } from '../../server/store.ts';
 import { getThread, postUserMessage, steerTeam, stopTeam, teamState } from '../../server/teams.ts';
@@ -54,16 +55,9 @@ beforeAll(async () => {
 afterAll(() => {
   gate.release();
   for (const h of held.splice(0)) h.release();
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 
-const until = async (ok: () => boolean, ms = 20000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('timed out');
-};
 const team = (name: string) => {
   const worker = newAgent({ name: `${name} worker`, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
   return {
@@ -96,7 +90,7 @@ describe('Stop while team work waits', () => {
     expect(refused?.status).toBe(409);
     expect(texts(t).some((x) => x.includes('make it blue'))).toBe(false);
     await until(() => !teamState(t.id).working.length);
-  }, 40000);
+  });
 
   it('a turn that ended while it waited for its missed messages posts nothing after Stop', async () => {
     const { team: t } = team('Missed stop');
@@ -112,5 +106,5 @@ describe('Stop while team work waits', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(texts(t).some((x) => x.includes('OLD REPLY'))).toBe(false);
     expect(texts(t).at(-1)).toContain('Stopped.');
-  }, 40000);
+  });
 });

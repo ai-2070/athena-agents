@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { saveSettings, workflows } from '../../server/store.ts';
 import { getThread, postUserMessage } from '../../server/teams.ts';
@@ -37,7 +38,7 @@ beforeAll(async () => {
     },
   });
 });
-afterAll(() => new Promise<void>((r) => server.close(() => r())));
+afterAll(() => closeServer(server));
 
 const upload = async (rel: string, text: string) => {
   const { batch } = newBatch();
@@ -50,7 +51,7 @@ const upload = async (rel: string, text: string) => {
   ).path;
 };
 const waitFor = async (n: number, teamId: string) => {
-  await expect.poll(() => getThread(teamId).messages.length, { timeout: 15000 }).toBeGreaterThanOrEqual(n);
+  await expect.poll(() => getThread(teamId).messages.length).toBeGreaterThanOrEqual(n);
 };
 
 describe('a team with files', () => {

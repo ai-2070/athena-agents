@@ -4,6 +4,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { chats, saveSettings, workflows } from '../../server/store.ts';
 import { getThread, postUserMessage, steerTeam, teamState } from '../../server/teams.ts';
@@ -68,16 +69,9 @@ beforeAll(async () => {
 });
 afterAll(() => {
   for (const h of held.splice(0)) h.release();
-  return new Promise<void>((r) => server.close(() => r()));
+  return closeServer(server);
 });
 
-const until = async (ok: () => boolean, ms = 20000) => {
-  for (const end = Date.now() + ms; Date.now() < end;) {
-    if (ok()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('timed out');
-};
 const agent = (name: string) => newAgent({ name, engine: 'eve', provider: 'custom', model: 'mock', toolGroups: [] });
 const running = (chatId: string) => activeRuns().filter((r) => r.chatId === chatId);
 const said = (items: ChatItem[]) =>
@@ -117,7 +111,7 @@ describe('a message while an API-model agent works', () => {
     expect(run.status).toBe('completed');
     expect(run.joinedDeliveries).toContain(run.steers![0]!.deliveryId);
     expect(readExecution().runs.find((r) => r.id === first!.id)).toMatchObject({ status: 'completed' });
-  }, 40000);
+  });
 
   it('one that comes while it writes its final answer starts the next turn, which a new run follows', async () => {
     const a = agent('Late');
@@ -149,7 +143,7 @@ describe('a message while an API-model agent works', () => {
       adopted: true,
       deliveryId: readRun(first!.id)!.steers![0]!.deliveryId,
     });
-  }, 40000);
+  });
 
   it('a run following a turn Eve never starts gives up instead of waiting forever', async () => {
     const a = agent('Ghost');
@@ -172,7 +166,7 @@ describe('a message while an API-model agent works', () => {
     expect(said(chats.get(a.id, c.id)!.items).at(-1)).toBe(
       'error: Eve did not start the turn with your message. Send it again.',
     );
-  }, 40000);
+  });
 
   it('with nothing going, it is an ordinary message', async () => {
     const a = agent('Idle');
@@ -182,7 +176,7 @@ describe('a message while an API-model agent works', () => {
     (await next('hello')).release();
     await until(() => !running(c.id).length);
     expect(said(chats.get(a.id, c.id)!.items)).toEqual(['user: hello', 'assistant: re: hello']);
-  }, 40000);
+  });
 });
 
 describe('a message while a team works', () => {
@@ -220,7 +214,7 @@ describe('a message while a team works', () => {
     const work = chats.get(worker.id, reply.turn!.chatId)!.items.slice(reply.turn!.from, reply.turn!.to);
     expect(work.find((i) => i.type === 'steer')).toMatchObject({ teamMessageId: msg.id });
     expect(work.some((i) => i.type === 'error')).toBe(false);
-  }, 40000);
+  });
 
   it('one that comes while it writes its final reply: it takes it next, as an ordinary turn', async () => {
     const worker = agent('Writer');
@@ -255,5 +249,5 @@ describe('a message while a team works', () => {
     const work = (m: typeof missed) => chats.get(worker.id, m!.turn!.chatId)!.items.slice(m!.turn!.from, m!.turn!.to);
     expect(work(missed).some((i) => i.type === 'steer')).toBe(false);
     expect(said(work(took))[0]).toMatch(/and a short summary/);
-  }, 40000);
+  });
 });
