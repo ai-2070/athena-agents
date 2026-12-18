@@ -108,15 +108,24 @@ async function start(pid: string): Promise<ProjectIndex | null> {
     const { DatabaseSync } = await sqlite;
     if (!noLinksBelow(dataPath(), file)) throw new Error('its folder is a link');
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    const open = (): DatabaseSync => {
+      const db = new DatabaseSync(file);
+      try {
+        create(db);
+      } catch (e) {
+        // (closed before anything else: Windows can't remove a file that is still open)
+        db.close();
+        throw e;
+      }
+      return db;
+    };
     let db: DatabaseSync;
     try {
-      db = new DatabaseSync(file);
-      create(db);
+      db = open();
     } catch {
       // a broken file: it is only an index, so it is made again from the records
       remove(file);
-      db = new DatabaseSync(file);
-      create(db);
+      db = open();
     }
     if (meta(db, 'schema') !== SCHEMA) {
       db.exec('DELETE FROM memories; DELETE FROM memories_text;');

@@ -283,6 +283,8 @@ describe('vector memory', () => {
     sqlite.closeIndex(project.id);
     fs.writeFileSync(sqlite.indexFile(project.id), 'not a database');
     expect(texts(await memories.recallMemories([a.id], 'Orion'))).toEqual(['The staging server is called Orion.']);
+    // (searching by words alone would find it too: the index itself is back)
+    expect(sqlite.indexStatus(project.id)).toMatchObject({ ready: true });
   });
 
   it('moves a fact every chat needs to MEMORY.md, and forgets it here', async () => {
