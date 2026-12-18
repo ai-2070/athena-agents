@@ -70,12 +70,14 @@ export async function filesFromDrop(dt: DataTransfer): Promise<PickedFile[]> {
   const loose = [...dt.files];
   const out: PickedFile[] = [];
   let capped = false;
-  const walk = async (entry: FileSystemEntry, prefix: string): Promise<void> => {
+  // fallback: the same file as the browser handed it over. WebKit (the macOS and Linux apps, Safari) gives a pasted
+  // image an entry too, but it isn't a file on disk, so reading it through the entry fails.
+  const walk = async (entry: FileSystemEntry, prefix: string, fallback: File | null = null): Promise<void> => {
     if (out.length >= MAX_FILES) return void (capped = true);
     if (entry.isFile) {
       if (SKIP_FILES.test(entry.name)) return;
       const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej)).catch(
-        () => null,
+        () => fallback,
       );
       if (file) out.push({ file, rel: prefix + entry.name });
     } else if (entry.isDirectory) {
@@ -95,7 +97,7 @@ export async function filesFromDrop(dt: DataTransfer): Promise<PickedFile[]> {
     return readable(loose.filter((f) => !SKIP_FILES.test(f.name)).map((file) => ({ file, rel: file.name })));
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
-    if (e) await walk(e, '');
+    if (e) await walk(e, '', loose[i]);
     else if (loose[i]) out.push({ file: loose[i], rel: loose[i].name });
   }
   if (capped) toast(`Only the first ${MAX_FILES} files were taken.`, 'warn');

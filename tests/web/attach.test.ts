@@ -140,6 +140,19 @@ describe('filesFromPaste()', () => {
     expect(picked!.map((p) => p.rel)).toEqual(['cat.png']);
   });
 
+  it('takes a pasted image whose entry can’t be read (WebKit: the macOS and Linux apps, Safari)', async () => {
+    const data = clip({}, [png()]);
+    const entry = {
+      isFile: true,
+      isDirectory: false,
+      name: 'image.png',
+      file: (_ok: (f: File) => void, fail: (e: Error) => void) => fail(new Error('Path does not exist')),
+    };
+    Object.assign(data.items[0], { webkitGetAsEntry: () => entry });
+    const picked = await filesFromPaste(data);
+    expect(picked!.map((p) => [p.rel, p.file.size])).toEqual([['pasted-image.png', 3]]);
+  });
+
   it('leaves out a folder that came through as an unreadable file', async () => {
     document.body.innerHTML = '<div id="toasts"></div>';
     const folder = new File([], 'assets');
