@@ -8,9 +8,10 @@
 // - Older Office files (.doc, .xls, .ppt) can't be read.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { unzipSync } from 'fflate';
-import { ROOT } from './util.ts';
+import { COMPILED, ROOT } from './util.ts';
 import { log } from './store.ts';
 import { pageText, sizeText } from './filetools.ts';
 import type { PageOptions } from './filetools.ts';
@@ -312,9 +313,12 @@ export async function documentText(
 // ---------- PDF ----------
 
 // The desktop app runs the server bundled, and the worker as a file of its own next to it (scripts/build-desktop.ts).
-const PDF_WORKER = ((js) => (fs.existsSync(js) ? js : path.join(ROOT, 'server', 'pdfworker.ts')))(
-  path.join(ROOT, 'server', 'pdfworker.js'),
-);
+// Compiled ahead of time, the worker is in the same program as this file.
+const PDF_WORKER = COMPILED
+  ? fileURLToPath(new URL('./pdfworker.ts', import.meta.url))
+  : ((js) => (fs.existsSync(js) ? js : path.join(ROOT, 'server', 'pdfworker.ts')))(
+      path.join(ROOT, 'server', 'pdfworker.js'),
+    );
 
 type PdfRead = { text: string; total: number; read: number };
 type PdfAnswer = PdfRead | { error: 'password' | 'unreadable' };

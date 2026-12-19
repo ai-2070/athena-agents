@@ -1,5 +1,5 @@
 // Gets everything the desktop app (src-tauri/) ships with, for one target:
-//   src-tauri/app/       the server bundled into a few .js files, the page, skills, the Library,
+//   src-tauri/app/       the server compiled to machine code, or bundled into a few .js files, the page, skills, the Library,
 //                        the native modules (the terminal's, and vector memory's tokenizer and ONNX runtime)
 //                        and vector memory's embedding model
 //   src-tauri/binaries/  the Bun runtime that runs the server (a Tauri "sidecar")
@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
-import { desktopTarget, hostTriple, shasumFor } from './desktop-target.ts';
+import { compilesServer, desktopTarget, hostTriple, shasumFor } from './desktop-target.ts';
 import { copyModel, fetchModel } from './memory-model.ts';
 import type { DesktopTarget } from './desktop-target.ts';
 
@@ -39,15 +39,15 @@ function sh(cmd: string[], cwd = root): void {
   if (r.exitCode !== 0) throw new Error(`Failed (${r.exitCode}): ${cmd.join(' ')}`);
 }
 
-// ---------- the server, bundled ----------
-async function bundleServer(): Promise<void> {
+// ---------- the server ----------
+/** Bundles the server; with `compiled`, only what still runs as .js next to the compiled one. */
+async function bundleServer(compiled: boolean): Promise<void> {
   const result = await Bun.build({
     // the MCP bridge is its own entry: agents' CLIs start it as a separate process. So is the PDF reader, with
     // pdf.js inside it: it runs in a thread of its own (server/documents.ts)
     entrypoints: [
-      path.join(root, 'server', 'index.ts'),
       path.join(root, 'server', 'mcp-bridge.ts'),
-      path.join(root, 'server', 'pdfworker.ts'),
+      ...(compiled ? [] : [path.join(root, 'server', 'index.ts'), path.join(root, 'server', 'pdfworker.ts')]),
     ],
     outdir: path.join(stage, 'server'),
     target: 'bun',
@@ -66,6 +66,17 @@ async function bundleServer(): Promise<void> {
   }
   const size = result.outputs.reduce((n, o) => n + o.size, 0);
   step(`server: ${result.outputs.length} files, ${(size / 1024 / 1024).toFixed(1)} MB`);
+}
+
+/** Compiles the server with the Bun that ships in the app: no other build of Bun can run the result. */
+function compileServer(t: DesktopTarget): void {
+  const out = path.join(stage, 'server', 'index.aot');
+  sh([
+    path.join(tauriDir, 'binaries', `bun-${t.triple}${t.exe}`),
+    path.join(root, 'scripts', 'compile-server.ts'),
+    out,
+  ]);
+  step(`server: compiled, ${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB`);
 }
 
 // ---------- files the server reads from its own folder ----------
@@ -242,11 +253,13 @@ step(`building for ${target.triple}`);
 sh([process.execPath, path.join(root, 'scripts', 'build-web.ts'), '--clean']);
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
-await bundleServer();
+const compiled = compilesServer(target, host);
+await bundleServer(compiled);
 copyStatic();
 copyNativeModules(target);
 await copyEmbeddingModel(target);
 await bunRuntime(target, host);
+if (compiled) compileServer(target);
 sh([process.execPath, path.join(root, 'scripts/build-eve.ts')]);
 copyDir(path.join(root, 'runtime/eve/.output'), path.join(stage, 'runtime/eve'));
 copyDir(path.join(root, 'runtime/eve/.eve/sandbox-cache'), path.join(stage, 'runtime/eve-sandbox-cache'));

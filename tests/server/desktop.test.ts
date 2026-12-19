@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { desktopTarget, desktopTriples, hostTriple, shasumFor } from '../../scripts/desktop-target.ts';
+import { compilesServer, desktopTarget, desktopTriples, hostTriple, shasumFor } from '../../scripts/desktop-target.ts';
 import { releaseName, updaterManifest, updaterPart } from '../../scripts/desktop-updates.ts';
 import { BRIDGE_SCRIPT, ROOT } from '../../server/util.ts';
 
@@ -60,6 +60,14 @@ describe('desktop build targets', () => {
     expect(shasumFor(sums, 'bun-linux-x64-baseline.zip')).toBe('b'.repeat(64));
     expect(shasumFor(sums, 'bun-linux-x64.zip')).toBe(a);
     expect(shasumFor(sums, 'bun-darwin-x64.zip')).toBeNull();
+  });
+
+  it('compiles the server only for the machine that builds, and not on Linux', () => {
+    const windows = 'x86_64-pc-windows-msvc';
+    const linux = 'x86_64-unknown-linux-gnu';
+    expect(compilesServer(desktopTarget(windows), windows)).toBe(true);
+    expect(compilesServer(desktopTarget('aarch64-pc-windows-msvc'), windows)).toBe(false);
+    expect(compilesServer(desktopTarget(linux), linux)).toBe(false);
   });
 });
 
