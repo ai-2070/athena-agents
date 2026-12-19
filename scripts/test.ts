@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import buildEve from '../tests/eve-build.ts';
 import { claimRunSlot } from '../tests/lock-ports.ts';
+import { removeFolder } from './remove-folder.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 // Each API test process also owns a Bun worker. Leave CI room for both.
@@ -84,5 +85,5 @@ let failed = 0;
 if (flags.includes('--watch')) failed = Math.max(...(await Promise.all(runs.map(start))));
 else for (const run of runs) if (!stopped) failed = (await start(run)) || failed;
 await release();
-fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+await removeFolder(home);
 process.exit(failed || (stopped ? 130 : 0));

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { removeFolder } from '../../scripts/remove-folder.ts';
 import {
   ENTRY,
   STYLES,
@@ -253,7 +254,7 @@ describe('the dev server', () => {
   }, 60_000);
   afterAll(async () => {
     await dev?.close();
-    fs.rmSync(cacheDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await removeFolder(cacheDir);
   });
 
   const get = (p: string) => fetch(`${dev.origin}${p}`);

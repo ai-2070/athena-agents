@@ -7,8 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { compilesServer, desktopTarget, desktopTriples, hostTriple, shasumFor } from '../../scripts/desktop-target.ts';
+import { removeFolder } from '../../scripts/remove-folder.ts';
 import { releaseName, updaterManifest, updaterPart } from '../../scripts/desktop-updates.ts';
-import { BRIDGE_SCRIPT, ROOT } from '../../server/util.ts';
+import { BRIDGE_SCRIPT, isCompiled, ROOT } from '../../server/util.ts';
 
 describe('desktop build targets', () => {
   it('knows Windows, macOS and Linux on x64 and arm64', () => {
@@ -73,10 +74,18 @@ describe('desktop build targets', () => {
 
 describe('server started by the desktop app', () => {
   let tmp = '';
-  afterAll(() => {
+  afterAll(async () => {
     // (status checks the server started, claude --version and the like, can still be writing into its home folder
     // for a moment after it stopped)
-    if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    if (tmp) await removeFolder(tmp);
+  });
+
+  it('knows the compiled server from one on disk, however Bun writes its address', () => {
+    expect(isCompiled('file:///B:/~BUN/root/server/util.ts')).toBe(true);
+    expect(isCompiled('file:///B:/%7EBUN/root/server/util.ts')).toBe(true); // Bun 1.5.0
+    expect(isCompiled('file:///$bunfs/root/server/util.ts')).toBe(true);
+    expect(isCompiled('file:///C:/Users/me/athena-agents/server/util.ts')).toBe(false);
+    expect(isCompiled('file:///home/me/athena-agents/server/util.ts')).toBe(false);
   });
 
   it('runs the MCP bridge from source in a checkout', () => {

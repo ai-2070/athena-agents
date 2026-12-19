@@ -8,6 +8,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { removeFolder } from '../../scripts/remove-folder.ts';
 import { until } from './wait.ts';
 import WebSocket from 'ws';
 import type { GatewayInstance, GatewayListing, OutboxPost } from '../../shared/types.ts';
@@ -128,7 +129,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (proc) await stopServer(proc);
-  if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  if (tmp) await removeFolder(tmp);
 });
 
 describe('API', () => {

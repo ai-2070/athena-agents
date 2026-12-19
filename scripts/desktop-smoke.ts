@@ -8,6 +8,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { desktopTarget, hostTriple } from './desktop-target.ts';
+import { removeFolder } from './remove-folder.ts';
 import type {
   Agent,
   AppState,
@@ -316,5 +317,5 @@ try {
 } finally {
   server.kill();
   await server.exited;
-  fs.rmSync(tmp, { recursive: true, force: true });
+  await removeFolder(tmp);
 }

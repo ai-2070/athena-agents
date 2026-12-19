@@ -5,6 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll } from 'vitest';
+import { removeFolder } from '../../scripts/remove-folder.ts';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-test-'));
 process.env.DASH_DATA = path.join(dir, 'data');
@@ -61,5 +62,5 @@ afterAll(async () => {
   // just stopped gets a moment to let go of its files
   const { closeAllIndexes } = await import('../../server/memories/sqlite.ts');
   closeAllIndexes();
-  await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await removeFolder(dir);
 });
