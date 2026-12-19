@@ -3,8 +3,8 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 const runtime = path.join(root, 'runtime', 'eve');
-if (!Bun.semver.satisfies(Bun.version, '>=1.4.0'))
-  throw new Error('Bun 1.4 or newer is required to build the Eve runtime.');
+if (!Bun.semver.satisfies(Bun.version, '>=1.5.0'))
+  throw new Error('Bun 1.5 or newer is required to build the Eve runtime.');
 for (let attempt = 0; ; attempt++) {
   const build = Bun.spawn(
     [process.execPath, path.join(root, 'node_modules/eve/bin/eve.js'), 'build', '--profile', '.eve/build-profile.json'],

@@ -3,9 +3,8 @@
 import { once } from 'node:events';
 import net from 'node:net';
 import path from 'node:path';
-import { describe, expect, inject, it } from 'vitest';
-import type { TestProject } from 'vitest/node';
-import claimRunSlot from '../lock-ports.ts';
+import { describe, expect, it } from 'vitest';
+import { claimRunSlot } from '../lock-ports.ts';
 import { OWNERSHIP_PORT_COUNT, OWNERSHIP_PORT_FIRST, hashedPort, ownershipPort } from '../../server/ownershipport.ts';
 import type { TestLockPorts } from '../../server/ownershipport.ts';
 import { claimEveRuntime, eveOwnershipPort } from '../../server/eve/ownership.ts';
@@ -52,16 +51,9 @@ describe('lock ports', () => {
   });
 
   it('in tests, belong to this run alone: another run on this computer at the same time takes another share', async () => {
-    let slot: number | undefined;
-    const other = {
-      provide: (_key: string, value: number) => {
-        slot = value;
-      },
-    } as unknown as TestProject;
-    const release = await claimRunSlot(other);
+    const { slot, release } = await claimRunSlot();
     try {
-      expect(slot).toBeTypeOf('number');
-      expect(slot).not.toBe(inject('lockSlot'));
+      expect(slot).not.toBe(Number(process.env.DASH_TEST_LOCK_SLOT));
     } finally {
       await release();
     }

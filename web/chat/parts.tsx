@@ -88,7 +88,7 @@ export const Dom = memo(
 export const Markdown = memo(function Markdown({ text, className }: { text: string; className: string }) {
   // (md() is marked + DOMPurify, as everywhere in the dashboard)
   const html = useMemo(() => md(text).innerHTML, [text]);
-  // biome-ignore lint/security/noDangerouslySetInnerHtml: md() sanitizes with DOMPurify
+  // eslint-disable-next-line react/no-danger -- md() sanitizes with DOMPurify
   return <div className={`md ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 

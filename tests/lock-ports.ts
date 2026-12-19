@@ -6,18 +6,11 @@
 // go of it when the run ends, however it ends.
 import { once } from 'node:events';
 import net from 'node:net';
-import type { TestProject } from 'vitest/node';
 import { OWNERSHIP_PORT_FIRST } from '../server/ownershipport.ts';
 
 /** How many runs can share the lock ports at once, and the most test workers one run can have. */
 export const RUN_SLOTS = 8;
 export const SLOT_WORKERS = 8;
-
-declare module 'vitest' {
-  export interface ProvidedContext {
-    lockSlot: number;
-  }
-}
 
 async function claim(port: number): Promise<net.Server | null> {
   const server = net.createServer();
@@ -31,7 +24,8 @@ async function claim(port: number): Promise<net.Server | null> {
   }
 }
 
-export default async function setup(project: TestProject) {
+/** Takes a free slot for this run; release() gives it back. */
+export async function claimRunSlot(): Promise<{ slot: number; release: () => Promise<void> }> {
   // (while every slot is taken, wait for a run to end rather than collide with it)
   const until = Date.now() + 10 * 60_000;
   let waited = false;
@@ -39,8 +33,7 @@ export default async function setup(project: TestProject) {
     for (let slot = 0; slot < RUN_SLOTS; slot++) {
       const guard = await claim(OWNERSHIP_PORT_FIRST - RUN_SLOTS + slot);
       if (!guard) continue;
-      project.provide('lockSlot', slot);
-      return () => new Promise<void>((resolve) => guard.close(() => resolve()));
+      return { slot, release: () => new Promise<void>((resolve) => guard.close(() => resolve())) };
     }
     if (Date.now() > until)
       throw new Error(

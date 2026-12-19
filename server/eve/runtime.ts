@@ -178,7 +178,7 @@ export const eveRuntime = new EveRuntime({
   bridge: openEveBridge,
   host: (bridge, signal) => {
     const executable = process.versions.bun ? process.execPath : which('bun');
-    if (!executable) throw new Error('Bun 1.4 or newer is required for Eve.');
+    if (!executable) throw new Error('Bun 1.5 or newer is required for Eve.');
     return startEveHost({
       ...eveRuntimeFiles(),
       executable,

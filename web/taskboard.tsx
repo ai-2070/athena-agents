@@ -100,7 +100,6 @@ export function TaskFiles({
       {files.map((f) => {
         const url = taskFileUrl(task, f);
         const remove = onRemove ? (
-          // biome-ignore lint/correctness/useJsxKeyInIterable: one child of the keyed element below, not a list item
           <button
             type="button"
             className="att-x"

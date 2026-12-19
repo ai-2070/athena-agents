@@ -1,6 +1,6 @@
 // What installed desktop apps read to update themselves: latest.json in the newest GitHub release.
 // The app's updater looks for "<os>-<arch>-<installer>" first (the kind it was installed with), then
-// "<os>-<arch>". Kept free of Bun APIs so the tests (which run in Node) can import it.
+// "<os>-<arch>". Kept apart from the release script so the tests can import it.
 import { desktopTarget } from './desktop-target.ts';
 
 /** One file a release carries, and the signature of it when it can be used as an update. */

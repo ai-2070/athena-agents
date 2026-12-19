@@ -19,7 +19,11 @@ let base = '';
 let proc: ChildProcess | undefined;
 let tmp: string;
 
-const req = (p: string, init: RequestInit & { headers?: Record<string, string> } = {}) => fetch(base + p, init);
+/** An answer whose JSON the tests read as they expect it, without a type per route. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the checks on its values are the test
+type Answer = Omit<Response, 'json'> & { json: () => Promise<any> };
+const req = (p: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Answer> =>
+  fetch(base + p, init);
 const json = { 'content-type': 'application/json', 'x-dash': '1' };
 
 // A port the system says is free right now.

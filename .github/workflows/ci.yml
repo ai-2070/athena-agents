@@ -25,12 +25,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         id: bun
         with:
-          bun-version: 1.4.5
-
-      # Vitest runs on Node, even when started through `bun run`.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
+          bun-version: 1.5.0
 
       # Without it every run unpacks the whole of bun.lock again (a minute and more on Windows).
       # After a lock change the older cache still has most of the packages, so only new ones download.
@@ -117,7 +112,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         id: bun
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
 
       - name: Install Linux libraries for Tauri
         if: runner.os == 'Linux'

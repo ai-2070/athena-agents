@@ -58,6 +58,8 @@ vi.mock('../../server/util.ts', async (orig) => {
   };
 });
 
+// first, as the app loads them: the engines and this file import each other
+await import('../../server/engines/index.ts');
 const { piArgs, piReader, parseModelTable, addBridge, mcpFile, toolText, pi, omp, olderThan } =
   await import('../../server/engines/pi.ts');
 const { newAgent } = await import('../../server/library.ts');

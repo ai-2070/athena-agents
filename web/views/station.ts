@@ -546,7 +546,7 @@ type StationWindow = Window & {
 };
 
 /** S is set from render() until unmount(), and the map's helpers only run in between. Type-only: no check at runtime. */
-function assertMounted(s: StationState | null): asserts s is StationState {}
+function assertMounted(_s: StationState | null): asserts _s is StationState {}
 
 export const flush = true;
 export const station = true;
