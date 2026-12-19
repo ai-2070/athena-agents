@@ -34,8 +34,10 @@ describe('the Brain over oRPC', () => {
     expect(info).toMatchObject({
       project: { id: expect.any(String) },
       files: expect.any(Number),
-      summary: { from: expect.toBeOneOf(['description', 'PROJECT.md', 'README.md', null]) },
+      summary: expect.any(Object),
     });
+    const { from } = info.summary as { from: string | null };
+    expect(['description', 'PROJECT.md', 'README.md', null]).toContain(from);
     expect(info.entries).toContainEqual(expect.objectContaining({ name: 'notes', dir: true }));
     expect(await send('POST', '/api/brain/note', { name: 'x', content: 3 })).toEqual({
       status: 400,

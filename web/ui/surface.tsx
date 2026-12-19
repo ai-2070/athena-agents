@@ -12,5 +12,6 @@ export function PlateSection({ className = '', ...props }: ComponentPropsWithout
 
 /** A navigable flat surface. */
 export function PlateLink({ className = '', ...props }: ComponentPropsWithoutRef<'a'>) {
+  // eslint-disable-next-line jsx-a11y/anchor-has-content -- callers pass it
   return <a className={`glass-plate ${className}`.trim()} {...props} />;
 }

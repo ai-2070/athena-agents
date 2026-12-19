@@ -17,8 +17,16 @@ The installed app carries three things:
 `scripts/build-desktop.ts` fills `src-tauri/app/` (git-ignored). Tauri runs it before every
 `tauri dev` and `tauri build`:
 
-- **The server, bundled** into `server/index.js` and `server/mcp-bridge.js` with `Bun.build`, so the app doesn't ship
-  `node_modules` (about 500 MB). `BRIDGE_SCRIPT` in `server/util.ts` picks the `.js` bridge when it exists.
+- **The server, compiled** to machine code in `server/index.aot`
+  ([ahead-of-time compilation](https://bun.com/docs/compiler/aot), `scripts/compile-server.ts`). It starts faster and
+  uses less memory than the same server as JavaScript. The shipped Bun runs it
+  (`bun --aot-program-file index.aot --app <resources/app>`), and only that exact build of Bun can, so it also does the
+  compiling. Native modules load from the app's own `node_modules`.
+  Where that can't be done, the server is **bundled** into `server/index.js` and `server/pdfworker.js` with `Bun.build`
+  instead: cross-builds (Windows on ARM, Intel Macs), because Bun only compiles for the machine it runs on, and Linux,
+  because making the AppImage rewrites the shipped Bun (`compilesServer` in `scripts/desktop-target.ts`).
+- **The MCP bridge, bundled** into `server/mcp-bridge.js`. Neither needs the whole of `node_modules` (about 500 MB).
+  `BRIDGE_SCRIPT` in `server/util.ts` picks the `.js` bridge when it exists.
 - **The page**: `public/` after `bun run build`, without source maps.
 - **`skills/` and `library/`**, which the server reads from its own folder.
 - **The native modules**: the terminal's (`@lydell/node-pty` and its package for the target OS and CPU), and vector
@@ -36,8 +44,8 @@ When it opens, the app:
 
 1. Picks a port: 14800 if free, else 14801–14809, else any. It stays away from 4800, the browser version's
    port, so both can run at once, and keeps to one port so X and Reddit callback addresses keep working.
-2. Starts `bun resources/app/server/index.js --port <port> --no-open` with `DASH_DATA` set to the app's
-   data folder (unless `DASH_DATA` is already set) and `DASH_DESKTOP=1`. Output goes to `server.log` in
+2. Starts the server (`index.aot`, else `index.js`) with the shipped Bun, `--port <port> --no-open`, `DASH_DATA` set to the
+   app's data folder (unless `DASH_DATA` is already set) and `DASH_DESKTOP=1`. Output goes to `server.log` in
    the app's log folder.
 3. Shows `src-tauri/loading/index.html` until the port answers, then loads `http://localhost:<port>/`.
    If the server stops, the same page shows the error, the log's location and **Try again**.
@@ -97,7 +105,7 @@ run `swift scripts/mac-icon.swift src-tauri/icons/artwork-1024.png src-tauri/ico
 ### Keep in mind when changing the server
 
 The staged app includes the default API engine's Eve runtime in `app/runtime/eve/`, its attachment
-filesystem templates in `app/runtime/eve-sandbox-cache/`. Both use the existing bundled Bun 1.4+.
+filesystem templates in `app/runtime/eve-sandbox-cache/`. Both use the existing bundled Bun.
 API-model agents use these files for the native model/tool loop and active context.
 The server's Eve supervisor finds these relocated files, uses the bundled Bun, and keeps worker
 state under `DATA/runtime/eve`. Saved native work is reconciled before the worker starts its queue.
@@ -111,8 +119,9 @@ state before checking the dashboard. It also kills and restarts Eve at three che
 boundaries and during an unfinished model call. The pinned local store and its patch ship with the runtime; see
 [`runtime/eve-world`](../runtime/eve-world/README.md). Eve adds no second runtime installation or download.
 
-- Everything the server imports must bundle with `Bun.build` (`target: 'bun'`). Native modules can't be
-  bundled: add them to `external` in `build-desktop.ts` and copy them in `copyNativeModules()`.
+- Everything the server imports must bundle with `Bun.build` (`target: 'bun'`) and compile (see
+  [what differs](https://bun.com/docs/compiler/compatibility)). Native modules can't be bundled: add them to `external`
+  in `build-desktop.ts` and to `compile-server.ts`, and copy them in `copyNativeModules()`.
 - Files the server reads relative to `ROOT` must be copied into the app by `copyStatic()`. `VENDOR` paths in
   `server/index.ts` (`node_modules/...`) count too.
 - The app's folder is read-only once installed (Program Files, the macOS app bundle, the AppImage).

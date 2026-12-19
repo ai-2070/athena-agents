@@ -19,8 +19,10 @@ beforeEach(() => {
   state.data = { settings: { look: {} } } as unknown as AppState;
   vi.stubGlobal('fetch', async () => new Response('{}'));
 });
-afterEach(() => {
+afterEach(async () => {
   act(() => settings.unmount());
+  // (a change not saved yet is saved now, while fetch is still the fake one)
+  await settle();
   vi.unstubAllGlobals();
 });
 

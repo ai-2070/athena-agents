@@ -29,7 +29,7 @@ export class SlackTransport implements Transport {
       // (form fields: every method takes them, not every one takes JSON)
       headers: { authorization: `Bearer ${token}` },
       body: new URLSearchParams(
-        Object.entries(body).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
+        Object.entries(body).map(([k, v]): [string, string] => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
       ),
       signal,
     });

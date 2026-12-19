@@ -258,8 +258,10 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 fn spawn_server(app: &AppHandle, port: u16) -> Result<Child, String> {
     let paths = app.path();
     let app_dir = paths.resource_dir().map_err(|e| e.to_string())?.join("app");
+    // compiled to machine code where the build could (scripts/compile-server.ts), else bundled as .js
+    let compiled = app_dir.join("server").join("index.aot");
     let script = app_dir.join("server").join("index.js");
-    if !script.exists() {
+    if !compiled.exists() && !script.exists() {
         return Err(format!("{} is missing. Reinstall the app.", script.display()));
     }
     let bun = sidecar("bun")?;
@@ -276,8 +278,13 @@ fn spawn_server(app: &AppHandle, port: u16) -> Result<Child, String> {
     let err = out.try_clone().map_err(|e| e.to_string())?;
 
     let mut cmd = Command::new(&bun);
-    cmd.arg(&script)
-        .args(["--port", &port.to_string(), "--no-open"])
+    if compiled.exists() {
+        // (--aot-program-file has to come first)
+        cmd.arg("--aot-program-file").arg(&compiled).arg("--app").arg(&app_dir);
+    } else {
+        cmd.arg(&script);
+    }
+    cmd.args(["--port", &port.to_string(), "--no-open"])
         .current_dir(&data)
         .env("DASH_DATA", &data)
         .env("DASH_DESKTOP", "1")

@@ -1,5 +1,5 @@
 // Which Bun download and which native terminal module go with each desktop build target.
-// Kept free of Bun APIs so the tests (which run in Node) can import it.
+// Kept apart from the build script so the tests can import it.
 
 export interface DesktopTarget {
   /** Rust target triple, as Tauri names the sidecar: binaries/bun-<triple>[.exe] */
@@ -35,6 +35,11 @@ export function desktopTarget(triple: string): DesktopTarget {
   }
   return { triple, ...t };
 }
+
+/** Whether the server is compiled ahead of time for this target (scripts/compile-server.ts) instead of bundled as .js:
+ *  only Bun running on the target itself can, so not when cross-building. Not on Linux either: making the AppImage
+ *  rewrites the shipped Bun with patchelf, and whether that one still runs a compiled server is untested. */
+export const compilesServer = (t: DesktopTarget, host: string): boolean => t.triple === host && t.os !== 'linux';
 
 /** The host's triple from `rustc -vV` output. */
 export function hostTriple(rustcVersion: string): string {

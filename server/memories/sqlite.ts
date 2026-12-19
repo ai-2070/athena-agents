@@ -1,7 +1,7 @@
 // Vector memory's search index: one SQLite file per project (data/projects/<id>/vector-memory-index/index.db),
 // made from the records (records.ts), so it can always be thrown away and made again. Keywords: an FTS5 table.
 // Vectors: float32 blobs, compared exactly in JS (a few milliseconds for 10,000 memories: no approximate index).
-// node:sqlite is a node: module, so it runs under Bun in the app and under Node in the tests, with no native module.
+// node:sqlite is a node: module, so it needs no native module.
 // Only live records are in it. Opened the first time a project with vector memory on needs it; each time it opens
 // it is brought in line with the records, and vectors that are missing (or from another model) are made in the
 // background.

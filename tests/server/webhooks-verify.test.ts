@@ -85,7 +85,10 @@ describe('every preset', () => {
       expect(verify(v, 'other', buf(body), headers, NOW).ok).toBe(false);
       expect(verify(v, secret, buf(body), {}, NOW)).toMatchObject({ ok: false });
       // no secret saved
-      expect(verify(v, null, buf(body), headers, NOW)).toMatchObject({ ok: false, reason: /No secret/ });
+      expect(verify(v, null, buf(body), headers, NOW)).toMatchObject({
+        ok: false,
+        reason: expect.stringMatching(/No secret/),
+      });
     });
   }
 
@@ -126,7 +129,10 @@ describe('every preset', () => {
       const v = { preset };
       const secret = preset === 'standard' ? `whsec_${Buffer.from('k').toString('base64')}` : 'k';
       const headers = signFor(v, secret, '{}', NOW);
-      expect(verify(v, secret, buf('{}'), headers, late)).toMatchObject({ ok: false, reason: /too old/ });
+      expect(verify(v, secret, buf('{}'), headers, late)).toMatchObject({
+        ok: false,
+        reason: expect.stringMatching(/too old/),
+      });
       expect(verify(v, secret, buf('{}'), headers, NOW - 6 * 60_000)).toMatchObject({ ok: false });
     }
     const linear = { preset: 'linear' as const };

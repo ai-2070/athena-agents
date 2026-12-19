@@ -1,8 +1,12 @@
 import fs from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createWorld } from '@workflow/world-local';
 import { dataPath } from '../../server/util.ts';
 import { secureWorld } from '../../runtime/eve-world/index.ts';
+
+// Bun's built-in undici has no Agent.close(), which the store calls when it closes: deliver over node:http instead.
+vi.stubEnv('WORKFLOW_NODE_HTTP', '1');
+afterAll(() => vi.unstubAllEnvs());
 
 describe('the pinned Eve local store', () => {
   it('refuses forged internal queue deliveries before parsing their bodies', async () => {

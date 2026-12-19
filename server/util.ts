@@ -8,7 +8,11 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** The server compiled ahead of time, as the desktop app runs it where it can (scripts/compile-server.ts). Its own code
+ *  has no folder on disk then (import.meta.url names one inside the program), so `--app` says where the app's is. */
+export const COMPILED = /^file:\/\/\/(\$bunfs|[A-Z]:\/~BUN)\//.test(import.meta.url);
+const appArg = COMPILED ? process.argv[process.argv.indexOf('--app') + 1] : '';
+export const ROOT = COMPILED ? path.resolve(appArg) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // tests point this at a throwaway folder
 export const DATA = process.env.DASH_DATA ? path.resolve(process.env.DASH_DATA) : path.join(ROOT, 'data');
 // The MCP bridge that agents' CLIs start. The desktop app ships the server bundled, as .js.

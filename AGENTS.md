@@ -15,10 +15,10 @@ CI also runs on Linux.
 ```powershell
 bun install
 bun run dev          # Vite hot reload for the page, server restarts on change; --no-hot: the bundle only
-bun run typecheck    # tsc for server/ and web/ (two tsconfigs)
-bun run lint         # Biome; lint:fix applies safe fixes
+bun run typecheck    # bun check for server/, web/ and runtime/eve/ (a tsconfig each)
+bun run lint         # bun lint (rules in bunfig.toml); lint:fix applies safe fixes
 bun run format       # bun fmt; format:check only reports
-bun run test         # Vitest, server + web projects
+bun run test         # bun test, through scripts/test.ts: tests/server, then tests/web
 bun run check        # typecheck + lint + format:check + test: run before you call a change done
 bun run build        # bundle web/ and its Tailwind CSS into public/dist
 bun run icons        # regenerate web/icons.ts after adding names in scripts/build-icons.ts
@@ -30,7 +30,9 @@ bun run desktop:dev  # desktop app (needs Rust); desktop:build makes installers
 bun scripts/build-desktop.ts && bun run desktop:smoke   # run the bundled server like the app does
 ```
 
-Single test file: `bunx vitest run tests/server/skills.test.ts`. CI (`.github/workflows/ci.yml`) runs typecheck, lint,
+Single test file: `bun run test tests/server/skills.test.ts` (any part of a path works; flags go to `bun test`). Plain
+`bun test` refuses to run: it would skip the throwaway data folder. In scripts, `bun lint` and `bun check` need
+`--no-script`, or they run the package.json script of that name. CI (`.github/workflows/ci.yml`) runs typecheck, lint,
 format check, test and build on ubuntu and windows, plus a desktop job (stage, smoke test, Rust check) and the skill
 scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflows/desktop.yml` builds installers.
 
@@ -78,8 +80,7 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
 - `verbatimModuleSyntax` + `erasableSyntaxOnly`: `import type` for types; no `enum`, `namespace` or constructor
   parameter properties.
 - Relative imports include the `.ts` / `.tsx` extension.
-- **Server code must also run under Node 26** (Vitest): no `Bun.*` or `bun:` APIs in `server/` or `shared/`. Scripts
-  in `scripts/` may use Bun.
+- No `Bun.*` or `bun:` APIs in `server/` or `shared/`: use the `node:` ones. Scripts in `scripts/` may use Bun.
 - Server and Eve code target ES2025 (Node 26); web stays on ES2023 for browsers. `shared/` is checked by both, so it
   keeps to ES2023 and has no DOM or Node types.
 - **A JSON route** goes in its area's contract (`shared/api/`) and `server/api/`, never `server/index.ts`; the page
@@ -91,10 +92,12 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
   names whole (never `` `bg-${x}` ``). Keep classes that code or tests look up as markers.
   `docs/internal/plans/tailwind.md` has details.
 - Comments are short and plain; explain why, not what.
-- Biome lint: silence a single finding with `// biome-ignore lint/<group>/<rule>: <why>`, never per file.
+- Lint: silence a single finding with `// eslint-disable-next-line <rule> -- <why>`, never per file.
 - Formatting is `bun fmt` (single quotes, 120 columns); run `bun run format` before committing.
-- The desktop app runs the server bundled into one file: server imports must bundle with `Bun.build` (native modules go
-  in `external`, like node-pty), files read relative to `ROOT` must be copied in `scripts/build-desktop.ts`, and the
+- The desktop app runs the server compiled to machine code (`scripts/compile-server.ts`), or bundled into one file on
+  Linux and in cross-builds. So server imports must work with both: native modules, like node-pty, are listed in
+  `external` in `scripts/build-desktop.ts` and in `scripts/compile-server.ts`; find files from `ROOT`, never
+  `import.meta`; don't replace methods of built-in objects. Files read relative to `ROOT` must be copied in `scripts/build-desktop.ts`, and the
   app folder is read-only: write under `DATA` only.
 - Large files (`web/views/station.ts`, `server/index.ts`): edit the relevant part; don't reformat unrelated code.
 - `scripts/build-eve.ts` runs Eve's build tool on Bun. From 1.11 Eve's CLI refuses Bun (for `withEve` under
@@ -139,6 +142,7 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
 
 ## Tests
 
+- Tests import from `'vitest'`, which `bun test` provides itself: there is no such package here.
 - Server tests (`tests/server/setup.ts`) point `DASH_DATA`, `HOME` and `USERPROFILE` at a throwaway folder. Never bypass
   this or touch the real `data/` or home folder.
 - Add or update tests with every behavior change: server in `tests/server`, DOM and React pieces in `tests/web`.

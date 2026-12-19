@@ -38,17 +38,17 @@
     "dev": "bun scripts/dev.ts",
     "build": "bun scripts/build-web.ts",
     "icons": "bun scripts/build-icons.ts",
-    "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.web.json && tsc -p runtime/eve/tsconfig.json",
+    "typecheck": "bun check --no-script -p tsconfig.server.json && bun check --no-script -p tsconfig.web.json && bun check --no-script -p runtime/eve/tsconfig.json",
     "eve:build": "bun scripts/build-eve.ts",
     "eve:smoke": "bun scripts/eve-smoke.ts",
     "eve:recovery": "bun scripts/eve-recovery-smoke.ts",
     "eve:integration": "bun scripts/eve-integration-smoke.ts",
-    "lint": "biome lint --error-on-warnings",
-    "lint:fix": "biome lint --write --error-on-warnings",
+    "lint": "bun lint --no-script",
+    "lint:fix": "bun lint --no-script --fix",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "bun scripts/test.ts",
+    "test:watch": "bun scripts/test.ts --watch",
     "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
@@ -56,7 +56,7 @@
     "memory:model": "bun scripts/memory-model.ts"
   },
   "engines": {
-    "bun": ">=1.4",
+    "bun": ">=1.5",
     "node": ">=26"
   },
   "dependencies": {
@@ -110,11 +110,10 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
     "@tailwindcss/node": "4.3.5",
     "@tailwindcss/oxide": "4.3.5",
     "@tauri-apps/cli": "2.13.1",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/jsdom": "30.0.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
@@ -128,8 +127,7 @@
     "simple-icons": "16.41.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.4.4",
-    "vitest": "5.1.2"
+    "vite": "8.4.4"
   },
   "patchedDependencies": {
     "eve@1.18.0": "patches/eve@1.18.0.patch"

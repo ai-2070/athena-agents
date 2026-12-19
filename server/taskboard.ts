@@ -326,7 +326,7 @@ export function rerankBoardTasks(items: unknown): void {
 }
 
 /** Changes one task in its own project and saves it; fn returns false to leave it as it was. */
-// biome-ignore lint/suspicious/noConfusingVoidType: fn may return nothing to keep the change
+// eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- fn may return nothing to keep the change
 export function editBoardTask(projectId: string, id: string, fn: (t: ProjectTask) => boolean | void): BoardTask {
   const p = projectOf(projectId);
   return withProject(p, () => {

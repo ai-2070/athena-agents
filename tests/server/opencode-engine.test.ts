@@ -246,6 +246,8 @@ vi.mock('../../server/mcp.ts', async (orig) => {
   };
 });
 
+// first, as the app loads them: the engines and this file import each other
+await import('../../server/engines/index.ts');
 const oc = await import('../../server/engines/opencode.ts');
 const { SessionGone } = await import('../../server/engines/cli.ts');
 const { newAgent } = await import('../../server/library.ts');

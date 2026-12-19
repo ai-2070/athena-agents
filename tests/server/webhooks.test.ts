@@ -220,7 +220,10 @@ describe('a webhook', () => {
     const reply = await send(tokenOf(made.address), { preset: 'github' }, 'wrong', '{}', { 'x-github-event': 'push' });
     expect(reply).toMatchObject({ status: 401, refused: true });
     expect(routineRuns.list().some((x) => x.routineId === r.id)).toBe(false);
-    expect(deliveriesOf(made.webhook.id)[0]).toMatchObject({ status: 'refused', reason: /signature is wrong/ });
+    expect(deliveriesOf(made.webhook.id)[0]).toMatchObject({
+      status: 'refused',
+      reason: expect.stringMatching(/signature is wrong/),
+    });
     expect(deliveriesOf(made.webhook.id)[0].body).toBeUndefined();
   });
 
@@ -364,11 +367,14 @@ describe('a webhook', () => {
       const secret = preset === 'standard' ? `whsec_${Buffer.from('k').toString('base64')}` : 'k';
       const made = await hooks.createWebhook({ routineId: r.id, verify: { preset }, secret });
       const d = await hooks.testWebhook(made.webhook.id);
-      expect(d, preset).toMatchObject({ status: 'skipped', reason: /test from Athena/ });
+      expect(d, preset).toMatchObject({ status: 'skipped', reason: expect.stringMatching(/test from Athena/) });
     }
     expect(routineRuns.list().some((x) => x.routineId === r.id)).toBe(false);
     const off = await hooks.createWebhook({ routineId: r.id, verify: { preset: 'none' }, enabled: false });
-    expect(await hooks.testWebhook(off.webhook.id)).toMatchObject({ status: 'refused', reason: /off/ });
+    expect(await hooks.testWebhook(off.webhook.id)).toMatchObject({
+      status: 'refused',
+      reason: expect.stringMatching(/off/),
+    });
   });
 
   it('marks deliveries whose run never started after a restart', async () => {
@@ -388,7 +394,10 @@ describe('a webhook', () => {
       routineRunId: null,
     });
     markInterruptedDeliveries();
-    expect(deliveries.get('wd_cut')).toMatchObject({ status: 'failed', reason: /closed before/ });
+    expect(deliveries.get('wd_cut')).toMatchObject({
+      status: 'failed',
+      reason: expect.stringMatching(/closed before/),
+    });
   });
 });
 

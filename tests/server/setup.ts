@@ -1,9 +1,10 @@
 // Runs before each server test file: point the dashboard at a fresh, empty data folder
 // (and a fake home for the Claude/Codex lookups), so tests never read or change your real data.
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, inject } from 'vitest';
+import { afterAll } from 'vitest';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-test-'));
 process.env.DASH_DATA = path.join(dir, 'data');
@@ -16,6 +17,9 @@ const home = path.join(dir, 'home');
 fs.mkdirSync(home, { recursive: true });
 process.env.HOME = home;
 process.env.USERPROFILE = home;
+// Bun's homedir() keeps the folder its process started with, whatever HOME says now
+os.homedir = () => home;
+syncBuiltinESMExports();
 // pi prefers this over the home folder: an inherited one would let pi's tests write your real mcp.json
 process.env.PI_CODING_AGENT_DIR = path.join(home, '.pi', 'agent');
 // likewise Claude Code's and Codex's own folders: tests that save a fake Claude Code conversation write there
@@ -30,7 +34,7 @@ const { OWNERSHIP_PORT_FIRST, OWNERSHIP_PORT_COUNT } = await import('../../serve
 const { RUN_SLOTS, SLOT_WORKERS } = await import('../lock-ports.ts');
 const pool = Number(process.env.VITEST_POOL_ID) || 1;
 const count = OWNERSHIP_PORT_COUNT / RUN_SLOTS / SLOT_WORKERS;
-const block = inject('lockSlot') * SLOT_WORKERS + ((pool - 1) % SLOT_WORKERS);
+const block = Number(process.env.DASH_TEST_LOCK_SLOT) * SLOT_WORKERS + ((pool - 1) % SLOT_WORKERS);
 process.env.DASH_TEST_LOCK_PORTS = JSON.stringify({
   dir: path.join(dir, 'lock-ports'),
   first: OWNERSHIP_PORT_FIRST + block * count,

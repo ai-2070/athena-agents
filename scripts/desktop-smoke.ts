@@ -24,7 +24,11 @@ const host = hostTriple(Bun.spawnSync(['rustc', '-vV']).stdout.toString());
 const i = process.argv.indexOf('--target');
 const t = desktopTarget(i > 0 ? process.argv[i + 1] : host);
 const bun = path.join(root, 'src-tauri', 'binaries', `bun-${t.triple}${t.exe}`);
-for (const f of [bun, path.join(app, 'server', 'index.js'), path.join(app, 'server', 'mcp-bridge.js')]) {
+// the compiled server where the build made one, as src-tauri/src/main.rs picks it
+const compiled = path.join(app, 'server', 'index.aot');
+const script = path.join(app, 'server', 'index.js');
+const serverArgs = fs.existsSync(compiled) ? ['--aot-program-file', compiled, '--app', app] : [script];
+for (const f of [bun, serverArgs.length > 1 ? compiled : script, path.join(app, 'server', 'mcp-bridge.js')]) {
   if (!fs.existsSync(f)) throw new Error(`Missing ${f}. Run: bun scripts/build-desktop.ts`);
 }
 
@@ -106,7 +110,7 @@ const isolated = {
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
 // cwd outside the repo, so nothing can be found by accident next to the sources
-const server = Bun.spawn([bun, path.join(app, 'server', 'index.js'), '--port', String(port), '--no-open'], {
+const server = Bun.spawn([bun, ...serverArgs, '--port', String(port), '--no-open'], {
   cwd: data,
   env: { ...process.env, ...isolated, DASH_DESKTOP: '1' },
   stdin: 'pipe',
@@ -229,7 +233,7 @@ try {
 
   // vector memory: on in this project, a fact kept and found through the bundled server, the index made again. With
   // the shipped model (every target but Windows on ARM) a question that shares no word with it finds it too.
-  const memoryApi = async <T>(method: string, route: string, body?: unknown): Promise<T> => {
+  const callApi = async <T>(method: string, route: string, body?: unknown): Promise<T> => {
     const r = await fetch(base + route, {
       method,
       headers,
@@ -239,15 +243,15 @@ try {
     if (!r.ok) fail(`${method} ${route} answered ${r.status}: ${j.error ?? ''}`);
     return j;
   };
-  const turnedOn = await memoryApi<VectorMemoryStatus>('PUT', '/api/vector-memory', { on: true });
+  const turnedOn = await callApi<VectorMemoryStatus>('PUT', '/api/vector-memory', { on: true });
   if (!turnedOn.on || !turnedOn.index.ready) fail(`vector memory did not turn on: ${turnedOn.index.reason ?? ''}`);
-  await memoryApi('POST', `/api/memories/${agent.id}`, {
+  await callApi('POST', `/api/memories/${agent.id}`, {
     text: 'The user indents code with tabs, never spaces.',
     category: 'preference',
   });
-  await memoryApi('POST', `/api/memories/${agent.id}`, { text: 'Paris is rainy in November.' });
+  await callApi('POST', `/api/memories/${agent.id}`, { text: 'Paris is rainy in November.' });
   const hasModel = fs.existsSync(path.join(app, 'models', 'bge-small-en-v1.5'));
-  const status = await memoryApi<VectorMemoryStatus>('GET', '/api/vector-memory');
+  const status = await callApi<VectorMemoryStatus>('GET', '/api/vector-memory');
   if (hasModel && !status.embedder.ready) fail(`the embedding model did not load: ${status.embedder.reason ?? ''}`);
   if (
     hasModel &&
@@ -256,10 +260,25 @@ try {
     fail('vector memory did not find the fact by its meaning');
   if (!(await historyTool('memory_search', { query: 'rainy Paris' })).includes('Paris'))
     fail('vector memory did not find the fact by its words');
-  await memoryApi('POST', '/api/vector-memory/index');
+  await callApi('POST', '/api/vector-memory/index');
   if (!(await historyTool('memory_search', { query: 'Paris in November' })).includes('Paris'))
     fail('vector memory lost the fact when its index was made again');
   console.log(`smoke: vector memory ok (${hasModel ? 'by meaning and by words' : 'by words only'})`);
+
+  // a terminal, through node-pty's native module: a command's output comes back over the socket
+  const terminal = await callApi<{ id: string }>('POST', '/api/terminals', {
+    kind: 'command',
+    command: bun,
+    args: ['-e', "console.log('TERMINAL_' + 'SMOKE')"],
+    cwd: home,
+  });
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/ws/term?id=${terminal.id}`, { headers: { origin: base } });
+  let shown = '';
+  socket.addEventListener('message', (e) => void (shown += String(e.data)));
+  for (let i = 0; i < 100 && !shown.includes('TERMINAL_SMOKE'); i++) await Bun.sleep(100);
+  socket.close();
+  if (!shown.includes('TERMINAL_SMOKE')) fail(`the terminal showed nothing: ${shown || '(empty)'}`);
+  console.log('smoke: terminal ok');
 
   // the bridge, as Claude Code would start it: one MCP initialize request over stdio
   const bridge = Bun.spawn([bun, path.join(app, 'server', 'mcp-bridge.js')], {
