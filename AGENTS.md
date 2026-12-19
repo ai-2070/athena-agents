@@ -72,7 +72,7 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
   `tests/server/library.test.ts`.
 - `src-tauri/`: the desktop app (Tauri 2), see `docs/desktop.md`. `scripts/build-desktop.ts` fills `src-tauri/app/`
   and `src-tauri/binaries/`.
-- `docs/internal/plans/`: review notes and plans.
+- `docs/internal/plans/`: review notes and plans. `docs/internal/RELEASE_STEPS.md`: how to make a release, step by step.
 
 ## Code rules
 

@@ -155,7 +155,8 @@ The app's version is `package.json`'s `version`.
 - **`desktop.yml`** builds installers for Windows (x64, arm64), macOS (Apple silicon, Intel) and Linux
   (x64, arm64; `.deb`, `.rpm`, and an AppImage on x64). Run it from the Actions tab to get them as artifacts.
 
-To release: set `version` in `package.json`, merge, then push a matching tag:
+To release, follow [the release steps](internal/RELEASE_STEPS.md). In short: set the version, merge, then push a
+matching tag:
 
 ```sh
 git tag v1.0.0 && git push origin v1.0.0
