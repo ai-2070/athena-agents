@@ -322,6 +322,7 @@ describe('capture', () => {
     turn(a.id, [saidBy('My salary is the reason I am looking around.'), answered('Okay.')], { chatId: chat.id });
     await catchUp();
     await memories.setProjectMemory(true);
+    clock = Date.now(); // what is said next is later than the switch, even within its millisecond
     turn(a.id, [saidBy('Use metric units in every report.'), answered('Metric it is.')], { chatId: chat.id });
     await capture.flushMemoryCapture();
     expect(asked).toHaveLength(3);
