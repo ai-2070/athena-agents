@@ -1,0 +1,45 @@
+scripts/desktop-smoke.ts
+  s_928b8d3305098a::t_932db9a8eda8bb 27-31,113
+  s_928b8d3305098a::t_e8f1e3b2afd823 236,246,248,252,254,263,268-281
+  s_928b8d3305098a::t_ebbac1aff4fe22 282
+docs/desktop.md
+  s_928b8d3305098a::t_22a146dd5474ff 47-48
+  s_928b8d3305098a::t_ce3731852ed38e 108
+  s_928b8d3305098a::t_31e18b3735bad8 20-29,122-124
+tests/server/desktop.test.ts
+  s_928b8d3305098a::t_e8f1e3b2afd823 9,64-70
+  s_928b8d3305098a::t_d81bc1a9375c34 71
+server/documents.ts
+  s_928b8d3305098a::t_13df4f60064f0c 14
+  s_928b8d3305098a::t_2126166642f992 11,316-321
+src-tauri/src/main.rs
+  s_928b8d3305098a::t_932db9a8eda8bb 261-262,264,281-282,284-287
+  s_928b8d3305098a::t_04647951dbf6a8 283
+server/util.ts
+  s_928b8d3305098a::t_2126166642f992 11-15
+scripts/build-desktop.ts
+  s_928b8d3305098a::t_932db9a8eda8bb 2,11,42-44,50,71-77,81
+  s_928b8d3305098a::t_975d4838bb5f6d 78-80,256-257,262
+scripts/compile-server.ts
+  s_928b8d3305098a::t_2126166642f992 1-41
+scripts/desktop-target.ts
+  s_928b8d3305098a::t_932db9a8eda8bb 39-42
+  s_928b8d3305098a::t_04647951dbf6a8 2
+  s_928b8d3305098a::t_e4f204b272a1bd 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "43cf068c93cc7a8c213fb26e8d9112f3b067d251",
+  "prompts": {},
+  "sessions": {
+    "s_928b8d3305098a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bee2df2-8ab8-4b75-9fb7-500256d15314",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
