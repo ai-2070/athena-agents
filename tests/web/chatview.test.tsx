@@ -1047,6 +1047,17 @@ describe('a long chat', () => {
     expect(drawn(el)).toContain('question 0');
   });
 
+  it('the floating window keeps no empty status line above the box while nothing runs', async () => {
+    chat.items = many(4);
+    const el = await open('compact');
+    await rest();
+    const status = el.querySelector<HTMLElement>('.ac-status')!;
+    expect(status.textContent).toBe('');
+    // (happy-dom draws no Tailwind: the class is what hides it while it is empty)
+    expect(status.classList.contains('empty:hidden')).toBe(true);
+    expect(status.className).not.toMatch(/min-h-/);
+  });
+
   it('a short chat draws every message, as before', async () => {
     chat.items = many(20);
     const el = await open();

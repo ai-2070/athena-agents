@@ -320,7 +320,7 @@ function AgentChatPane({
     [tui, agent?.id, agent?.model, agent?.engine, agent?.provider, agent?.effort, at],
   );
   return (
-    <div className="flex flex-col gap-3 h-full" ref={root}>
+    <div className="flex flex-col gap-2 h-full" ref={root}>
       <div className="flex items-center gap-2 pt-1">
         {hasTui(agent) ? (
           <Button

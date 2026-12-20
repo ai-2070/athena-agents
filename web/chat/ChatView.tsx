@@ -1134,7 +1134,7 @@ export function ChatView(p: ChatViewProps) {
             variant === 'mini'
               ? 'oc-mini-list flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto py-2'
               : compact
-                ? 'ac-list [mask-image:linear-gradient(to_bottom,transparent_0,#000_12px,#000_calc(100%-14px),transparent_100%)] flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pt-1 pb-2'
+                ? 'ac-list [mask-image:linear-gradient(to_bottom,transparent_0,#000_10px,#000_calc(100%-10px),transparent_100%)] flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pt-0.5 pb-1.5'
                 : 'messages'
           }
           onScroll={onScroll}
@@ -1202,7 +1202,8 @@ export function ChatView(p: ChatViewProps) {
         <div
           className={
             compact
-              ? 'min-h-5 pt-1 text-[12.5px] leading-[normal] text-dim'
+              ? // (no room kept while nothing runs: an empty line here left a band above the box)
+                'ac-status text-[12.5px] leading-[normal] text-dim empty:hidden'
               : 'status-line flex min-h-6 items-center gap-2 px-10 pt-2 text-[12.5px] leading-[normal] text-dim max-md:px-4'
           }
         >
