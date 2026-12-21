@@ -1,0 +1,19 @@
+docs/internal/RELEASE_STEPS.md
+  s_daa4581fadefc8::t_f8253f20cac5fe 3-4,25-26,80-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "16971a44b4c8bc9d29c6d9d4e98f4e64471818b1",
+  "prompts": {},
+  "sessions": {
+    "s_daa4581fadefc8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28f5e1f9-6b11-4953-b282-269f17eb303f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
