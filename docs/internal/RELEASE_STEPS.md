@@ -1,7 +1,7 @@
 # Release steps
 
-How to release Athena Agents, written for an AI agent doing it from start to finish. Last followed for 1.5.0
-(2026-12-19). `docs/desktop.md` explains how the builds, updates and signing work; this is what to do.
+How to release Athena Agents, written for an AI agent doing it from start to finish. Last followed for 1.5.2
+(2026-12-21). `docs/desktop.md` explains how the builds, updates and signing work; this is what to do.
 
 **In short:** green checks on `main` → set the version → CI green on that exact commit → push the tag → wait for the
 draft → check its files → write the notes → publish.
@@ -22,7 +22,8 @@ draft → check its files → write the notes → publish.
 
 - `gh`, signed in with write access to `ai-2070/athena-agents` (`gh auth status`).
 - The Bun version that `.github/workflows/*.yml` pin (`bun --version`), and Rust for the desktop checks.
-- A bash shell with GNU `sed` for the commands below. On Windows that is Git Bash.
+- A bash shell with `perl` for the commands below: macOS and Linux have it, and on Windows Git Bash does. (They
+  used GNU `sed` before 1.5.1, which macOS doesn't have.)
 
 ## 1. Look at where things stand
 
@@ -76,11 +77,11 @@ the Bun version pinned in the workflows, `@types/bun`, and another crate in `Car
 
 ```sh
 NEW=1.5.1     # no "v"
-sed -i -E "0,/\"version\": \"[^\"]+\"/s//\"version\": \"$NEW\"/" package.json
-sed -i -E "0,/^version = \"[^\"]+\"/s//version = \"$NEW\"/" src-tauri/Cargo.toml
-sed -i -E "/^name = \"athena-agents\"/{n;s/^version = \"[^\"]+\"/version = \"$NEW\"/}" src-tauri/Cargo.lock
-sed -i -E "s/(name: '(dashboard|athena-agents)', version: ')[^']+'/\1$NEW'/" server/mcp-bridge.ts server/mcp.ts
-sed -i -E "s#(athena-agents[:/])[0-9]+\.[0-9]+\.[0-9]+#\1$NEW#" server/reddit.ts server/webread.ts
+perl -0pi -e 's/"version": "[^"]+"/"version": "'$NEW'"/' package.json
+perl -0pi -e 's/^version = "[^"]+"/version = "'$NEW'"/m' src-tauri/Cargo.toml
+perl -0pi -e 's/(^name = "athena-agents"\nversion = ")[^"]+"/${1}'$NEW'"/m' src-tauri/Cargo.lock
+perl -pi -e "s/(name: '(dashboard|athena-agents)', version: ')[^']+'/\${1}$NEW'/" server/mcp-bridge.ts server/mcp.ts
+perl -pi -e 's#(athena-agents[:/])[0-9]+\.[0-9]+\.[0-9]+#${1}'$NEW'#' server/reddit.ts server/webread.ts
 git diff --stat                             # 7 files changed, 8 insertions(+), 8 deletions(-)
 ```
 
