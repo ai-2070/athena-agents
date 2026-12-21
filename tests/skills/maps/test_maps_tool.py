@@ -387,7 +387,9 @@ def test_public_services_are_spaced_from_the_start_of_the_run(monkeypatch, maps)
     client.call("Nominatim", f"{maps.url}/search?q=x&format=jsonv2")
     client.call("Nominatim", f"{maps.url}/search?q=y&format=jsonv2")
     first, second = (r.at for r in maps.requests)
-    assert first - module.START >= 0.39 and second - first >= 0.39
+    # Windows reads the clock in 15.6 ms steps, so a gap kept can read up to two of them short
+    least = 0.4 - max(0.01, 2 * time.get_clock_info("monotonic").resolution)
+    assert first - module.START >= least and second - first >= least
 
 
 @pytest.mark.parametrize("args", [

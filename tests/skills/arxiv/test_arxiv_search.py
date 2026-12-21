@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import ast
 import json
+import time
 from pathlib import Path
 
 SKILL = "arxiv"
 SCRIPT = "arxiv_search.py"
 # the script's waits, shortened a hundredfold when it talks to the stand-in
 API_GAP, SITE_GAP, S2_GAP = 0.03, 0.15, 0.01
+# Windows reads the clock in 15.6 ms steps, in this process and the script's: a gap kept can read up to two short
+TICKS = 2 * time.get_clock_info("monotonic").resolution
 
 
 def go(run, fake, *args, ok=True, env=None):
@@ -26,7 +29,7 @@ def one_line_error(result, *words):
 
 
 def gaps(hits):
-    return [b.at - a.at for a, b in zip(hits, hits[1:])]
+    return [b.at - a.at + TICKS for a, b in zip(hits, hits[1:])]
 
 
 # ---------------------------------------------------------------- search
