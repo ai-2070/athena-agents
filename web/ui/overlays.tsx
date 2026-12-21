@@ -92,6 +92,8 @@ function ensureHost(): void {
   const modals = document.getElementById('modal-root');
   const toastEl = document.getElementById('toasts');
   if (host && host.el.isConnected && host.modals === modals && host.toasts === toastEl) return;
+  // their timers outlive the root that drew them
+  closeToasts();
   host?.root.unmount();
   host?.el.remove();
   entries = [];
@@ -256,6 +258,11 @@ function Toasts({ container }: { container: HTMLElement | null }) {
       </Toast.Viewport>
     </Toast.Portal>
   );
+}
+
+/** Closes every toast now, with its timer (tests call it before their window goes away). */
+export function closeToasts(): void {
+  if (host) flushSync(() => toasts.close());
 }
 
 /** Shows a short note in the corner. Screen readers read it out when it appears. */

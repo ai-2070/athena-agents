@@ -1,6 +1,7 @@
 // Dialogs and toasts on Base UI, opened the plain-DOM way (modal, confirmBox, promptBox, toast).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { confirmBox, h, modal, promptBox, toast } from '../../web/core.ts';
+import { closeToasts } from '../../web/ui/overlays.tsx';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 // (the open ones: a closed one stays a moment while it animates away)
@@ -146,5 +147,17 @@ describe('toast()', () => {
     toast('two');
     await tick();
     expect(document.getElementById('toasts')!.textContent).toBe('two');
+  });
+
+  // a timer left running would fire into a page that is gone (a test file's window, an old root)
+  it('closeToasts closes every toast at once and stops their timers', async () => {
+    toast('one');
+    toast('two', 'error');
+    await tick();
+    const cleared = vi.spyOn(globalThis, 'clearTimeout');
+    closeToasts();
+    expect(cleared.mock.calls.length).toBeGreaterThanOrEqual(2);
+    cleared.mockRestore();
+    await expect.poll(() => document.getElementById('toasts')!.textContent).toBe('');
   });
 });
