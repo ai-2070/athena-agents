@@ -52,6 +52,7 @@ import { icon, logo } from './icons.ts';
 import { REPO } from '../shared/about.ts';
 import { openProjectMenu, openLauncher } from './projects.tsx';
 import { projectMark } from './projectlogo.ts';
+import { questionNews } from './questionnews.ts';
 import type { AboutInfo, AppState, EngineStatus, RunEvent, ServerEvent } from '../shared/types.ts';
 
 /** What a view gets as its third render() argument. */
@@ -367,7 +368,7 @@ async function route() {
 const drawer = document.getElementById('drawer')!;
 const drawerBody = document.getElementById('drawer-body')!;
 let seenApprovals = new Set<string>();
-let seenQuestions: Set<string> | null = null;
+const questionsNews = questionNews();
 // Questions are React cards (choices to click, a box to answer): one place kept across redraws, so typing isn't lost.
 let questionsHost: HTMLElement | null = null;
 // Cards are kept while their approval is unchanged, so a typed note or edit survives other refreshes.
@@ -381,6 +382,10 @@ function renderApprovals() {
   const count = document.getElementById('needs-count')!;
   count.textContent = String(n);
   count.className = badgeClass(n > 0);
+  const news = questionsNews(
+    state.data?.project?.id || '',
+    asked.map((q) => q.id),
+  );
   const drawn = JSON.stringify([list, state.data?.outboxPending || 0, asked.map((q) => q.id)]);
   if (drawn === drawnApprovals) return;
   drawnApprovals = drawn;
@@ -418,13 +423,12 @@ function renderApprovals() {
     toast(fresh[0].title, 'warn');
   }
   seenApprovals = new Set(list.map((a) => a.id));
-  // a new question from an agent: say so (not for the ones already there when the page opened)
-  const newQ = seenQuestions ? asked.filter((q) => !seenQuestions!.has(q.id)) : [];
+  // a new question from an agent: say so (not those waiting when the page opened, or in a project switched to)
+  const newQ = asked.filter((q) => news.includes(q.id));
   if (newQ.length && !fresh.length) {
     if (!location.hash.startsWith('#/outbox')) drawer.classList.remove('hidden');
     toast(`${newQ[0].agentName || 'An agent'} asks: ${newQ[0].question}`, 'warn');
   }
-  seenQuestions = new Set(asked.map((q) => q.id));
 }
 
 function renderRunning() {

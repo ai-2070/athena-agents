@@ -439,3 +439,85 @@ describe('dragging tabs and windows', () => {
     expect(chatWindows()).toEqual([expect.objectContaining({ tabs: ['agent:a1', 'agent:a2'], active: 'agent:a2' })]);
   });
 });
+
+describe('the chat windows of each project', () => {
+  const agent = (id: string, name: string) => ({
+    id,
+    name,
+    emoji: '🤖',
+    engine: 'eve',
+    model: 'm',
+    provider: 'custom',
+  });
+  const PROJECTS = {
+    p1: [agent('a1', 'Scout'), agent('a2', 'Writer')],
+    p2: [agent('b1', 'Planner')],
+  };
+  /** The page loads another project's state (as after a switch). */
+  const openProject = async (id: keyof typeof PROJECTS) => {
+    state.data = { ...state.data, project: { id, name: id }, agents: PROJECTS[id] } as unknown as AppState;
+    await act(async () => {
+      for (const fn of state.listeners) fn(state.data!);
+    });
+    await settle();
+  };
+  beforeEach(() => openProject('p1'));
+  afterEach(async () => {
+    // (the next tests have no project)
+    await act(async () => {
+      closeChatsForProject();
+      restoreChats('');
+    });
+  });
+
+  it('a switch puts the windows away as they were, and coming back brings them back', async () => {
+    await act(async () => void openChat('agent', 'a1'));
+    await act(async () => void openChat('agent', 'a2'));
+    await act(async () => void openChat('agent', 'a1'));
+    await settle();
+    // the Station says another project is opening before the page has its state
+    await act(async () => closeChatsForProject('p2'));
+    expect(chatWindows()).toEqual([]);
+    await openProject('p2');
+    expect(chatWindows()).toEqual([]);
+    await act(async () => void openChat('agent', 'b1'));
+    await settle();
+    await act(async () => closeChatsForProject('p1'));
+    await openProject('p1');
+    expect(chatWindows()).toEqual([expect.objectContaining({ tabs: ['agent:a1', 'agent:a2'], active: 'agent:a1' })]);
+    await act(async () => closeChatsForProject('p2'));
+    await openProject('p2');
+    expect(chatWindows()).toEqual([expect.objectContaining({ tabs: ['agent:b1'] })]);
+    expect(JSON.parse(localStorage.getItem('dash-chatwin:p1')!).wins[0].tabs).toEqual(['agent:a1', 'agent:a2']);
+  });
+
+  it('follows a switch made away from the Station too', async () => {
+    await act(async () => void openChat('agent', 'a2'));
+    await settle();
+    await openProject('p2');
+    expect(chatWindows()).toEqual([]);
+    await openProject('p1');
+    expect(chatWindows()).toEqual([expect.objectContaining({ tabs: ['agent:a2'] })]);
+  });
+
+  it('waits for the new project: state from before the switch changes nothing', async () => {
+    await act(async () => void openChat('agent', 'a1'));
+    await settle();
+    await act(async () => closeChatsForProject('p2'));
+    await openProject('p1');
+    expect(chatWindows()).toEqual([]);
+    await openProject('p2');
+    await act(async () => closeChatsForProject('p1'));
+    await openProject('p1');
+    expect(chatWindows()).toEqual([expect.objectContaining({ tabs: ['agent:a1'] })]);
+  });
+
+  it('the one save from before each project kept its own goes to the first project that saves', async () => {
+    localStorage.setItem('dash-chatwin', JSON.stringify({ wins: [{ tabs: ['agent:a2'], active: 'agent:a2' }] }));
+    await act(async () => restoreChats());
+    await settle();
+    expect(chatWindows()).toEqual([expect.objectContaining({ tabs: ['agent:a2'] })]);
+    expect(localStorage.getItem('dash-chatwin')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('dash-chatwin:p1')!).wins[0].tabs).toEqual(['agent:a2']);
+  });
+});

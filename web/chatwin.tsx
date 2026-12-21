@@ -92,10 +92,20 @@ let nextId = 1;
 let zTop = 0;
 let minSeq = 0;
 
+// Each project keeps its own windows and tabs: switching puts one project's away (as they were) and brings
+// back the other's, so coming back finds everything where you left it.
+/** The project whose windows are shown and saved ('' until one is known). */
+let owner = '';
+/** The windows were put away for a switch to this project: its own come back once the page has loaded it. */
+let awaiting = '';
+const openProjectId = () => state.data?.project?.id || '';
+const keyOf = (project: string) => (project ? `${KEY}:${project}` : KEY);
+
 /** The remembered windows (an older save held one window at the top level). */
-const load = (): SavedWindow[] => {
+const load = (project = owner): SavedWindow[] => {
   try {
-    const s: unknown = JSON.parse(localStorage.getItem(KEY) || 'null');
+    // (one save for every project, from before each kept its own: the first project to save takes it over)
+    const s: unknown = JSON.parse(localStorage.getItem(keyOf(project)) ?? localStorage.getItem(KEY) ?? 'null');
     if (!s || typeof s !== 'object') return [];
     const list = (s as { wins?: unknown }).wins;
     return Array.isArray(list) ? (list as SavedWindow[]) : [s as SavedWindow];
@@ -103,13 +113,16 @@ const load = (): SavedWindow[] => {
     return [];
   }
 };
+/** Set while windows are taken down for a switch: that must not save them as closed. */
+let quiet = false;
 const save = () => {
+  if (quiet) return;
   try {
     // windows with chats, bottom first (so they come back in the same order); a lone empty one keeps its place
     const open = wins.filter((w) => w.tabs.length);
     const list = (open.length ? open : wins.slice(0, 1)).sort((a, b) => a.z - b.z);
     localStorage.setItem(
-      KEY,
+      keyOf(owner),
       JSON.stringify({
         wins: list.map((w) => ({
           rect: w.rect,
@@ -120,6 +133,7 @@ const save = () => {
         })),
       }),
     );
+    if (owner) localStorage.removeItem(KEY);
   } catch {
     /* private window */
   }
@@ -205,8 +219,6 @@ function ensure(): void {
       </StrictMode>,
     ),
   );
-  // also drops the tab of an agent that was deleted
-  onState(() => wins.some((w) => w.tabs.length) && refreshChatTabs());
   if (!window.__teams)
     rpc.workflows
       .list()
@@ -1071,6 +1083,7 @@ function LayoutMenu({ w }: { w: Win }) {
 // Open (or focus) a chat. kind: 'team' | 'agent'. Returns the tab's chat API (focus, mention).
 // A chat already open is shown in its own window; a new one goes in the window on top.
 export function openChat(kind: ChatKind, id: string, { focus = true }: { focus?: boolean } = {}): ChatTabApi {
+  owner ||= awaiting || openProjectId();
   ensure();
   const key = `${kind}:${id}`;
   const w =
@@ -1098,9 +1111,16 @@ export function refreshChatTabs(): void {
   changed();
 }
 
-// Bring back the windows and tabs that were open last time.
-export function restoreChats(): void {
-  const saved = load().filter((s) => s.tabs?.length);
+// Bring back the windows and tabs that were open last time in this project (the open one, unless given).
+export function restoreChats(project = openProjectId()): void {
+  owner = project;
+  awaiting = '';
+  const all = load();
+  // (the window kept from another project takes this one's place and size)
+  const first = all[0];
+  if (first && wins.length === 1 && !wins[0].tabs.length)
+    Object.assign(wins[0], { rect: first.rect || wins[0].rect, min: !!first.min, max: !!first.max });
+  const saved = all.filter((s) => s.tabs?.length);
   if (!saved.length) return;
   ensure();
   saved.forEach((s, i) => {
@@ -1119,8 +1139,59 @@ export function restoreChats(): void {
   if (top?.active) activate(top, top.active);
 }
 
-export function closeChatsForProject(): void {
-  if (host) for (const w of [...wins]) closeWin(w);
+/** Takes the windows down without forgetting them: they come back with restoreChats(). */
+function putAway(): void {
+  if (!host) return;
+  quiet = true;
+  try {
+    for (const w of [...wins]) closeWin(w);
+  } finally {
+    quiet = false;
+  }
+}
+
+/**
+ * Another project is being opened (next: its id, when known): this one's windows go away as they are, and the
+ * new project's come back once the page has its agents. The teams known so far are the old project's.
+ */
+export function closeChatsForProject(next = ''): void {
+  putAway();
+  if (!next) return;
+  if (next !== owner) window.__teams = undefined;
+  awaiting = next;
+  followProject();
+}
+
+// follows a switch to another project (on any page), and drops the tab of an agent that was deleted
+onState(() => followProject() || (wins.some((w) => w.tabs.length) && refreshChatTabs()));
+
+/** The page now shows another project than the windows belong to: swap them. True if it did something. */
+function followProject(): boolean {
+  const open = openProjectId();
+  if (!open) return false;
+  if (awaiting) {
+    // (state from before the switch may still come in: wait for the new project's)
+    if (open !== awaiting) return false;
+  } else if (!owner || open === owner) {
+    owner ||= open;
+    return false;
+  } else {
+    // switched without the Station (on another page): take the old windows down here
+    putAway();
+    window.__teams = undefined;
+  }
+  restoreChats(open);
+  // the new project's teams, to name its team tabs (the Station shares them too when it loads them)
+  if (!window.__teams)
+    rpc.workflows
+      .list()
+      .then((w) => {
+        if (openProjectId() !== open) return;
+        window.__teams ||= w;
+        refreshChatTabs();
+      })
+      .catch(() => {});
+  return true;
 }
 
 /** Minimizes the maximized windows: the Station's side panel or map buttons under them were clicked. */

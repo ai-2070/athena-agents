@@ -60,6 +60,7 @@ import {
   setClaudeConnectors,
 } from './stationdata.ts';
 import type { AvailableIntegration, Headbar, MapPick, Program, TeamView } from './stationdata.ts';
+import { floorViews, pickStillThere } from './stationfloors.ts';
 import { mountStationPanel } from './stationpanel.tsx';
 import type { StationPanelApi } from './stationpanel.tsx';
 import { mountStationMenu } from './stationmenu.tsx';
@@ -1099,7 +1100,8 @@ export async function render(el: HTMLElement): Promise<void> {
     S.liveConnected = connected;
     drawFeed();
   });
-  resetView(true);
+  builtFloor = state.data?.project?.id || null;
+  if (!backToFloorView(builtFloor)) resetView(true);
   void applyStationLook();
   S.offState = onState(() => {
     if (!S) return;
@@ -1236,6 +1238,7 @@ function shareTeams(): void {
 
 export function unmount(): void {
   if (!S) return;
+  keepFloorView(builtFloor);
   S.alive = false;
   S.offState?.();
   S.offConnection?.();
@@ -4577,6 +4580,40 @@ function setFloorBusy(on: boolean): void {
   if (floorBusyTimer) clearTimeout(floorBusyTimer);
   floorBusyTimer = on ? setTimeout(() => (floorBusy = false), 8000) : null;
 }
+/** The project whose floor the map shows now (state may already name the next one while a switch is under way). */
+let builtFloor: string | null = null;
+const floorMemory = floorViews();
+// (not while a switch is under way: the map isn't that floor's yet)
+const keepFloorView = (id: string | null): void => void (S && !floorBusy && floorMemory.keep(id, S.cam, S.selected));
+/** Puts the camera, and what was picked if it is still there, back as they were on this floor. False if it wasn't seen yet. */
+function backToFloorView(id: string | null): boolean {
+  const v = floorMemory.recall(id);
+  if (!S || !v) return false;
+  Object.assign(S.cam, { az: v.az, el: v.el, zoom: v.zoom, view: v.view, goal: null });
+  S.cam.target.copy(v.target);
+  updateCamera();
+  const desks = S.desks;
+  const teams = S.branches;
+  const pick = pickStillThere(v.pick, {
+    agents: (agent) => desks.some((x) => x.agent.id === agent),
+    teams: (team) => teams.has(team),
+  });
+  if (pick && !S.selected) choose(pick, { quiet: true });
+  return true;
+}
+/** Resolves once the page's state is of this project (or after a few seconds, so a switch can't hang on it). */
+function projectLoaded(id: string): Promise<void> {
+  return new Promise((ok) => {
+    if (!id || state.data?.project?.id === id) return ok();
+    const done = () => {
+      off();
+      clearTimeout(timer);
+      ok();
+    };
+    const off = onState((d) => void (d.project?.id === id && done()));
+    const timer = setTimeout(done, 4000);
+  });
+}
 /** Lets the browser draw a frame (or a few) before going on, so heavy work lands while the map is hidden. */
 const frames = (n = 1): Promise<void> =>
   new Promise((ok) => {
@@ -4769,7 +4806,8 @@ async function openFloor(): Promise<void> {
     paintFloorPick();
     return;
   }
-  // the old floor starts leaving now; the new one comes in when the project has loaded
+  // the old floor starts leaving now (keeping where you were on it); the new one comes in when the project has loaded
+  keepFloorView(builtFloor);
   setFloorBusy(true);
   void floorSlide(
     'out',
@@ -5579,7 +5617,8 @@ function renderPanel(): void {
   S?.panelView?.update();
 }
 
-function choose(p: MapPick | null): void {
+/** quiet: just show it (coming back to a floor), without opening its chat or moving the camera. */
+function choose(p: MapPick | null, { quiet = false }: { quiet?: boolean } = {}): void {
   if (!S) return;
   S.selected = p;
   S.sceneHost?.host.select(
@@ -5606,6 +5645,20 @@ function choose(p: MapPick | null): void {
     }
     return;
   }
+  if (!quiet) showPick(p);
+  // open: slide in from the right; already open (another team or agent): a small move, not a jump
+  const wasOpen = !S.panel.classList.contains('hidden') && !S.panelClosing;
+  S.panel.getAnimations().forEach((a) => a.cancel());
+  S.panelClosing = null;
+  S.panel.classList.remove('hidden', 'closing');
+  if (wasOpen) slideIn(S.panel, { x: 14, duration: 280 });
+  else slideIn(S.panel, { x: 44, duration: 420, blur: 4 });
+  renderPanel();
+}
+
+/** Opens what was picked in a chat window and flies the camera to it. */
+function showPick(p: MapPick): void {
+  assertMounted(S);
   if (p.type === 'branch') openChat('team', p.id, { focus: false });
   if (p.type === 'agent') openChat('agent', p.id, { focus: false });
   if (p.type === 'agent') {
@@ -5617,14 +5670,6 @@ function choose(p: MapPick | null): void {
     const b = S.branches.get(p.id);
     if (b) flyTo(b.group.position.clone(), Math.max(0.9, 1.9 - b.radius * 0.08));
   } else if (p.type === 'brain') flyTo(new THREE.Vector3(), 1);
-  // open: slide in from the right; already open (another team or agent): a small move, not a jump
-  const wasOpen = !S.panel.classList.contains('hidden') && !S.panelClosing;
-  S.panel.getAnimations().forEach((a) => a.cancel());
-  S.panelClosing = null;
-  S.panel.classList.remove('hidden', 'closing');
-  if (wasOpen) slideIn(S.panel, { x: 14, duration: 280 });
-  else slideIn(S.panel, { x: 44, duration: 420, blur: 4 });
-  renderPanel();
 }
 
 // A team with these members (the lead goes if it left).
@@ -5765,11 +5810,13 @@ export function onEvent(ev: ServerEvent): void | Promise<void> {
     return;
   }
   if (ev.type === 'project') {
-    closeChatsForProject();
+    const to = String(ev.id || '');
+    // the floor being left keeps its camera, its pick and its chat windows, to find them again on coming back
+    keepFloorView(builtFloor);
+    closeChatsForProject(to);
     choose(null);
     S.shape = null;
     // the old floor slides away, the new one comes in from the other side (down the list = it rises from below)
-    const to = String(ev.id || '');
     const dir =
       floorDirection(
         (state.data?.projects || []).map((p) => p.id),
@@ -5777,14 +5824,18 @@ export function onEvent(ev: ServerEvent): void | Promise<void> {
         to,
       ) || 1;
     floorId = to || floorId;
+    builtFloor = to || builtFloor;
     setFloorBusy(true);
-    Promise.all([loadData(), floorSlide('out', dir)])
+    // (the new project's agents, at once rather than after the usual pause)
+    refreshSoon(0);
+    Promise.all([loadData(), floorSlide('out', dir), projectLoaded(to)])
       .then(async () => {
         if (!S) return;
         // (the old floor has already slid away, so the heavy part happens while nothing is visible)
         rebuild();
         drawHud();
-        resetView();
+        // as it was left, or (the first time) the whole floor, framed while it is still hidden: the view never swings
+        if (!backToFloorView(to)) resetView(true);
         // draw the new map once now (it is still hidden): the card uploads every shape and texture on its first draw, and that must not
         // happen on the first frame of the slide-in
         S.renderer.compile(S.scene, S.camera);
