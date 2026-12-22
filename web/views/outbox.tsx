@@ -16,6 +16,7 @@ import { Section, Sections } from '../ui/controls.tsx';
 import { Pill } from '../ui/marks.tsx';
 import type { PillTone } from '../ui/marks.tsx';
 import { QuestionCard } from '../questions.tsx';
+import { EmptyState } from '../emptystate.tsx';
 import { xLength, X_MAX_LENGTH } from '../../shared/xtext.ts';
 import type { AgentQuestion, OutboxPost } from '../../shared/types.ts';
 import type { GatewayChatChoice } from '../../shared/api/outbox.ts';
@@ -79,13 +80,7 @@ export function Outbox() {
       {data.accounts.x.length ? (
         <Compose accounts={data.accounts.x.map((a) => a.username)} added={() => void reload()} />
       ) : null}
-      {/* nothing waiting: the heading goes above, so the note is in the middle of the page, not of the right column */}
-      <Section
-        title={`Waiting for you (${pending.length})`}
-        headingClassName="section"
-        bare
-        className={pending.length ? '' : 'lg:grid-cols-1'}
-      >
+      <Section title={`Waiting for you (${pending.length})`} headingClassName="section" bare>
         {pending.length ? (
           <div className="flex flex-col gap-4">
             {pending.map((p) => (
@@ -93,9 +88,9 @@ export function Outbox() {
             ))}
           </div>
         ) : (
-          <div className="empty mx-auto max-w-[56ch] py-12">
-            No posts waiting. Agents with the Social tools put their drafts here.
-          </div>
+          <EmptyState icon="send" title="No posts waiting.">
+            Agents with the Social tools put their drafts here.
+          </EmptyState>
         )}
       </Section>
       {done.length ? (
@@ -130,9 +125,9 @@ function Questions() {
           ))}
         </div>
       ) : (
-        <div className="empty mx-auto max-w-[56ch] py-12">
-          No questions waiting. When an agent needs you to choose or is stuck, it asks here.
-        </div>
+        <EmptyState icon="message-circle" title="No questions waiting.">
+          When an agent needs you to choose or is stuck, it asks here.
+        </EmptyState>
       )}
       {done.length ? (
         <details className="mt-4">

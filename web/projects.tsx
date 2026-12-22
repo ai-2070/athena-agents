@@ -645,9 +645,8 @@ export async function openNewProject({
 const L_LIST = 'flex flex-col divide-y divide-line overflow-hidden rounded-box border border-line bg-panel';
 const L_ROW =
   'relative flex w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left text-ink [transition:background-color_0.15s] hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:outline-none';
-// the project open now: a short accent bar at its left edge
-const L_ROW_CUR =
-  'before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r-full before:bg-accent';
+// the project open now: a light accent tint (with its "last open" pill and accent icon)
+const L_ROW_CUR = 'bg-accent/5';
 const L_RISE = [
   'animate-[rise-in_0.25s_var(--ease-soft)_both]',
   'animate-[rise-in_0.25s_var(--ease-soft)_0.03s_both]',
@@ -662,8 +661,9 @@ const L_ICO_LOGO =
   'grid size-10 flex-none place-items-center overflow-hidden rounded-[10px] bg-ink/5 [&_.proj-logo]:rounded-[8px]';
 const L_NAME = 'flex min-w-0 items-center gap-2 text-[14px] font-semibold';
 const L_META =
-  'mt-1 flex min-w-0 items-center gap-x-3 text-[12px] text-dim *:inline-flex *:flex-none *:items-center *:gap-1';
-const L_PATH = 'min-w-0 flex-1! truncate font-mono text-[11px] text-faint';
+  'mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-dim *:inline-flex *:flex-none *:items-center *:gap-1';
+// (a block, so a long path ends in …; it takes a line of its own when there is little room beside the counts)
+const L_PATH = 'block! min-w-0 flex-[1_1_10rem]! truncate font-mono text-[11px] text-faint';
 const L_HEAD = 'flex items-baseline justify-between gap-3 px-1 text-[12.5px] font-medium text-dim';
 
 /** A project's logo or its folder / GitHub mark, drawn by the plain-DOM projectMark(). */
@@ -760,7 +760,8 @@ function LauncherWindow({ o, close }: { o: StartScreen; close: () => void }) {
           </div>
           <Icon name="chevron-right" size={16} className="flex-none text-faint" />
         </button>
-        <div className="absolute top-1/2 right-10 flex -translate-y-1/2 gap-1 rounded-ctl bg-panel-2 pl-2 opacity-0 [transition:opacity_0.15s] group-hover:opacity-100 focus-within:opacity-100">
+        {/* shown on pointing or focus; a touch screen can't point, so there they sit under the row */}
+        <div className="absolute top-1/2 right-10 flex -translate-y-1/2 gap-1 rounded-ctl bg-panel-2 pl-2 opacity-0 [transition:opacity_0.15s] group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:translate-y-0 [@media(hover:none)]:justify-end [@media(hover:none)]:rounded-none [@media(hover:none)]:bg-transparent [@media(hover:none)]:px-4 [@media(hover:none)]:pb-2 [@media(hover:none)]:opacity-100">
           {act('pencil', 'Rename', renameProject)}
           {act('copy', 'Clone', cloneProject)}
           {act('trash-2', 'Delete', deleteProject, true)}
@@ -771,7 +772,7 @@ function LauncherWindow({ o, close }: { o: StartScreen; close: () => void }) {
   return (
     <>
       <div className="modal-body">
-        <div className="launcher flex min-w-[min(620px,86vw)] flex-col gap-5">
+        <div className="launcher flex min-w-0 flex-col gap-5">
           <div className="flex flex-wrap items-center gap-3">
             <p className="m-0 min-w-0 flex-1 basis-64 text-[13px] leading-normal text-dim">
               Pick a project to load it. Each one keeps its own agents, teams and chats, saved into its folder.

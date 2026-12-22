@@ -35,6 +35,7 @@ const prog = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 let progs: ReturnType<typeof prog>[];
+let apps: { name: string; shortcut: string; folder: string }[];
 let requests: { method: string; url: string; body: unknown }[];
 let el: HTMLElement;
 
@@ -46,17 +47,17 @@ beforeEach(() => {
     prog('ffmpeg', { category: 'dev', cli: true, version: null, exe: null, actions: [] }),
     prog('premiere', { installed: false }),
   ];
+  apps = [
+    { name: 'Notepad', shortcut: 'n.lnk', folder: 'Accessories' },
+    { name: 'Paint', shortcut: 'p.lnk', folder: '' },
+  ];
   requests = [];
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method || 'GET';
     requests.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : null });
     const json = (v: unknown) => new Response(JSON.stringify(v));
-    if (url.startsWith('/api/programs/all'))
-      return json([
-        { name: 'Notepad', shortcut: 'n.lnk', folder: 'Accessories' },
-        { name: 'Paint', shortcut: 'p.lnk', folder: '' },
-      ]);
+    if (url.startsWith('/api/programs/all')) return json(apps);
     if (url.startsWith('/api/programs/launch')) return json({ message: 'Starting it' });
     if (url.startsWith('/api/programs')) return json(progs);
     if (url === '/api/comfyui')
@@ -107,7 +108,7 @@ describe('the Programs tab', () => {
       'Not found',
       'All apps (Start Menu)',
     ]);
-    expect(el.textContent).toContain('Premiere Set custom paths in Settings.');
+    expect(el.textContent).toContain('Premiere. Set custom paths in Settings.');
   });
 
   it('shows "starting…" after Start until the server says it is running', async () => {
@@ -136,6 +137,13 @@ describe('the Programs tab', () => {
     await act(async () => btn(el.querySelector('.prog-apps')!, 'Start').click());
     await settle();
     expect(requests.find((r) => r.url === '/api/programs/launch')!.body).toEqual({ program: 'Notepad' });
+  });
+
+  it('says so, with no search box, where there is no Start Menu', async () => {
+    apps = [];
+    await open();
+    expect(el.textContent).toContain('No Start Menu apps on this computer.');
+    expect(el.querySelector('input[aria-label="Search the Start Menu apps"]')).toBeNull();
   });
 
   it('runs a ComfyUI workflow with a prompt and shows the images as buttons', async () => {

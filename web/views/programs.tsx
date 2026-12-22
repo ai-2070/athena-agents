@@ -5,7 +5,7 @@ import { Plate } from '../ui/surface.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { attempt, lightbox, toast, navigate } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
-import { Field, Row, SearchBox, Section } from '../ui/controls.tsx';
+import { Field, PanelNote, Row, SearchBox, Section } from '../ui/controls.tsx';
 import { reactPage, useServerEvents, DomNode } from '../ui/react.tsx';
 import { SelectControl } from '../ui/select.tsx';
 import type { ComfyQueueStatus, Program, StartMenuApp } from '../../shared/types.ts';
@@ -144,6 +144,7 @@ export function ProgramsTab() {
     // already open: no "programs" event will come to clear "starting…"
     if (r && !p.running) setStarting((s) => new Set(s).add(p.id));
   };
+  const missing = progs.filter((p) => !p.installed).map((p) => p.name);
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -185,7 +186,7 @@ export function ProgramsTab() {
                     }
                   >
                     {p.actions.includes('launch') || (!p.cli && p.exe) ? (
-                      <Button size="small" onClick={() => void start(p)}>
+                      <Button variant="ghost" size="small" onClick={() => void start(p)}>
                         Start
                       </Button>
                     ) : null}
@@ -208,11 +209,8 @@ export function ProgramsTab() {
       })}
       <Section className="mt-10" headingClassName="section" title="Not found">
         <div className="px-5 py-4 text-[13px] leading-normal text-dim">
-          {progs
-            .filter((p) => !p.installed)
-            .map((p) => p.name)
-            .join(', ') || 'Everything in the catalog was found.'}{' '}
-          Set custom paths in Settings.
+          {missing.length ? `${missing.join(', ')}.` : 'Everything in the catalog was found.'} Set custom paths in
+          Settings.
         </div>
       </Section>
       <Section className="mt-10" headingClassName="section" title="All apps (Start Menu)">
@@ -234,6 +232,7 @@ function AllApps() {
     [],
   );
   if (!apps) return null;
+  if (!apps.length) return <PanelNote>No Start Menu apps on this computer.</PanelNote>;
   const ql = query.toLowerCase();
   const shown = apps
     .filter((a) => !ql || a.name.toLowerCase().includes(ql) || a.folder.toLowerCase().includes(ql))
@@ -250,6 +249,7 @@ function AllApps() {
         />
       </div>
       <div className="divide-y divide-line border-t border-line">
+        {!shown.length ? <PanelNote>{`No app matches "${query.trim()}".`}</PanelNote> : null}
         {shown.map((a) => (
           <Row
             key={a.shortcut || a.name}

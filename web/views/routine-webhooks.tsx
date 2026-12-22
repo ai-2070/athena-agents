@@ -98,7 +98,7 @@ function CopyBox({ label, value }: { label: string; value: string }) {
     <div className="flex flex-col gap-1.5">
       <span className="text-[12.5px] font-medium text-dim">{label}</span>
       <div className="flex items-center gap-2 rounded-ctl border border-line bg-panel-2 py-1.5 pr-1.5 pl-3">
-        <code className="min-w-0 flex-1 font-mono text-[12px] leading-[normal] font-normal wrap-anywhere text-ink">
+        <code className="min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-[12px] leading-[normal] font-normal wrap-anywhere text-ink">
           {value}
         </code>
         <IconButton
@@ -505,8 +505,10 @@ function WebhookRow({ h, routineName }: { h: WebhookListing; routineName: string
     <li className="webhook-row flex flex-col gap-3 rounded-box border border-line bg-panel-2/40 px-4 py-3.5">
       <div className="flex flex-wrap items-center gap-3">
         <Dot tone={h.enabled ? 'on' : 'off'} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] font-semibold text-ink">{h.name}</div>
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="truncate text-[13.5px] font-semibold text-ink" title={h.name}>
+            {h.name}
+          </div>
           <div className="text-[12.5px] text-dim">
             {presetName(h.verify.preset)} · address …{h.addressHint}
             {h.events.length ? ` · ${h.events.join(', ')}` : ''}

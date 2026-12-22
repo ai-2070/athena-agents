@@ -3,6 +3,7 @@
 import { Plate } from '../ui/surface.tsx';
 import { FormSection } from '../ui/formsection.tsx';
 import { Button, ButtonLink } from '../ui/button.tsx';
+import { EmptyState } from '../emptystate.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { md, attempt, navigate, confirmBox, ago, state, toast } from '../core.ts';
@@ -196,17 +197,19 @@ function RoutinesList() {
           ))}
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-3 py-12 text-center">
-          <p className="m-0 text-dim">No routines yet.</p>
-          <p className="hint m-0 max-w-130">
-            Example: "Every morning, @Researcher finds the 3 biggest AI stories, then @Content Team turns them into a
-            post using @Brand voice."
-          </p>
-          <Button onClick={() => void create()}>
-            <Icon name="plus" size={14} />
-            Write your first routine
-          </Button>
-        </div>
+        <EmptyState
+          icon="repeat"
+          title="No routines yet."
+          action={
+            <Button onClick={() => void create()}>
+              <Icon name="plus" size={14} />
+              Write your first routine
+            </Button>
+          }
+        >
+          Example: "Every morning, @Researcher finds the 3 biggest AI stories, then @Content Team turns them into a post
+          using @Brand voice."
+        </EmptyState>
       )}
     </>
   );
@@ -279,6 +282,7 @@ function RoutineCard({ r, teams }: { r: RoutineListing; teams: TeamListing[] }) 
       )}
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
         <Button
+          variant="ghost"
           size="small"
           disabled={running || !on}
           title={on ? undefined : 'Switch the routine on to run it'}

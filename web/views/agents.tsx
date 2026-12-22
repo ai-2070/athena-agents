@@ -26,9 +26,7 @@ import { defaultModelForEngine } from '../../shared/modeldefaults.ts';
 import { EFFORT_NAMES, effortFor, effortLevels } from '../../shared/effort.ts';
 import { copiesWarning, mcpOptions } from '../mcpcopies.ts';
 import {
-  CATEGORY_COLORS,
   ENGINE_NAMES,
-  OTHER_COLOR,
   agentCategory,
   agentModel,
   categorySlices,
@@ -86,35 +84,29 @@ interface ChartPick {
   kind: 'category' | 'model' | 'engine';
   slice: Slice;
 }
-/** The small caption over a figure or a chart. */
-const CAPTION = 'text-[12.5px] leading-none font-medium text-dim';
+/** The small caption before a breakdown. */
+const CAPTION = 'flex-none py-1.5 text-[12.5px] leading-none font-medium text-faint';
+/** One entry of a breakdown: a click shows only its agents. */
+const PICKER =
+  'inline-flex cursor-pointer items-center gap-2 rounded-ctl px-2 py-1.5 text-[13px] leading-none text-ink transition-[background,opacity] duration-150 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent';
 
-/** One number of the overview: what it counts, the figure. live: something is going on (a pulsing dot). */
-function StatTile({
-  icon,
-  label,
+/** One number of the overview: the figure, then what it counts. live: something is going on (a pulsing dot). */
+function Figure({
   value,
+  label,
   live = false,
   valueClass = '',
 }: {
-  icon: string;
-  label: string;
   value: number;
+  label: string;
   live?: boolean;
   valueClass?: string;
 }) {
   return (
-    <Plate className="rounded-box px-5 py-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className={`${CAPTION} truncate`}>{label}</span>
-        {live ? <Dot tone="busy" /> : <Icon name={icon} size={15} className="text-faint" />}
-      </div>
-      <b
-        className={`${valueClass} mt-3.5 block text-[28px] leading-none font-semibold tracking-tight text-ink tabular-nums`}
-      >
-        {value}
-      </b>
-    </Plate>
+    <span className="inline-flex items-center gap-1.5">
+      {live ? <Dot tone="busy" /> : null}
+      <b className={`${valueClass} font-semibold text-ink tabular-nums`}>{value}</b> {label}
+    </span>
   );
 }
 
@@ -134,9 +126,8 @@ function AgentsOverview({
   const total = agents.length;
   const cats = categorySlices(agents);
   const models = modelSlices(agents, d.settings.defaults);
-  // the model bars are measured against the biggest one
-  const topModel = Math.max(1, ...models.map((m) => m.count));
   const kinds = new Set(agents.map((a) => agentCategory(a).id)).size;
+  const modelCount = new Set(agents.map((a) => agentModel(a, d.settings.defaults).id)).size;
   const working = agents.filter((a) => isRunning(a.id)).length;
   const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
   const toggle = (kind: ChartPick['kind'], slice: Slice) =>
@@ -147,69 +138,62 @@ function AgentsOverview({
   const shown = cats.find((s) => s.id === hot);
   const before = shown ? cats.slice(0, cats.indexOf(shown)).reduce((n, s) => n + s.count, 0) : 0;
   return (
-    <section className="agents-overview mb-8 flex flex-col gap-4" aria-label="Your agents at a glance">
-      <div className="grid grid-cols-4 gap-4 max-lg:grid-cols-2">
-        <StatTile icon="bot" label="Agents" value={total} valueClass="agents-total" />
-        <StatTile icon="radio" label="Working now" value={working} live={working > 0} />
-        <StatTile icon="layout-grid" label={kinds === 1 ? 'Category' : 'Categories'} value={kinds} />
-        <StatTile
-          icon="cpu"
-          label="Models"
-          value={new Set(agents.map((a) => agentModel(a, d.settings.defaults).id)).size}
-        />
-      </div>
-      <Plate className="panel grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-x-12 gap-y-8 max-lg:grid-cols-1">
-        <div className="min-w-0">
-          <div className={`${CAPTION} mb-4`}>By category</div>
-          <div className="relative">
-            <div className="agents-cat-bar flex h-2.5 gap-0.5" onMouseLeave={() => setHot(null)}>
-              {cats.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={`h-full min-w-1 cursor-pointer transition-opacity duration-150 first:rounded-l-full last:rounded-r-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${catFocus && catFocus !== s.id ? 'opacity-30' : ''}`}
-                  style={{ flexGrow: s.count, flexBasis: 0, background: s.color }}
-                  aria-label={`${s.label}: ${s.count} of ${total} agents`}
-                  aria-pressed={picked('category', s)}
-                  onMouseEnter={() => setHot(s.id)}
-                  onFocus={() => setHot(s.id)}
-                  onBlur={() => setHot(null)}
-                  onClick={() => toggle('category', s)}
-                />
-              ))}
-            </div>
-            {shown ? (
-              <div
-                className="glass pointer-events-none absolute bottom-full z-10 mb-3 -translate-x-1/2 rounded-ctl px-3 py-2 text-[12.5px] leading-[1.4] whitespace-nowrap"
-                style={{ left: `${((before + shown.count / 2) / total) * 100}%` }}
-                role="tooltip"
-              >
-                <b className="text-ink">{shown.label}</b>
-                <span className="text-dim tabular-nums">{`  ${shown.count} · ${pct(shown.count)}`}</span>
-                {shown.rest ? (
-                  <div className="max-w-70 whitespace-normal text-dim">
-                    {shown.rest.map((r) => `${r.label} ${r.count}`).join(', ')}
-                  </div>
-                ) : null}
+    <section className="agents-overview mb-5 flex flex-col gap-2.5" aria-label="Your agents at a glance">
+      <p className="m-0 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-dim">
+        <Figure value={total} label={total === 1 ? 'agent' : 'agents'} valueClass="agents-total" />
+        <Figure value={working} label="working now" live={working > 0} />
+        <Figure value={kinds} label={kinds === 1 ? 'category' : 'categories'} />
+        <Figure value={modelCount} label={modelCount === 1 ? 'model' : 'models'} />
+      </p>
+      <div className="relative">
+        <div className="agents-cat-bar flex h-1.5 gap-0.5" onMouseLeave={() => setHot(null)}>
+          {cats.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              // (the bar is thin: the area you can click reaches past it)
+              className={`relative h-full min-w-1 cursor-pointer transition-opacity duration-150 after:absolute after:inset-x-0 after:-inset-y-1.5 first:rounded-l-full last:rounded-r-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${catFocus && catFocus !== s.id ? 'opacity-30' : ''}`}
+              style={{ flexGrow: s.count, flexBasis: 0, background: s.color }}
+              aria-label={`${s.label}: ${s.count} of ${total} agents`}
+              aria-pressed={picked('category', s)}
+              onMouseEnter={() => setHot(s.id)}
+              onFocus={() => setHot(s.id)}
+              onBlur={() => setHot(null)}
+              onClick={() => toggle('category', s)}
+            />
+          ))}
+        </div>
+        {shown ? (
+          <div
+            className="glass pointer-events-none absolute bottom-full z-10 mb-3 -translate-x-1/2 rounded-ctl px-3 py-2 text-[12.5px] leading-[1.4] whitespace-nowrap"
+            style={{ left: `${((before + shown.count / 2) / total) * 100}%` }}
+            role="tooltip"
+          >
+            <b className="text-ink">{shown.label}</b>
+            <span className="text-dim tabular-nums">{`  ${shown.count} · ${pct(shown.count)}`}</span>
+            {shown.rest ? (
+              <div className="max-w-70 whitespace-normal text-dim">
+                {shown.rest.map((r) => `${r.label} ${r.count}`).join(', ')}
               </div>
             ) : null}
           </div>
-          <ul className="agents-cat-legend mt-4 -ml-2 flex flex-wrap gap-x-1 gap-y-1">
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-1">
+        <div className="flex min-w-0 items-start gap-2">
+          <span className={CAPTION}>By category</span>
+          <ul className="agents-cat-legend flex min-w-0 flex-wrap gap-1">
             {cats.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-ctl px-2 py-1.5 text-[13px] leading-none text-ink transition-[background,opacity] duration-150 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent ${catFocus && catFocus !== s.id ? 'opacity-45' : ''} ${picked('category', s) ? 'bg-ink/7' : ''}`}
+                  className={`${PICKER} ${catFocus && catFocus !== s.id ? 'opacity-45' : ''} ${picked('category', s) ? 'bg-ink/7' : ''}`}
                   aria-pressed={picked('category', s)}
                   onMouseEnter={() => setHot(s.id)}
                   onMouseLeave={() => setHot(null)}
                   onClick={() => toggle('category', s)}
                 >
-                  <span
-                    className="size-2.5 flex-none rounded-full"
-                    style={{ background: s.color }}
-                    aria-hidden="true"
-                  />
+                  <span className="size-2 flex-none rounded-full" style={{ background: s.color }} aria-hidden="true" />
                   {s.label}
                   <span className="text-[12px] text-dim tabular-nums">{s.count}</span>
                 </button>
@@ -217,14 +201,14 @@ function AgentsOverview({
             ))}
           </ul>
         </div>
-        <div className="min-w-0">
-          <div className={`${CAPTION} mb-3`}>By model</div>
-          <ul className="agents-models -mx-2 flex flex-col">
-            {models.map((m, i) => (
+        <div className="flex min-w-0 items-start gap-2">
+          <span className={CAPTION}>By model</span>
+          <ul className="agents-models flex min-w-0 flex-wrap gap-1">
+            {models.map((m) => (
               <li key={m.id}>
                 <button
                   type="button"
-                  className={`group grid w-full cursor-pointer grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_1.5rem] items-center gap-3 rounded-ctl px-2 py-2 text-left transition-[background,opacity] duration-150 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-accent ${pick?.kind === 'model' && !picked('model', m) ? 'opacity-45' : ''} ${picked('model', m) ? 'bg-ink/7' : ''}`}
+                  className={`${PICKER} ${pick?.kind === 'model' && !picked('model', m) ? 'opacity-45' : ''} ${picked('model', m) ? 'bg-ink/7' : ''}`}
                   title={
                     m.rest ? m.rest.map((r) => `${r.label} (${r.sub}) ${r.count}`).join('\n') : `${m.label} · ${m.sub}`
                   }
@@ -232,27 +216,15 @@ function AgentsOverview({
                   aria-pressed={picked('model', m)}
                   onClick={() => toggle('model', m)}
                 >
-                  <span className="min-w-0 truncate text-[13px] leading-[1.3]">
-                    <span className="text-ink">{m.label}</span>
-                    <span className="ml-2 text-[12px] text-faint">{m.rest ? `${m.rest.length} more` : m.sub}</span>
-                  </span>
-                  <span className="h-1.5 overflow-hidden rounded-full bg-panel-2" aria-hidden="true">
-                    {/* (each model in its own colour from the same six as the categories) */}
-                    <span
-                      className="block h-full rounded-full opacity-85 transition-opacity duration-150 group-hover:opacity-100"
-                      style={{
-                        width: `${(m.count / topModel) * 100}%`,
-                        background: m.id === 'other' ? OTHER_COLOR : CATEGORY_COLORS[i % CATEGORY_COLORS.length],
-                      }}
-                    />
-                  </span>
-                  <span className="text-right text-[12.5px] text-dim tabular-nums">{m.count}</span>
+                  {m.label}
+                  <span className="text-[12px] text-faint">{m.rest ? `${m.rest.length} more` : m.sub}</span>
+                  <span className="text-[12px] text-dim tabular-nums">{m.count}</span>
                 </button>
               </li>
             ))}
           </ul>
         </div>
-      </Plate>
+      </div>
     </section>
   );
 }
@@ -297,10 +269,9 @@ function AgentsList() {
   };
   return (
     <>
-      {d.agents.length > 1 ? <AgentsOverview agents={d.agents} d={d} pick={pick} setPick={setPick} /> : null}
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
         <SearchBox
-          className="w-[min(360px,100%)]"
+          className="max-w-90 min-w-48 flex-1"
           label="Search agents"
           placeholder="Search agents"
           value={filter}
@@ -321,29 +292,45 @@ function AgentsList() {
             <span aria-hidden="true">✕</span>
           </button>
         ) : null}
-        <div className="ml-auto flex flex-wrap items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-3 max-sm:ml-0 max-sm:w-full max-sm:gap-2">
           <DomNode as="span" make={() => deletedButton(['agent', 'team'], () => refreshSoon(0))} deps={[]} />
           <ButtonLink variant="ghost" href="#/library">
             <Icon name="store" size={14} />
             Hire from Agent library
           </ButtonLink>
-          <Button onClick={() => void create()}>
+          <Button className="max-sm:grow" onClick={() => void create()}>
             <Icon name="plus" size={14} />
             New agent
           </Button>
         </div>
       </div>
+      {d.agents.length > 1 ? <AgentsOverview agents={d.agents} d={d} pick={pick} setPick={setPick} /> : null}
       {shown.length ? (
         <div className="cards">
           {shown.map((a) => (
-            <Plate key={a.id} className="card hover:shadow-none agent-card gap-4">
-              <div className="card-top">
-                <Avatar agent={a} lg />
+            <Plate key={a.id} className="card hover:shadow-none agent-card">
+              <div className="card-top items-center [&_.avatar]:size-10 [&_.avatar]:rounded-[10px] [&_.avatar]:text-[20px]">
+                <Avatar agent={a} />
                 <div className="min-w-0 flex-1">
-                  <div className="card-title pr-16 text-[15.5px]">{a.name}</div>
-                  <div className="card-sub mt-1 text-[13px]">{a.specialty || a.description || 'No specialty yet'}</div>
+                  <div className={`card-title text-[15px] ${isRunning(a.id) ? 'pr-20' : a.pinned ? 'pr-6' : ''}`}>
+                    {a.name}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-dim">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon name="cpu" size={12} />
+                      {engineLabel(a)}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon
+                        name={a.autonomy === 'full' ? 'zap' : a.autonomy === 'ask' ? 'hand' : 'shield-check'}
+                        size={12}
+                      />
+                      {a.autonomy === 'full' ? 'full autonomy' : a.autonomy === 'ask' ? 'asks first' : 'auto'}
+                    </span>
+                  </div>
                 </div>
               </div>
+              <div className="card-sub text-[13px]">{a.specialty || a.description || 'No specialty yet'}</div>
               {isRunning(a.id) ? (
                 <Pill tone="warn" className="corner items-center">
                   <Dot tone="busy" />
@@ -354,31 +341,18 @@ function AgentsList() {
                   ★
                 </span>
               ) : null}
-              <div className="flex flex-wrap items-center gap-2">
-                <Pill className="inline-flex items-center gap-1.5">
-                  <Icon name="cpu" size={11} />
-                  {engineLabel(a)}
-                </Pill>
-                <Pill className="inline-flex items-center gap-1.5">
-                  <Icon
-                    name={a.autonomy === 'full' ? 'zap' : a.autonomy === 'ask' ? 'hand' : 'shield-check'}
-                    size={11}
-                  />
-                  {a.autonomy === 'full' ? 'full autonomy' : a.autonomy === 'ask' ? 'asks first' : 'auto'}
-                </Pill>
-              </div>
               <div className="card-foot border-t border-line pt-4">
-                <ButtonLink size="small" href={`#/agents/${a.id}`}>
+                <ButtonLink variant="ghost" size="small" href={`#/agents/${a.id}`}>
                   <Icon name="message-square" size={13} />
                   Chat
                 </ButtonLink>
-                <ButtonLink variant="ghost" size="small" href={`#/agents/${a.id}/edit`}>
+                <ButtonLink variant="plain" size="small" href={`#/agents/${a.id}/edit`}>
                   <Icon name="pencil" size={13} />
                   Edit
                 </ButtonLink>
                 {a.engine !== 'eve' ? (
                   <Button
-                    variant="ghost"
+                    variant="plain"
                     size="small"
                     className="ml-auto"
                     title="Open a terminal for this agent"
@@ -436,7 +410,7 @@ const partId = (id: string) => `agent-part-${id}`;
 
 /** A choice tile (an engine, an autonomy level): its icon over its name, lit when picked. */
 const TILE =
-  'relative flex min-w-0 cursor-pointer flex-col items-start gap-2.5 rounded-box border border-line bg-panel/60 p-3 text-left text-dim [transition:border-color_0.15s,background-color_0.15s,color_0.15s,box-shadow_0.15s] hover:border-line-2 hover:bg-panel-2 hover:text-ink aria-checked:border-accent aria-checked:bg-accent/8 aria-checked:text-ink aria-checked:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)]';
+  'relative flex min-w-0 cursor-pointer gap-2.5 rounded-box border border-line bg-panel/60 text-left text-dim [transition:border-color_0.15s,background-color_0.15s,color_0.15s,box-shadow_0.15s] hover:border-line-2 hover:bg-panel-2 hover:text-ink aria-checked:border-accent aria-checked:bg-accent/8 aria-checked:text-ink aria-checked:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)]';
 const TILE_ICON =
   'grid size-8 flex-none place-items-center rounded-[9px] border border-line bg-panel-2 text-dim [[aria-checked=true]_&]:border-accent/40 [[aria-checked=true]_&]:bg-accent/12 [[aria-checked=true]_&]:text-accent';
 /** A part of the page: one surface, its sections split by hairlines. */
@@ -645,21 +619,25 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
     <div className="mx-auto max-w-6xl">
       {/* the agent at the top, with Chat and Save: it stays in view on this long page */}
       {/* (just under the app's own top bar, which is sticky too and 3.5rem tall) */}
-      <div className="sticky top-14 z-10 -mx-3 mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line px-3 py-3 backdrop-blur-md">
+      <div className="sticky top-14 z-10 -mx-3 mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line bg-bg/85 px-3 py-3 backdrop-blur-md max-sm:gap-x-2 max-sm:gap-y-2">
         <ButtonLink variant="ghost" size="small" href="#/agents">
-          ← Agents
+          ← <span className="max-sm:sr-only">Agents</span>
         </ButtonLink>
-        <div className="flex min-w-0 flex-1 items-center gap-3 [&_.avatar]:size-10 [&_.avatar]:rounded-[11px] [&_.avatar]:text-[20px]">
+        {/* (on a phone the name takes the picture's room: it is in Identity just below) */}
+        <div className="flex min-w-0 flex-1 items-center gap-3 [&_.avatar]:size-10 [&_.avatar]:rounded-[11px] [&_.avatar]:text-[20px] max-sm:[&_.avatar]:hidden">
           <Avatar agent={face} />
           <div className="min-w-0">
-            <h1 className="m-0 truncate text-[18px] leading-tight font-semibold text-ink">
+            <h1 className="m-0 truncate text-[18px] leading-tight font-semibold text-ink max-sm:text-[16px]">
               {a.name.trim() || 'Agent'}
             </h1>
             <p className="m-0 mt-0.5 truncate text-[12.5px] text-dim">{`Edit agent · ${engineLabel(a)}${a.model ? ` · ${a.model}` : ''}`}</p>
           </div>
         </div>
         {dirty ? (
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] text-dim" role="status">
+          <span
+            className="inline-flex items-center gap-1.5 text-[12.5px] text-dim max-sm:order-last max-sm:basis-full"
+            role="status"
+          >
             <Dot tone="warn" />
             Not saved yet
           </span>
@@ -761,7 +739,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                     role="radio"
                     aria-checked={a.engine === e.id}
                     title={e.description}
-                    className={TILE}
+                    className={`${TILE} items-center p-2.5`}
                     onClick={() => a.engine !== e.id && pickEngine(e.id)}
                   >
                     <span className={TILE_ICON}>
@@ -804,7 +782,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                       type="button"
                       role="radio"
                       aria-checked={(a.autonomy || 'auto') === o.value}
-                      className={TILE}
+                      className={`${TILE} flex-col items-start p-3 max-sm:flex-row`}
                       onClick={() => set('autonomy', o.value)}
                     >
                       <span className={TILE_ICON}>

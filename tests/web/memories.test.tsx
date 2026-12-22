@@ -196,6 +196,23 @@ describe('the Memories list', () => {
     expect(texts(el)).toContain('The client is called Northwind Traders.');
   });
 
+  it('adds a memory as the kind you pick', async () => {
+    const el = mount(<MemoriesPanel owner="a1" />);
+    await tick();
+    flushSync(() => el.querySelector<HTMLButtonElement>('[aria-label="Kind"]')!.click());
+    await tick();
+    const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (o) => o.textContent?.trim() === 'Decision',
+    )!;
+    flushSync(() => option.click());
+    await tick();
+    const box = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="A new memory"]')!;
+    type(box, 'We ship on Fridays.');
+    enter(box);
+    await tick();
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ text: 'We ship on Fridays.', category: 'decision' });
+  });
+
   it('adds nothing on Enter while a word is still being composed', async () => {
     const el = mount(<MemoriesPanel owner="a1" />);
     await tick();

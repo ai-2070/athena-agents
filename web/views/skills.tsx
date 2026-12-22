@@ -2,7 +2,7 @@
 // per agent, per team (every member while it works for the team) or per project (every agent).
 // The Brain has skills too: it follows them in every turn (Self-improvement: it records workflows itself).
 import { Plate } from '../ui/surface.tsx';
-import { Button } from '../ui/button.tsx';
+import { Button, IconButton } from '../ui/button.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
@@ -26,6 +26,11 @@ interface SkillsData {
 
 // kept while you move around the app, as before
 let lastQuery = '';
+
+/** Who gets skills without being given them one by one: a row each, its name beside its skills. */
+const SCOPE =
+  'grid grid-cols-[minmax(0,17rem)_minmax(0,1fr)] items-start gap-x-6 gap-y-3 px-5 py-4 max-md:grid-cols-1 max-sm:px-4';
+const SCOPE_TITLE = 'm-0 flex items-center gap-2 text-[14px] leading-[1.3] font-semibold';
 
 const brainList = (d: AppState): string[] => d.settings?.brainSkills || [];
 /** Adds the skill to a list, or takes it out when it is there. */
@@ -95,71 +100,76 @@ function SkillsPage({ open }: { open?: string }) {
         checklist, a research method. Give them to one agent, to a team, or to the whole project. Agents open a skill
         when the task matches it.
       </p>
-      <div className="flex flex-col gap-6 [&>.panel]:mt-0 [&>.panel>:last-child]:mb-0">
-        <Plate className="panel">
-          <div className="panel-head">
-            <h2 className="flex items-center gap-2.5">
-              <Icon name="folder-open" className="text-faint" />
-              {` Project skills · ${proj?.name || ''}`}
+      <Plate className="divide-y divide-line rounded-box">
+        <section className={SCOPE}>
+          <div className="min-w-0">
+            <h2 className={SCOPE_TITLE}>
+              <Icon name="folder-open" className="flex-none text-faint" />
+              {`Project skills · ${proj?.name || ''}`}
             </h2>
-            <span className="hint">every agent in this project gets these</span>
+            <p className="hint m-0 mt-1">every agent in this project gets these</p>
           </div>
-          <DomNode
-            make={() =>
-              skillPicker(proj?.skills || [], (s) => saveProject(proj.id, s), {
-                empty:
-                  'None yet. Add skills every agent here should follow, like your brand voice or how files are named.',
-              })
-            }
-            deps={[proj?.id, (proj?.skills || []).join('|')]}
-          />
-        </Plate>
-        <Plate className="panel">
-          <div className="panel-head">
-            <h2 className="flex items-center gap-2.5">
-              <Icon name="brain" className="text-faint" /> The Brain's skills
+          <div className="min-w-0">
+            <DomNode
+              make={() =>
+                skillPicker(proj?.skills || [], (s) => saveProject(proj.id, s), {
+                  empty:
+                    'None yet. Add skills every agent here should follow, like your brand voice or how files are named.',
+                })
+              }
+              deps={[proj?.id, (proj?.skills || []).join('|')]}
+            />
+          </div>
+        </section>
+        <section className={SCOPE}>
+          <div className="min-w-0">
+            <h2 className={SCOPE_TITLE}>
+              <Icon name="brain" className="flex-none text-faint" />
+              The Brain's skills
             </h2>
-            <span className="hint">in every project</span>
+            <p className="hint m-0 mt-1">in every project</p>
           </div>
-          <DomNode
-            make={() =>
-              skillPicker(brain, saveBrain, {
-                empty: 'None. The Brain still makes and edits skills when you ask it to.',
-              })
-            }
-            deps={[brain.join('|')]}
-          />
-          <p className="hint mt-4 max-w-[68ch]">
-            {brain.includes('self-improvement')
-              ? 'With Self-improvement the Brain keeps your skills up to date by itself: after an agent finishes a sizeable job, it records the workflow as a skill or improves one, and says so in the Brain chat. Take the skill away to stop that.'
-              : 'Give the Brain Self-improvement and it records workflows as skills by itself after agents finish sizeable jobs. You can also ask it in the Brain chat: "save how we did that as a skill".'}
-          </p>
-        </Plate>
-      </div>
-      <h2 className="section mt-10 mb-4">{`Library (${data.skills.length})`}</h2>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+          <div className="min-w-0">
+            <DomNode
+              make={() =>
+                skillPicker(brain, saveBrain, {
+                  empty: 'None. The Brain still makes and edits skills when you ask it to.',
+                })
+              }
+              deps={[brain.join('|')]}
+            />
+            <p className="hint m-0 mt-2.5 max-w-[80ch]">
+              {brain.includes('self-improvement')
+                ? 'With Self-improvement the Brain keeps your skills up to date by itself: after an agent finishes a sizeable job, it records the workflow as a skill or improves one, and says so in the Brain chat. Take the skill away to stop that.'
+                : 'Give the Brain Self-improvement and it records workflows as skills by itself after agents finish sizeable jobs. You can also ask it in the Brain chat: "save how we did that as a skill".'}
+            </p>
+          </div>
+        </section>
+      </Plate>
+      <h2 className="section mt-8 mb-4">{`Library (${data.skills.length})`}</h2>
+      <div className="mb-5 flex flex-wrap items-center gap-3">
         <SearchBox
-          className="w-[min(360px,100%)]"
+          className="max-w-90 min-w-48 flex-1"
           placeholder="Search skills"
           label="Search skills"
           value={query}
           onChange={(v) => setQuery((lastQuery = v))}
         />
-        <div className="ml-auto flex flex-wrap items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-3 max-sm:ml-0 max-sm:w-full max-sm:gap-2">
           <DomNode as="span" make={() => deletedButton(['skill'], () => void reload())} deps={[]} />
           <Button variant="ghost" onClick={() => openGitHub(reload)}>
             <DomNode as="span" className="inline-flex" make={() => logo('github', 14)} deps={[]} />
             From GitHub
           </Button>
           {toImport.length ? importButton(`Import from Claude Code (${toImport.length})`) : null}
-          <Button onClick={newSkill}>
+          <Button className="max-sm:grow" onClick={newSkill}>
             <Icon name="plus" size={14} />
             New skill
           </Button>
         </div>
       </div>
       {shown.length ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="cards">
           {shown.map((s) => (
             <SkillCard key={s.slug} s={s} d={d} teams={teams} reload={reload} loadTeams={loadTeams} />
           ))}
@@ -252,13 +262,13 @@ function SkillCard({
     ...u.agents.map((a) => <span key={a.id} className={USE_AGENT}>{`${a.emoji || ''} ${a.name}`}</span>),
   ].filter(Boolean);
   return (
-    <Plate className="skill-card card hover:shadow-none gap-3">
-      <div className="flex items-center gap-3">
+    <Plate className="skill-card card hover:shadow-none">
+      <div className="card-top items-center">
         {/* the app it is for, or what it works with; a skill of your own is the puzzle piece */}
         <SkillMark slug={s.slug} />
         <div className="flex-1 min-w-0">
-          <div className="skill-name font-semibold text-[15px]">{s.name}</div>
-          <div className="hint">
+          <div className="skill-name card-title text-[15px]">{s.name}</div>
+          <div className="mt-0.5 text-[12.5px] text-dim">
             {s.files.length ? `${s.files.length} extra file${s.files.length === 1 ? '' : 's'}` : 'instructions only'}
             {s.origin ? (
               <span>
@@ -271,19 +281,19 @@ function SkillCard({
           </div>
         </div>
       </div>
-      <p className="m-0 text-dim text-[13px] leading-[1.45] line-clamp-3">{s.description}</p>
-      <div className="skill-uses flex flex-wrap gap-1.5">
+      <div className="card-sub text-[13px]">{s.description}</div>
+      <div className="skill-uses mt-auto flex flex-wrap gap-1.5">
         {uses.length ? uses : <span className="hint">Not given to anyone yet</span>}
       </div>
-      <div className="skill-foot mt-auto flex items-center gap-2 border-t border-line pt-4">
+      <div className="skill-foot card-foot mt-0 border-t border-line pt-4">
         <GiveTo s={s} d={d} teams={teams} loadTeams={loadTeams} />
-        <Button variant="ghost" size="small" onClick={() => void openEditor(s.slug, reload)}>
+        <Button variant="plain" size="small" onClick={() => void openEditor(s.slug, reload)}>
           <Icon name="pencil" size={13} />
           Edit
         </Button>
         {s.origin ? (
           <Button
-            variant="ghost"
+            variant="plain"
             size="small"
             disabled={updating}
             title={`Download it again from ${s.origin.repo} (the current version is kept in History)`}
@@ -293,16 +303,17 @@ function SkillCard({
             Update
           </Button>
         ) : null}
-        <span className="flex-1 min-w-0" />
-        <Button
-          variant="danger"
-          size="small"
+        {/* (quiet until asked for: the confirmation is what warns) */}
+        <IconButton
+          variant="quiet"
+          className="ml-auto"
+          type="button"
           title="Delete the skill"
           aria-label={`Delete the skill ${s.name}`}
           onClick={() => void remove()}
         >
-          <Icon name="trash-2" size={13} />
-        </Button>
+          <Icon name="trash-2" size={14} />
+        </IconButton>
       </div>
     </Plate>
   );
@@ -334,7 +345,7 @@ function GiveTo({
   );
   return (
     <Menu.Root>
-      <Menu.Trigger className={buttonClass(undefined, 'small')}>
+      <Menu.Trigger className={buttonClass('ghost', 'small')}>
         <Icon name="plus" size={13} />
         Give to…
       </Menu.Trigger>

@@ -10,6 +10,7 @@ import { fileUrl } from '../client/connection.ts';
 import { rpc } from '../client/rpc.ts';
 import { DomNode, Icon, reactPage, useServerEvents } from '../ui/react.tsx';
 import { SearchBox } from '../ui/controls.tsx';
+import { EmptyState } from '../emptystate.tsx';
 import type { Artifact } from '../../shared/types.ts';
 
 const when = (ts?: number) =>
@@ -67,27 +68,30 @@ function ArtifactsPage() {
   };
   return (
     <>
-      <div className="art-search mb-6 flex flex-wrap items-center gap-3">
-        <SearchBox
-          className="w-[min(480px,100%)]"
-          placeholder="Search by name, note, team, who made it, file name…"
-          label="Search artifacts"
-          value={query}
-          onChange={(v) => setQuery((lastQuery = v))}
-        />
-        <span className="hint ml-auto tabular-nums">
-          {query.trim() ? `${list.length} of ${total}` : total ? `${total}` : ''}
-        </span>
-      </div>
+      {/* (nothing to search until something is there) */}
+      {all === null || total ? (
+        <div className="art-search mb-6 flex flex-wrap items-center gap-3">
+          <SearchBox
+            className="w-[min(480px,100%)]"
+            placeholder="Search by name, note, team, who made it, file name…"
+            label="Search artifacts"
+            value={query}
+            onChange={(v) => setQuery((lastQuery = v))}
+          />
+          <span className="hint ml-auto tabular-nums">
+            {query.trim() ? `${list.length} of ${total}` : total ? `${total}` : ''}
+          </span>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-4">
         {all === null ? null : list.length ? (
           list.map((a) => <ArtifactCard key={a.id} a={a} onRemove={() => void remove(a)} />)
+        ) : total ? (
+          <EmptyState icon="search" title={`Nothing matches "${query.trim()}".`} />
         ) : (
-          <div className="empty mx-auto max-w-[56ch] py-12">
-            {total
-              ? `Nothing matches "${query.trim()}".`
-              : 'Nothing yet. When a team finishes a result that is not a post or email, an agent saves it here with save_artifact.'}
-          </div>
+          <EmptyState icon="archive" title="Nothing yet.">
+            When a team finishes a result that is not a post or email, an agent saves it here with save_artifact.
+          </EmptyState>
         )}
       </div>
     </>

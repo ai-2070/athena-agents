@@ -391,7 +391,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
                   style={{ width: `${Math.max(0, Math.min(100, memory.percent))}%` }}
                 />
               </span>
-              {`${memory.percent}%`}
+              <span>{`${memory.percent}%`}</span>
             </span>
           ) : null}
           <Dropdown>

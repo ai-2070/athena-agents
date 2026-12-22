@@ -499,7 +499,7 @@ function OverviewPage() {
             className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint"
           />
           <input
-            className="h-8! w-full rounded-full! py-0! pl-8! text-[12.5px]!"
+            className="h-[30px]! w-full py-0! pl-8! text-[12.5px]!"
             aria-label="Search sessions"
             placeholder="Search"
             value={search}
@@ -540,7 +540,7 @@ function OverviewPage() {
               onNextNeeding={nextNeeding}
             />
           ) : (
-            <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-7 max-md:px-4">
+            <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-7 *:max-w-3xl max-md:px-4">
               <p className="m-0 text-[13px] text-dim">
                 Click an agent, a team or the Brain, of any project, to open it here. They sit side by side and keep
                 their width. A double-click in the list closes one.

@@ -10,6 +10,7 @@ import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Switch, Tabs }
 import { reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
 import { ProgramLabel } from '../ui/programmark.tsx';
 import { Outbox } from './outbox.tsx';
+import { ROOMY_LABELS } from './settings.tsx';
 import type { Accounts, SecretStatus, Settings, XPost } from '../../shared/types.ts';
 
 interface Loaded {
@@ -155,7 +156,10 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
           </Row>
         </Section>
 
-        <Section title="Everything else" description="Gmail, Calendar, Drive, Notion, Slack and more.">
+        <Section
+          title={<ProgramLabel id="custom">Everything else</ProgramLabel>}
+          description="Gmail, Calendar, Drive, Notion, Slack and more."
+        >
           <Row
             title="Other services"
             description="Claude Code agents can also use the connectors on your Claude account (Gmail, Calendar, Drive, Notion, Higgsfield) once each is signed in there. For other services (Slack, LinkedIn, YouTube…) add their MCP server under MCP servers."
@@ -165,7 +169,8 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
 
       <Sections className="col gap-lg">
         <Section
-          title="Your X app (one-time setup)"
+          className={ROOMY_LABELS}
+          title={<ProgramLabel id="x">Your X app (one-time setup)</ProgramLabel>}
           description="X needs an app of yours to sign accounts in."
           action={accounts.xAppConfigured ? <Pill tone="ok">ready</Pill> : <Pill tone="warn">not set</Pill>}
         >
@@ -221,7 +226,7 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
         </Section>
 
         <Section
-          title="Reddit accounts"
+          title={<ProgramLabel id="reddit">Reddit accounts</ProgramLabel>}
           description="The accounts your agents can read and post with."
           action={
             accounts.redditAppConfigured ? (
@@ -239,7 +244,7 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
                 ) : (
                   <div className="avatar size-8 rounded-full text-[12px]">r/</div>
                 )}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
                   <div className="title">{`u/${a.username}`}</div>
                   <div className="hint">{`connected ${ago(a.connectedAt)}`}</div>
                 </div>
@@ -276,7 +281,8 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
         </Section>
 
         <Section
-          title="Your Reddit app (one-time setup)"
+          className={ROOMY_LABELS}
+          title={<ProgramLabel id="reddit">Your Reddit app (one-time setup)</ProgramLabel>}
           description="Reddit needs an app of yours to sign accounts in."
           action={accounts.redditAppConfigured ? <Pill tone="ok">ready</Pill> : <Pill tone="warn">not set</Pill>}
         >
@@ -411,7 +417,7 @@ function XAccount({ a, reload }: { a: Accounts['x'][number]; reload: () => Promi
         ) : (
           <div className="avatar size-9 rounded-full">𝕏</div>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
           <div className="title">{`@${a.username}`}</div>
           <div className="hint">{`${a.name} · connected ${ago(a.connectedAt)}`}</div>
         </div>

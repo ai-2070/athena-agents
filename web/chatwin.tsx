@@ -160,8 +160,11 @@ function defaultRect(): Rect {
   const z = uiZoom();
   const vw = window.innerWidth / z;
   const vh = window.innerHeight / z;
-  // on the left, so the middle of the map stays free (the info panel is on the right)
-  return { x: 74, y: 64, w: Math.min(600, vw * 0.4), h: Math.max(360, vh - 150) };
+  // on the left, so the middle of the map stays free (the info panel is on the right); further left when
+  // even the smallest window wouldn't fit there (a phone)
+  const w = Math.min(600, vw * 0.4);
+  const x = Math.max(10, Math.min(74, vw - Math.max(w, minSize().w) - 10));
+  return { x, y: 64, w, h: Math.max(360, vh - 150) };
 }
 
 /** A new, empty window on top. It is drawn at once, so its body is there to put tabs in. */

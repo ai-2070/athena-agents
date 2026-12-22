@@ -298,14 +298,15 @@ function SettingsSearch({ onChoose }: { onChoose: (hit: Hit) => void }) {
       autoHighlight
     >
       {/* the frame lights up on focus (focus-within), so the box inside it needs no outline of its own */}
+      {/* beside the tabs while both fit, else on its own line above them (the row is the container) */}
       <div
-        className="relative mb-2 flex w-[min(280px,40vw)] items-center gap-2 rounded-ctl border border-line bg-panel/50 px-3 text-faint transition-[border-color,box-shadow] duration-200 ease-[ease] focus-within:border-accent focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] max-[761px]:w-full"
+        className="relative flex w-60 items-center gap-2 rounded-ctl border border-line bg-panel/50 px-3 text-faint transition-[border-color,box-shadow] duration-200 ease-[ease] focus-within:border-accent focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] @max-[66rem]:order-first @max-[66rem]:ml-auto @max-[66rem]:w-72 @max-[40rem]:w-full"
         ref={anchor}
       >
         <Icon name="search" size={15} />
         <Autocomplete.Input
           ref={input}
-          className="min-w-0 flex-1 rounded-ctl border-0 bg-transparent px-0 py-2 text-[13.5px] text-ink shadow-none focus-visible:outline-none"
+          className="min-w-0 flex-1 rounded-ctl border-0 bg-transparent px-0 py-1.5 text-[13.5px] text-ink shadow-none focus-visible:outline-none"
           type="search"
           placeholder="Search settings…"
           aria-label="Search settings"
@@ -357,6 +358,25 @@ function TabBody({ tab, hostRef }: { tab: Tab; hostRef: (el: HTMLDivElement | nu
   );
 }
 
+/** The tab row scrolls when it is too narrow: it fades at each side that has more tabs, so a cut-off one reads as
+ *  "there is more". Returns what undoes it. */
+function fadeScrollEdges(list: HTMLElement): () => void {
+  const update = () => {
+    const more = list.scrollWidth - list.clientWidth - list.scrollLeft;
+    list.style.setProperty('--fade-start', list.scrollLeft > 1 ? '2.5rem' : '0px');
+    list.style.setProperty('--fade-end', more > 1 ? '2.5rem' : '0px');
+  };
+  update();
+  list.addEventListener('scroll', update, { passive: true });
+  const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+  // (the tabs too: a font arriving changes their width, not the row's)
+  for (const el of [list, ...list.children]) sizes?.observe(el);
+  return () => {
+    list.removeEventListener('scroll', update);
+    sizes?.disconnect();
+  };
+}
+
 function SettingsPage() {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const asked = q.get('tab');
@@ -368,6 +388,19 @@ function SettingsPage() {
   const pendingFind = useRef<string | null>(q.get('find'));
   // bumped to draw the open tab again: it reads ?sub= only when it draws
   const [drawn, setDrawn] = useState(0);
+  const frame = useRef<HTMLDivElement>(null);
+  const tabList = () => frame.current?.querySelector<HTMLElement>('[role="tablist"]');
+
+  useEffect(() => {
+    const list = tabList();
+    return list ? fadeScrollEdges(list) : undefined;
+  }, []);
+  // the open tab sits in the middle of a scrolling row, clear of the faded sides
+  useEffect(() => {
+    const list = tabList();
+    const open = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (list && open) list.scrollLeft = open.offsetLeft - (list.clientWidth - open.offsetWidth) / 2;
+  }, [tab]);
 
   useEffect(() => {
     if (pendingFind.current && panel.current) focusText(panel.current, pendingFind.current);
@@ -396,20 +429,22 @@ function SettingsPage() {
   };
 
   return (
-    <Tabs
-      label="Settings"
-      tabs={TABS.filter((t) => !t.hidden || t.id === tab).map((t) => ({ value: t.id, label: t.label }))}
-      value={tab}
-      onChange={(t) => go(t)}
-      rowClassName="mb-9 flex flex-wrap items-end gap-4 border-b border-line max-[761px]:flex-col max-[761px]:flex-nowrap max-[761px]:items-stretch max-[761px]:gap-2 [&>.tabs]:-mb-px [&>.tabs]:min-w-0 [&>.tabs]:flex-1 [&>.tabs]:border-b-0"
-      aside={<SettingsSearch onChoose={choose} />}
-    >
-      <TabBody
-        key={`${tab}:${drawn}`}
-        tab={TABS.find((t) => t.id === tab)!}
-        hostRef={(el) => void (panel.current = el)}
-      />
-    </Tabs>
+    <div ref={frame}>
+      <Tabs
+        label="Settings"
+        tabs={TABS.filter((t) => !t.hidden || t.id === tab).map((t) => ({ value: t.id, label: t.label }))}
+        value={tab}
+        onChange={(t) => go(t)}
+        rowClassName="@container mb-9 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line [&>.tabs]:-mb-px [&>.tabs]:min-w-0 [&>.tabs]:flex-1 [&>.tabs]:border-b-0 [&>.tabs]:[mask-image:linear-gradient(to_right,transparent,#000_var(--fade-start,0px),#000_calc(100%-var(--fade-end,0px)),transparent)] [&>.tabs>button]:py-3.5 @max-[66rem]:[&>.tabs]:basis-full"
+        aside={<SettingsSearch onChoose={choose} />}
+      >
+        <TabBody
+          key={`${tab}:${drawn}`}
+          tab={TABS.find((t) => t.id === tab)!}
+          hostRef={(el) => void (panel.current = el)}
+        />
+      </Tabs>
+    </div>
   );
 }
 

@@ -18,7 +18,7 @@ import {
 import { rpc } from './client/rpc.ts';
 import { backdropEscape } from './shortcuts.ts';
 import { domBadge, domButton, domDot } from './ui/dom.ts';
-import { badgeClass, buttonClass, iconButtonClass, pillClass } from './ui/classes.ts';
+import { badgeClass, buttonClass, iconButtonClass, pillClass, pillStyle } from './ui/classes.ts';
 import type { DotTone } from './ui/classes.ts';
 import * as home from './views/home.tsx';
 import * as station from './views/station.ts';
@@ -117,7 +117,7 @@ const HIDDEN: Route[] = [
 
 // The page's box: padded, or flush to the edges (view.flush). Every page fades or rises in.
 const VIEW_PADDED =
-  'mx-auto w-full max-w-[1400px] min-w-0 px-10 pt-9 pb-20 *:animate-rise-in max-md:px-4 max-md:pt-5 max-md:pb-14';
+  'mx-auto w-full max-w-[1400px] min-w-0 px-10 pt-9 pb-dock *:animate-rise-in max-md:px-4 max-md:pt-5';
 const VIEW_FLUSH = 'w-full min-w-0 *:animate-[fade_0.35s_ease-out]';
 
 // The sidebar's links. On the Station and the Overview (body.nav-slim) the bar folds to its icons: on a wide screen it is
@@ -352,7 +352,8 @@ async function route() {
   document.body.classList.remove('nav-wide');
   // a full chat page has its own message box
   document.body.classList.toggle('in-chat', view === chat);
-  document.body.classList.toggle('no-brain-button', view.brainButton === false);
+  // (a terminal fills the window to its last line, where you type: nothing may float over it)
+  document.body.classList.toggle('no-brain-button', view.brainButton === false || view === terminals);
   titleEl.textContent = view.title?.(params) || [...NAV, ...HIDDEN].find((n) => n.path === top)?.label || '';
   renderNav();
   try {
@@ -435,26 +436,41 @@ function renderRunning() {
   const pill = document.getElementById('running-pill')!;
   const runs = state.data?.runs || [];
   pill.classList.toggle('hidden', !runs.length);
-  mount(pill, domDot('busy'), runs.length === 1 ? `${runs[0].agentName} working` : `${runs.length} agents working`);
-  pill.className = pillClass('warn', runs.length ? '' : 'hidden');
+  const busy = runs.length === 1 ? `${runs[0].agentName} working` : `${runs.length} agents working`;
+  // on a phone only the light shows; the words stay for screen readers and the tooltip
+  mount(pill, domDot('busy'), h('span', { class: 'truncate max-sm:sr-only' }, busy));
+  pill.title = busy;
+  pill.className = pillClass('warn', runs.length ? 'min-w-0 max-w-60 cursor-pointer max-sm:flex-none' : 'hidden');
+  pill.style.setProperty('--tone', pillStyle('warn')['--tone']);
 }
 
 // the controls that live in public/index.html: they keep their names there, and get their look here
 const needsBtn = document.getElementById('needs-btn')!;
-needsBtn.className = buttonClass('ghost', 'small');
+needsBtn.className = buttonClass('ghost', 'small', 'flex-none');
 document.getElementById('drawer-close')!.className = iconButtonClass();
-document.getElementById('nav-toggle')!.className = iconButtonClass('default', 'md:hidden');
+document.getElementById('drawer-close')!.replaceChildren(icon('x', 16));
+document.getElementById('nav-toggle')!.className = iconButtonClass('default', 'flex-none md:hidden');
+document.getElementById('nav-toggle')!.replaceChildren(icon('panel-left', 18));
 document.getElementById('needs-count')!.className = badgeClass();
 needsBtn.onclick = () => drawer.classList.toggle('hidden');
 // project switcher in the top bar (pages other than the Station)
 const projBtn = domButton({
   variant: 'ghost',
   size: 'small',
-  class: 'gap-1.5 [&_.proj-logo]:mr-0.5',
+  class: 'min-w-16 max-w-60 gap-1.5 [&_.proj-logo]:mr-0.5',
   onclick: (e) => openProjectMenu(e.currentTarget),
 });
 document.querySelector('.top-actions')!.prepend(projBtn);
-onState((d) => mount(projBtn, projectMark(d.project, 15), d.project?.name || 'Project', icon('chevron-down', 13)));
+onState((d) => {
+  const name = d.project?.name || 'Project';
+  projBtn.title = name;
+  mount(
+    projBtn,
+    projectMark(d.project, 15),
+    h('span', { class: 'truncate leading-normal' }, name),
+    icon('chevron-down', 13),
+  );
+});
 document.getElementById('drawer-close')!.onclick = () => drawer.classList.add('hidden');
 document.getElementById('nav-toggle')!.onclick = () => document.body.classList.toggle('nav-open');
 document.getElementById('running-pill')!.onclick = () => {

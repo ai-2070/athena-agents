@@ -152,7 +152,8 @@ function GatewayRow({ g, open }: { g: GatewayListing; open: (v: View) => void })
   return (
     <div className="set-row gateway-row px-5 py-4" data-gateway={g.id}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1">
+        {/* (the basis keeps the name and state readable: the buttons go below them when there is no room) */}
+        <div className="min-w-0 flex-1 basis-72">
           <div className="flex items-center gap-2 text-[14px] leading-snug font-medium text-ink">
             <Dot tone={tone} />
             <PlatformLogo platform={g.platform} size={15} />
@@ -163,7 +164,7 @@ function GatewayRow({ g, open }: { g: GatewayListing; open: (v: View) => void })
           </div>
           <div className={`mt-1 text-[13px] ${tone === 'warn' ? 'text-amber' : 'text-dim'}`}>{state}</div>
         </div>
-        <div className="flex flex-none flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <Switch checked={g.enabled} onChange={toggle}>
             <span className="sr-only">{`${g.name} on`}</span>
           </Switch>

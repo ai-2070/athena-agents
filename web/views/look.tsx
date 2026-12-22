@@ -152,8 +152,8 @@ function StationScene() {
           Versions
         </Button>
       </Row>
-      <Row title="Start from" description={SCENE_TEMPLATES.map((t) => `${t.label}: ${t.about}`).join(' ')}>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+      <Row stack title="Start from" description={SCENE_TEMPLATES.map((t) => `${t.label}: ${t.about}`).join(' ')}>
+        <div className="flex flex-wrap items-center gap-2">
           {SCENE_TEMPLATES.map((t) => (
             <Button
               key={t.id}

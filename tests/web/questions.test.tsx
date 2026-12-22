@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DynamicToolUIPart } from 'ai';
 import { state } from '../../web/core.ts';
 import * as outbox from '../../web/views/outbox.tsx';
-import { QuestionCard, deliveredText, mountDrawerQuestions, questionFor } from '../../web/questions.tsx';
+import { QuestionCard, deliveredText, mountDrawerQuestions, questionFor, splitDetail } from '../../web/questions.tsx';
 import { ToolCard } from '../../web/chat/parts.tsx';
 import type { AgentQuestion, AppState } from '../../shared/types.ts';
 
@@ -97,6 +97,23 @@ describe('a question card', () => {
     await act(async () => btn('Dismiss').click());
     await settle();
     expect(requests.some((r) => r.url === '/api/questions/qn1/dismiss' && r.method === 'POST')).toBe(true);
+  });
+
+  it('folds a long detail away above the answer box, keeping its short first paragraph in view', async () => {
+    const assignment = `Assignment: ${'post what you find with board_reply. '.repeat(20)}`;
+    await show(<QuestionCard q={question({ choices: [], detail: `Designer: Not logged in\n\n${assignment}` })} />);
+    const more = el.querySelector<HTMLDetailsElement>('details.question-more')!;
+    expect(more.open).toBe(false);
+    expect(more.querySelector('summary')!.textContent).toBe('Show details');
+    expect(more.textContent).toContain('Assignment:');
+    expect(more.textContent).not.toContain('Not logged in');
+    expect(el.textContent).toContain('Not logged in');
+  });
+
+  it('shows a short detail as it is, and never cuts a code block in two', () => {
+    expect(splitDetail('One line.\n\nAnother.')).toEqual({ shown: 'One line.\n\nAnother.', folded: '' });
+    const code = `\`\`\`\n${'x = 1\n\n'.repeat(10)}\`\`\``;
+    expect(splitDetail(code)).toEqual({ shown: '', folded: code });
   });
 
   it('an answered one says what you answered and where it went', async () => {
