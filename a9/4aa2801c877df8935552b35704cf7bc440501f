@@ -1,0 +1,28 @@
+web/ui/overlays.tsx
+  s_daa4581fadefc8::t_7fb4c944a36efd 95-96,263-265
+  s_daa4581fadefc8::t_2ca503de08eff7 266-267
+tests/setup.ts
+  s_daa4581fadefc8::t_7b0579b9408bdb 18-20
+  s_daa4581fadefc8::t_01d83c9b6b4b03 15-17
+  s_daa4581fadefc8::t_d9a627652aeb64 21-23
+  s_daa4581fadefc8::t_590fea94924dae 14
+tests/web/overlays.test.ts
+  s_daa4581fadefc8::t_08f97432453440 4,151-161
+  s_daa4581fadefc8::t_d4e34caba4f129 162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a94aa2801c877df8935552b35704cf7bc440501f",
+  "prompts": {},
+  "sessions": {
+    "s_daa4581fadefc8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28f5e1f9-6b11-4953-b282-269f17eb303f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+web/views/stationfloors.ts
+  s_91c0362901c168::t_df1992845931e0 1-58
+docs/guide.md
+  s_91c0362901c168::t_0c282d8d3d77e3 86,114
+tests/web/station-floors.test.ts
+  s_91c0362901c168::t_e97b245575fbf9 1-55
+web/views/station.ts
+  s_91c0362901c168::t_66b124c77ebaa5 4586-4587
+  s_91c0362901c168::t_9be0c7866b56a9 5648-5661
+  s_91c0362901c168::t_e97b245575fbf9 4613
+  s_91c0362901c168::t_5bc583412f27b2 4809-4810
+  s_91c0362901c168::t_a42ac5198882dc 63,4585,4590,4595-4601
+  s_91c0362901c168::t_08e428d00a5681 1103-1104,1241,4583-4584,4588-4589,4591-4594,4602-4612,4614-4616,5620-5621,5813-5816,5827,5829-5831,5837-5838
+tests/web/chatwin.test.tsx
+  s_91c0362901c168::t_d9344e5931ac98 442-443,452-523
+  s_91c0362901c168::t_0c282d8d3d77e3 444-451
+tests/web/questionnews.test.ts
+  s_91c0362901c168::t_fe79ca4ec1f61c 1-21
+web/questionnews.ts
+  s_91c0362901c168::t_161f731e9e7aaa 1-15
+web/app.ts
+  s_91c0362901c168::t_487b7cf72d5bd5 55,371,427
+  s_91c0362901c168::t_0c282d8d3d77e3 385-388
+  s_91c0362901c168::t_f79563de623d6b 426
+web/chatwin.tsx
+  s_91c0362901c168::t_d520872e0e5a5a 1118-1123
+  s_91c0362901c168::t_9e4c4a8633dd1c 1164-1166
+  s_91c0362901c168::t_02a600ada9a222 95-103,105,107-108,116-117,119,125,136
+  s_91c0362901c168::t_b8183cea9e2461 1086,1114-1117,1142-1163,1167-1194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "958b780144bca43d07da378bc037275e4b98b679",
+  "prompts": {},
+  "sessions": {
+    "s_91c0362901c168": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2bdf8a9a-0ddf-4d84-a59b-cd4a0f782288",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

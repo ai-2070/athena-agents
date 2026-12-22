@@ -1,0 +1,44 @@
+scripts/build-fonts.ts
+  s_90b78794764b86::t_66e2b4548efd4f 43
+  s_90b78794764b86::t_6e3baed968637e 6-7,44-57,59
+  s_90b78794764b86::t_b5544804d6886e 58
+package.json
+  s_90b78794764b86::t_9d2cfdb3502a16 100
+tests/web/markdown.test.ts
+  s_90b78794764b86::t_cc0d2550949986 53-87,89-104,106-115,120-122
+  s_90b78794764b86::t_4f303c94c9cb2d 105,116-117
+  s_90b78794764b86::t_fcf2b29196720d 118-119
+  s_90b78794764b86::t_5f4d1e0ad3c1f5 88
+web/math.ts
+  s_90b78794764b86::t_54c7171d2090f5 35,44-48,50
+  s_90b78794764b86::t_ce056ed86b4cc1 18
+  s_90b78794764b86::t_e7b79745dc6778 1-17,19-34,36-43,49,51-79,84-103
+  s_90b78794764b86::t_652af7d015d966 80-83
+web/styles/components.css
+  s_90b78794764b86::t_66e2b4548efd4f 812-817
+docs/guide.md
+  s_90b78794764b86::t_d4a1c437cec6c8 97-98
+web/core.ts
+  s_90b78794764b86::t_466488bf34d267 11
+  s_90b78794764b86::t_f071bcbde8d1af 2,227,262,328
+bun.lock
+  s_90b78794764b86::t_f142faef98d9b0 45,629,1463-1464
+tests/server/styles.test.ts
+  s_90b78794764b86::t_a9535442f080a2 110-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aa158104ee44777f1a3856ee4a3aa1cf23853d72",
+  "prompts": {},
+  "sessions": {
+    "s_90b78794764b86": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c686a9-1833-4aa5-bbdb-213557d470c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

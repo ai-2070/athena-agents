@@ -1,0 +1,42 @@
+server/eve/version.ts
+  s_bb3a6df96a1a35::t_95646d768338ba 3
+runtime/eve/agent/lib/model.ts
+  s_bb3a6df96a1a35::t_3339edb523aed7 125-130
+  s_bb3a6df96a1a35::t_ebc94459212f76 124
+src-tauri/Cargo.toml
+  s_bb3a6df96a1a35::t_95646d768338ba 11,14
+runtime/eve/package.json
+  s_bb3a6df96a1a35::t_95646d768338ba 8-10
+tests/server/eve-model.test.ts
+  s_bb3a6df96a1a35::t_ec3e4ce6032991 184-208
+package.json
+  s_bb3a6df96a1a35::t_95646d768338ba 63-64,78,80,82,90,95,97,100,106,115,119,125,127,130
+  s_bb3a6df96a1a35::t_25828321354a78 134
+patches/eve@1.15.0.patch
+  s_bb3a6df96a1a35::t_25828321354a78 1-23
+runtime/eve/agent/lib/compaction.ts
+  s_bb3a6df96a1a35::t_dc797b744b27d3 17
+  s_bb3a6df96a1a35::t_8c24e3dd0b1065 1,13-16,18-32
+tests/server/eve-compaction.test.ts
+  s_bb3a6df96a1a35::t_bccc3d905fb440 54-72
+bun.lock
+  s_bb3a6df96a1a35::t_5ad84fbf9250e1 8-9,23,25,27,35,40,42,45,51,60,64,70,72,75,81,86,88,90,92,94,96,200,202,204,206,208,210,212,230,232,236,264,348,350,352,354,356,358,360,362,364,366,368,370,372,374,376,378,418,422,424,426,428,430,432,434,436,438,440,442,444,446,482,570,740,884,936,1122,1192,1238,1304,1348,1368,1380
+src-tauri/Cargo.lock
+  s_bb3a6df96a1a35::t_ab4effe07a21fd 602,3413,3415,3464,3466,3484,3486,3508,3510,3529,3566,3589,3667,3669,3692,3694,3716,3718,3737
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1dd1c71fd3ff66c6318407fe68f2dcd4bc2d6bb8",
+  "prompts": {},
+  "sessions": {
+    "s_bb3a6df96a1a35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6cfc76c-aec3-4e7a-8840-f252dec25a1c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

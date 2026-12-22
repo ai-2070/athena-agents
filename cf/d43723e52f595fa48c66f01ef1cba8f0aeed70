@@ -1,0 +1,97 @@
+tests/server/ownership-port.test.ts
+  s_928b8d3305098a::t_e1c9a6f98603ef 6-7,54,56
+tests/server/rpc-brain.test.ts
+  s_928b8d3305098a::t_19eced09a98f11 39-40
+  s_928b8d3305098a::t_e33606ed080be0 37
+bunfig.toml
+  s_928b8d3305098a::t_e1c9a6f98603ef 23-25
+  s_928b8d3305098a::t_f6f80aadab10c6 27-59,61-81,84-115
+  s_928b8d3305098a::t_cf77874f6fdf8c 60,82-83,116-122
+  s_928b8d3305098a::t_23a0dab8e8b700 22,26
+tsconfig.web.json
+  s_928b8d3305098a::t_e8f1e3b2afd823 5
+scripts/build-eve.ts
+  s_928b8d3305098a::t_ce3731852ed38e 7
+  s_928b8d3305098a::t_31e18b3735bad8 6
+server/gateways/slack.ts
+  s_928b8d3305098a::t_ce3731852ed38e 32
+web/chat/parts.tsx
+  s_928b8d3305098a::t_cf77874f6fdf8c 91
+tests/setup.ts
+  s_928b8d3305098a::t_19eced09a98f11 2,14-15
+  s_928b8d3305098a::t_e1c9a6f98603ef 1,3-13
+tests/web/find.test.tsx
+  s_928b8d3305098a::t_cf77874f6fdf8c 162,169
+.github/workflows/desktop.yml
+  s_928b8d3305098a::t_e8f1e3b2afd823 78,162
+server/memories/sqlite.ts
+  s_928b8d3305098a::t_22a146dd5474ff 4
+tests/server/pi-engine.test.ts
+  s_928b8d3305098a::t_e33606ed080be0 61-62
+tsconfig.server.json
+  s_928b8d3305098a::t_e8f1e3b2afd823 6,8
+tests/server/setup.ts
+  s_928b8d3305098a::t_09a3a0b69acbcb 4,20-22
+  s_928b8d3305098a::t_e1c9a6f98603ef 7,37
+tests/lock-ports.ts
+  s_928b8d3305098a::t_e1c9a6f98603ef 27-28,36
+AGENTS.md
+  s_928b8d3305098a::t_31e18b3735bad8 18-19,21,33-35,83,95,97-100,145
+tests/server/webhooks-verify.test.ts
+  s_928b8d3305098a::t_19eced09a98f11 88-91,132-135
+tests/web/settings-page.test.tsx
+  s_928b8d3305098a::t_c79562c2013eaa 22,24-25
+server/eve/runtime.ts
+  s_928b8d3305098a::t_ce3731852ed38e 181
+tests/server/api.test.ts
+  s_928b8d3305098a::t_ce3731852ed38e 22-26
+server/taskboard.ts
+  s_928b8d3305098a::t_cf77874f6fdf8c 329
+.github/workflows/ci.yml
+  s_928b8d3305098a::t_e8f1e3b2afd823 28,115
+web/ui/surface.tsx
+  s_928b8d3305098a::t_cf77874f6fdf8c 15
+web/ui/button.tsx
+  s_928b8d3305098a::t_cf77874f6fdf8c 16,22,32
+tests/server/eve-world.test.ts
+  s_928b8d3305098a::t_19eced09a98f11 2,7-9
+  s_928b8d3305098a::t_bace198012bd14 10
+tests/server/opencode-engine.test.ts
+  s_928b8d3305098a::t_e33606ed080be0 249-250
+package.json
+  s_928b8d3305098a::t_e8f1e3b2afd823 41,46-47,50-51,59,116,130
+tests/server/webhooks.test.ts
+  s_928b8d3305098a::t_19eced09a98f11 223-226,374-377,397-400
+  s_928b8d3305098a::t_e33606ed080be0 370
+scripts/desktop-updates.ts
+  s_928b8d3305098a::t_22a146dd5474ff 3
+tests/eve-build.ts
+  s_928b8d3305098a::t_19eced09a98f11 5-9
+  s_928b8d3305098a::t_e1c9a6f98603ef 3-4
+scripts/test.ts
+  s_928b8d3305098a::t_22a146dd5474ff 63-65,68-80,85,88
+  s_928b8d3305098a::t_e1c9a6f98603ef 1-8,10-50,56-62,66-67,81-84,86
+  s_928b8d3305098a::t_09a3a0b69acbcb 9,51-55,87
+web/views/station.ts
+  s_928b8d3305098a::t_cf77874f6fdf8c 549
+README.md
+  s_928b8d3305098a::t_31e18b3735bad8 54
+bun.lock
+  s_928b8d3305098a::t_451f1f5566f215 61,433,571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cfd43723e52f595fa48c66f01ef1cba8f0aeed70",
+  "prompts": {},
+  "sessions": {
+    "s_928b8d3305098a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bee2df2-8ab8-4b75-9fb7-500256d15314",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}

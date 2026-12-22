@@ -1,0 +1,21 @@
+package.json
+  s_90b78794764b86::t_744a8e3da117b1 100
+bun.lock
+  s_90b78794764b86::t_ac2764d8bf8a70 45,629,897,1413-1414,1453-1454,1467-1468,1477-1478,1512-1515
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae52e9c4648c6510055d0280ec91979bfd2de545",
+  "prompts": {},
+  "sessions": {
+    "s_90b78794764b86": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c686a9-1833-4aa5-bbdb-213557d470c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
