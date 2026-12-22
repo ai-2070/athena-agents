@@ -34,7 +34,7 @@
   /* text: main, secondary, hints */
   --color-ink: #1a1a1f;
   --color-dim: #5b5b66;
-  --color-faint: #747480;
+  --color-faint: #6b6b76;
   /* line icons (nav, icon buttons, menus): a step softer than the text beside them */
   --color-icon: #71727e;
   /* the accent: look.ts swaps these four for the colour picked in Settings > Appearance */
@@ -42,11 +42,11 @@
   --color-accent-hover: #125574;
   --color-accent-dim: #347a9a;
   --color-on-accent: #ffffff;
-  --color-amber: #b4690e;
+  --color-amber: #9c5a08;
   /* "on" status: stays green whatever accent colour is picked */
-  --color-ok: #1c8a53;
+  --color-ok: #177a48;
   --color-ice: #1f74a8;
-  --color-red: #d3303f;
+  --color-red: #c52a39;
   /* see-through panels over the map, and what dims the page behind a dialog */
   --color-glass: rgb(255 255 255 / 0.8);
   --color-glass-strong: rgb(255 255 255 / 0.94);
@@ -74,6 +74,9 @@
   --shadow-lift: 0 8px 24px -8px rgb(20 22 40 / 0.14), 0 1px 3px rgb(20 22 40 / 0.06);
   --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
   --spacing-nav: 248px;
+  /* what a page leaves empty at its foot so it scrolls clear of the floating "Ask the Brain" button (pb-dock);
+     pages that add their own sticky or full-height parts use it too */
+  --spacing-dock: 5rem;
   /* the window's height: under the UI scale (zoom on <html>) 100vh is scaled too, so 110% would overflow the window */
   --spacing-window: calc(100dvh / var(--ui-zoom, 1));
 

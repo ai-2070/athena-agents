@@ -3,7 +3,7 @@
 import { defaultModelForEngine } from '../../shared/modeldefaults.ts';
 import { Plate } from '../ui/surface.tsx';
 import { Bone, Skeleton } from '../ui/skeleton.tsx';
-import { Button, ButtonLink } from '../ui/button.tsx';
+import { Button, ButtonLink, IconButton } from '../ui/button.tsx';
 import { Pill } from '../ui/marks.tsx';
 import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -107,6 +107,18 @@ function Empty({ children, action }: { children: ReactNode; action?: ReactNode }
   );
 }
 
+// A card reads the same on Agents, here and on Skills: mark, name and a line about it; what it does; its actions.
+const CARD_TITLE = 'card-title text-[15px]';
+const CARD_META = 'mt-0.5 text-[12.5px] text-dim';
+const CARD_TOP = 'card-top items-center [&_.avatar]:size-10 [&_.avatar]:rounded-[10px] [&_.avatar]:text-[20px]';
+const CARD_FOOT = 'card-foot border-t border-line pt-4';
+
+/** A row that scrolls sideways (on a phone) opens with the picked choice in sight. */
+function showPicked(row: HTMLDivElement | null) {
+  const on = row?.querySelector('[aria-pressed="true"]');
+  if (row && on) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - 16;
+}
+
 // ---------- while it loads: the page's shape ----------
 const LEDE =
   'Hire a specialist and it joins your team with its instructions already written. You can change anything afterwards.';
@@ -123,11 +135,11 @@ function LibrarySkeleton() {
           <Bone key={i} className={`h-4 ${w}`} />
         ))}
       </div>
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-8 flex flex-col items-start gap-4">
+        <Bone className="h-10 w-[min(640px,100%)]" />
         <Bone className="h-10 w-[min(400px,100%)]" />
-        <Bone className="ml-auto h-10 w-[560px] max-xl:hidden" />
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 max-sm:h-8 max-sm:overflow-hidden">
         {CHIP_W.map((w, i) => (
           <Bone key={i} className={`h-8 rounded-full ${w}`} />
         ))}
@@ -136,7 +148,7 @@ function LibrarySkeleton() {
         {Array.from({ length: 8 }, (_, i) => (
           <Plate key={i} className="card hover:shadow-none">
             <div className="card-top">
-              <Bone className="size-11 rounded-[11px]" />
+              <Bone className="size-10 rounded-[10px]" />
               <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
                 <Bone className={`h-4 ${TITLE_W[i % TITLE_W.length]}`} />
                 <Bone className="h-3 w-16" />
@@ -146,7 +158,7 @@ function LibrarySkeleton() {
               <Bone className="h-3 w-full" />
               <Bone className="h-3 w-3/5" />
             </div>
-            <div className="card-foot">
+            <div className={CARD_FOOT}>
               <Bone className="h-7 w-14" />
               <Bone className="h-7 w-15" />
             </div>
@@ -192,22 +204,28 @@ function LibraryPage() {
   ];
   const runsOn =
     tab === 'athena' ? (
-      <div className="ml-auto flex flex-wrap items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="label">Runs on</span>
-        <Segmented
-          label="Runs on"
-          options={data.engineList.map((e) => ({
-            value: e.id,
-            label: (
-              <span className="inline-flex items-center gap-2">
-                <ProgramGlyph id={e.id} size={14} />
-                {e.label}
-              </span>
-            ),
-          }))}
-          value={engine}
-          onChange={setEngine}
-        />
+        {/* (on a phone the programs scroll sideways in one line, as the tabs do) */}
+        <div
+          ref={showPicked}
+          className="max-w-full min-w-0 max-sm:w-full max-sm:overflow-x-auto max-sm:[&_.seg]:w-max max-sm:[&_.seg]:max-w-none max-sm:[&_.seg]:flex-nowrap"
+        >
+          <Segmented
+            label="Runs on"
+            options={data.engineList.map((e) => ({
+              value: e.id,
+              label: (
+                <span className="inline-flex items-center gap-2">
+                  <ProgramGlyph id={e.id} size={14} />
+                  {e.label}
+                </span>
+              ),
+            }))}
+            value={engine}
+            onChange={setEngine}
+          />
+        </div>
         {engine === 'eve' ? (
           <Button
             variant="ghost"
@@ -269,13 +287,13 @@ function HireFoot({
     if (a) setHired(a);
   };
   return (
-    <div className="card-foot">
+    <div className={CARD_FOOT}>
       {hired ? (
         <>
-          <Button size="small" onClick={() => navigate(`#/agents/${hired.id}`)}>
+          <Button variant="ghost" size="small" onClick={() => navigate(`#/agents/${hired.id}`)}>
             Chat
           </Button>
-          <Button variant="ghost" size="small" onClick={() => navigate(`#/agents/${hired.id}/edit`)}>
+          <Button variant="plain" size="small" onClick={() => navigate(`#/agents/${hired.id}/edit`)}>
             Edit
           </Button>
         </>
@@ -289,7 +307,7 @@ function HireFoot({
 function Card({ top, sub, foot }: { top: ReactNode; sub?: ReactNode; foot: ReactNode }) {
   return (
     <Plate className="card hover:shadow-none">
-      <div className="card-top">{top}</div>
+      <div className={CARD_TOP}>{top}</div>
       {sub}
       {foot}
     </Plate>
@@ -307,7 +325,8 @@ function Athena({ lib, overrides: ov, runsOn }: { lib: LibraryIndex; overrides: 
   );
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
+      {runsOn}
+      <div>
         <SearchBox
           className="w-[min(400px,100%)]"
           autoFocus
@@ -316,20 +335,22 @@ function Athena({ lib, overrides: ov, runsOn }: { lib: LibraryIndex; overrides: 
           value={query}
           onChange={(v) => setQuery((lastQuery = v))}
         />
-        {runsOn}
       </div>
       {/* (a toggle's value can't be empty, so All is 'all') */}
-      <Chips
-        label="Group"
-        className="mt-4"
-        options={[
-          { value: 'all', label: 'All' },
-          { value: STARTER, label: 'Starter team' },
-          ...groups.map(([value, label]) => ({ value, label })),
-        ]}
-        value={group || 'all'}
-        onChange={(g) => setGroup((lastGroup = g === 'all' ? '' : g))}
-      />
+      {/* (on a phone: one line that scrolls sideways, to the edges of the screen) */}
+      <div ref={showPicked} className="mt-3 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1">
+        <Chips
+          label="Group"
+          className="max-sm:w-max max-sm:flex-nowrap"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: STARTER, label: 'Starter team' },
+            ...groups.map(([value, label]) => ({ value, label })),
+          ]}
+          value={group || 'all'}
+          onChange={(g) => setGroup((lastGroup = g === 'all' ? '' : g))}
+        />
+      </div>
       <div className="mt-6">
         <div className="cards">
           {list.map((a) => {
@@ -346,20 +367,20 @@ function Athena({ lib, overrides: ov, runsOn }: { lib: LibraryIndex; overrides: 
                       {a.emoji}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="card-title">{a.name}</div>
-                      <div className="label mt-0.5">{a.groupLabel}</div>
+                      <div className={CARD_TITLE}>{a.name}</div>
+                      <div className={CARD_META}>{a.groupLabel}</div>
                     </div>
                   </>
                 }
-                sub={<div className="card-sub">{a.description}</div>}
+                sub={<div className="card-sub text-[13px]">{a.description}</div>}
                 foot={
                   <HireFoot onHire={doHire}>
                     {(go) => (
                       <>
-                        <Button size="small" onClick={go}>
+                        <Button variant="ghost" size="small" onClick={go}>
                           Hire
                         </Button>
-                        <Button variant="ghost" size="small" onClick={() => void preview(a, go)}>
+                        <Button variant="plain" size="small" onClick={() => void preview(a, go)}>
                           Read
                         </Button>
                       </>
@@ -398,20 +419,22 @@ function Hermes({ lib, data }: { lib: LibraryIndex; data: AppState }) {
               <>
                 <div className="avatar">☤</div>
                 <div className="flex-1 min-w-0">
-                  <div className="card-title">{p.name}</div>
-                  <div className="card-sub">{`${p.model} · gateway ${p.gateway}${p.isDefault ? ' · default' : ''}`}</div>
+                  <div className={CARD_TITLE}>{p.name}</div>
+                  <div
+                    className={CARD_META}
+                  >{`${p.model} · gateway ${p.gateway}${p.isDefault ? ' · default' : ''}`}</div>
                 </div>
               </>
             }
             foot={
               have.has(p.name) ? (
-                <div className="card-foot">
+                <div className={CARD_FOOT}>
                   <Pill tone="ok">on your team</Pill>
                 </div>
               ) : (
                 <HireFoot onHire={() => hire({ source: 'hermes', profile: p.name }, p.name)}>
                   {(go) => (
-                    <Button size="small" onClick={go}>
+                    <Button variant="ghost" size="small" onClick={go}>
                       Add as agent
                     </Button>
                   )}
@@ -441,15 +464,15 @@ function Claude({ lib }: { lib: LibraryIndex }) {
                 <>
                   <div className="avatar">✳️</div>
                   <div className="flex-1 min-w-0">
-                    <div className="card-title">{s.name}</div>
-                    <div className="card-sub">{s.description}</div>
+                    <div className={CARD_TITLE}>{s.name}</div>
                   </div>
                 </>
               }
+              sub={<div className="card-sub text-[13px]">{s.description}</div>}
               foot={
                 <HireFoot onHire={() => hire({ source: 'claude', slug: s.slug }, s.name)}>
                   {(go) => (
-                    <Button size="small" onClick={go}>
+                    <Button variant="ghost" size="small" onClick={go}>
                       Import
                     </Button>
                   )}
@@ -511,8 +534,8 @@ function Presets({ presets, reload }: { presets: PresetListing[]; reload: () => 
             <div className="avatar">{p.emoji || '🤖'}</div>
           )}
           <div className="flex-1 min-w-0">
-            <div className="card-title">{p.name}</div>
-            <div className="hint">
+            <div className={CARD_TITLE}>{p.name}</div>
+            <div className={CARD_META}>
               {p.kind === 'team' ? `Team · ${p.members!.length} agents${p.lead ? ` · ★ ${p.lead}` : ''}` : 'Agent'}
             </div>
           </div>
@@ -520,7 +543,7 @@ function Presets({ presets, reload }: { presets: PresetListing[]; reload: () => 
       }
       sub={
         <>
-          {p.description ? <div className="card-sub">{p.description}</div> : null}
+          {p.description ? <div className="card-sub text-[13px]">{p.description}</div> : null}
           {p.kind === 'team' ? (
             <div className="my-1 flex flex-wrap gap-2">
               {p.members!.map((m) => (
@@ -534,21 +557,21 @@ function Presets({ presets, reload }: { presets: PresetListing[]; reload: () => 
         </>
       }
       foot={
-        <div className="card-foot">
-          <Button size="small" disabled={busy === p.id} onClick={() => void use(p)}>
+        <div className={CARD_FOOT}>
+          <Button variant="ghost" size="small" disabled={busy === p.id} onClick={() => void use(p)}>
             <Icon name="plus" size={13} />
             {p.kind === 'team' ? 'Create this team' : 'Create this agent'}
           </Button>
-          <span className="flex-1 min-w-0" />
-          <Button
-            variant="danger"
-            size="small"
+          <IconButton
+            variant="quiet"
+            className="ml-auto"
+            type="button"
             title="Delete preset"
             aria-label={`Delete the preset ${p.name}`}
             onClick={() => void del(p)}
           >
-            <Icon name="trash-2" size={13} />
-          </Button>
+            <Icon name="trash-2" size={14} />
+          </IconButton>
         </div>
       }
     />

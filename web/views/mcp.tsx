@@ -222,6 +222,7 @@ export function McpTab() {
                 ) : null}
               </div>
               <Button
+                variant="ghost"
                 size="small"
                 onClick={() =>
                   void attempt(
@@ -276,6 +277,7 @@ export function McpTab() {
                   </>
                 ) : (
                   <Button
+                    variant="ghost"
                     size="small"
                     onClick={() =>
                       void attempt(() => rpc.mcp.addPreset({ name: p.name }), `Added ${p.title}`).then(reload)
@@ -311,6 +313,7 @@ export function McpTab() {
                 <Pill tone="ok">added</Pill>
               ) : (
                 <Button
+                  variant="ghost"
                   size="tiny"
                   onClick={() =>
                     void attempt(() => rpc.mcp.import({ name: s.name, source: s.source }), 'Imported').then(reload)
@@ -332,6 +335,7 @@ export function McpTab() {
         >
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              variant="ghost"
               size="small"
               onClick={() =>
                 void attempt(
@@ -343,6 +347,7 @@ export function McpTab() {
               Give Hermes the dashboard tools
             </Button>
             <Button
+              variant="ghost"
               size="small"
               onClick={() =>
                 void attempt(
@@ -461,7 +466,8 @@ function ServerRow({
         <span className="mr-1.5 flex">
           <ServiceMark name={info?.kind || cfg.kind || name} />
         </span>
-        <div className="min-w-0 flex-1">
+        {/* (the basis keeps the command readable: the buttons go below it when there is no room) */}
+        <div className="min-w-0 flex-1 basis-60">
           <div className="title flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
             {info?.title || name}
             {info && info.title !== name ? <span className="hint font-mono text-[11px]">{name}</span> : null}

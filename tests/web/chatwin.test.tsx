@@ -83,6 +83,20 @@ describe('the chat window', () => {
     ]);
   });
 
+  it('opens inside a phone-sized screen', async () => {
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    try {
+      await act(async () => void openChat('agent', 'a1'));
+      await settle();
+      const left = parseFloat(win().style.left);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left + parseFloat(win().style.width)).toBeLessThanOrEqual(390);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    }
+  });
+
   it('maximized, stops above the bottom bar instead of under Ask the Brain', async () => {
     await act(async () => void openChat('agent', 'a1'));
     await settle();

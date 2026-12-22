@@ -371,6 +371,25 @@ describe('General & keys', () => {
     expect(puts.map((r) => r.body)).toEqual([{ maxToolSteps: 7 }, { comfyui: { workflowDirs: ['D:/flows'] } }]);
   });
 
+  it('offers Save settings only while there is something to save', async () => {
+    await open();
+    expect(button('Save settings')).toBeUndefined();
+    await type(fieldInput('Max tool steps per message'), '7');
+    expect(el.querySelector('.save-bar [role="status"]')!.textContent).toBe('Unsaved changes');
+    await act(async () => button('Save settings').click());
+    await settle();
+    expect(button('Save settings')).toBeUndefined();
+  });
+
+  it('keeps Save settings offered when saving fails', async () => {
+    await open();
+    await type(fieldInput('Max tool steps per message'), '7');
+    refuse = '/api/settings';
+    await act(async () => button('Save settings').click());
+    await settle();
+    expect(button('Save settings')).toBeDefined();
+  });
+
   it('adds decorative marks to model choices and program fields without changing their names', async () => {
     await open();
     const sections = [...el.querySelectorAll('.settings-section h2')];

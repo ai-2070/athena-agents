@@ -136,6 +136,8 @@ describe('the Artifacts page', () => {
     await act(async () => FakeSocket.last.onmessage!({ data: JSON.stringify({ type: 'artifacts', ts: 0 }) }));
     await settle();
     expect(el.textContent).toContain('Nothing yet.');
+    // nothing to search then
+    expect(el.querySelector('input[aria-label="Search artifacts"]')).toBeNull();
   });
 
   it('keeps the latest list when an older answer comes late (another project opened meanwhile)', async () => {

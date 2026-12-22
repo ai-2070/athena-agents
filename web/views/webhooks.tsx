@@ -55,9 +55,9 @@ export function tunnelLine(t: WebhookTunnel): { text: string; tone: 'on' | 'busy
 
 function Copyable({ value }: { value: string }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-ctl border border-line bg-panel-2 py-1 pr-1 pl-2.5">
-      <code className="min-w-0 font-mono text-[12px] wrap-anywhere text-ink">{value}</code>
-      <IconButton title="Copy" aria-label={`Copy ${value}`} onClick={() => copy(value)}>
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-ctl border border-line bg-panel-2 py-1 pr-1 pl-3">
+      <code className="min-w-0 border-0 bg-transparent p-0 font-mono text-[12px] wrap-anywhere text-ink">{value}</code>
+      <IconButton variant="plain" title="Copy" aria-label={`Copy ${value}`} onClick={() => copy(value)}>
         <Icon name="copy" size={13} />
       </IconButton>
     </span>
@@ -129,7 +129,7 @@ function OwnTunnel({ s, save, check }: { s: WebhookStatus; save: (url: string) =
   if (!open)
     return (
       <PanelNote>
-        <Button variant="plain" onClick={() => setOpen(true)}>
+        <Button variant="ghost" size="small" onClick={() => setOpen(true)}>
           I run my own tunnel
         </Button>
       </PanelNote>
@@ -208,9 +208,15 @@ export function WebhooksTab() {
           title="Receive webhooks"
           description="Off: every webhook is refused, the webhooks port is closed and no tunnel runs."
         />
-        <Row title="Status" description={statusLine(status)}>
-          <Dot tone={status.error ? 'warn' : status.listening ? 'on' : 'off'} />
-        </Row>
+        <Row
+          title="Status"
+          description={
+            <span className="flex items-baseline gap-2.5">
+              <Dot tone={status.error ? 'warn' : status.listening ? 'on' : 'off'} />
+              <span>{statusLine(status)}</span>
+            </span>
+          }
+        />
       </Section>
       <Section
         title="Share webhooks"

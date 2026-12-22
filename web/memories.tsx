@@ -11,6 +11,7 @@ import { Pill } from './ui/marks.tsx';
 import { Row, SearchBox, Section, Segmented, SwitchRow } from './ui/controls.tsx';
 import { Icon } from './ui/react.tsx';
 import { openModal } from './ui/overlays.tsx';
+import { SelectControl } from './ui/select.tsx';
 import { domButton } from './ui/dom.ts';
 import { icon } from './icons.ts';
 import { MEMORY_CATEGORIES, MEMORY_TEXT_MAX } from '../shared/memories.ts';
@@ -127,7 +128,8 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
       {show === 'live' ? (
         <div className="flex flex-wrap items-start gap-2">
           <textarea
-            className="min-h-9 min-w-48 flex-1 resize-y text-[13.5px] leading-normal"
+            // (two lines on a phone, so the whole example shows)
+            className="min-h-9 min-w-48 flex-1 resize-y text-[13.5px] leading-normal max-sm:min-h-15"
             rows={1}
             maxLength={MEMORY_TEXT_MAX}
             placeholder="Add a fact to remember, e.g. “The client is called Northwind.”"
@@ -141,19 +143,15 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
               }
             }}
           />
-          <select
-            aria-label="Kind"
-            className="text-[13px]"
-            value={category}
-            onChange={(e) => setCategory(e.target.value as MemoryCategory)}
-          >
-            {MEMORY_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABEL[c]}
-              </option>
-            ))}
-          </select>
-          <Button size="small" type="button" disabled={!adding.trim()} onClick={() => void add()}>
+          <div className="w-36 flex-none">
+            <SelectControl
+              aria-label="Kind"
+              value={category}
+              onChange={(v) => setCategory(v as MemoryCategory)}
+              options={MEMORY_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))}
+            />
+          </div>
+          <Button type="button" disabled={!adding.trim()} onClick={() => void add()}>
             <Icon name="plus" size={13} /> Add
           </Button>
         </div>

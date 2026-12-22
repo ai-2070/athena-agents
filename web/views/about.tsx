@@ -48,7 +48,7 @@ export function StarButton({ stars, small = false }: { stars: number | null; sma
 }
 
 // a value on the right of a row: it may be long (a folder), so it wraps and reads from the right
-const VALUE = 'max-w-[30rem] text-[13.5px] text-ink wrap-anywhere';
+const VALUE = 'max-w-[26rem] text-[13.5px] text-ink wrap-anywhere';
 const RIGHT = `${VALUE} text-right max-sm:text-left`;
 
 export function AboutTab() {
@@ -122,7 +122,7 @@ export function AboutTab() {
             <span className={RIGHT}>None. Only this PC can open it (it listens on 127.0.0.1).</span>
           </Row>
           <Row title="Data">
-            <span className={`${VALUE} font-mono text-[13px]`}>{data.dataDir}</span>
+            <span className={`${RIGHT} font-mono text-[13px]`}>{data.dataDir}</span>
           </Row>
         </Section>
       ) : null}

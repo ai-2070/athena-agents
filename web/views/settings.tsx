@@ -4,7 +4,7 @@ import { Button } from '../ui/button.tsx';
 import { Dot, Pill } from '../ui/marks.tsx';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { attempt, toast, refreshSoon, navigate } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
@@ -61,6 +61,9 @@ const PROGRAM_PATHS: [string, string][] = [
   ['orcaslicer', 'OrcaSlicer'],
   ['nvtt', 'NVIDIA Texture Tools (nvtt_export)'],
 ];
+/** Keeps a FieldRow's label readable where the panel is narrow (a wide box beside it would squeeze it to nothing). */
+export const ROOMY_LABELS = '[&_label.field]:sm:grid-cols-[minmax(11rem,1fr)_minmax(0,32rem)]';
+
 function IconLabel({ icon, children, compact = false }: { icon: string; children: ReactNode; compact?: boolean }) {
   return (
     <span className={compact ? 'inline-flex items-center gap-2' : 'inline-flex items-center gap-3'}>
@@ -123,13 +126,23 @@ function GeneralForm({
 }) {
   const { settings: s, secrets } = loaded;
   const patch = useRef<Patch>({});
-  const setP = (path: string, value: unknown) => setPath(patch.current, path, value);
+  // (the save bar shows while there is something in the patch)
+  const [dirty, setDirty] = useState(false);
+  const setP = (path: string, value: unknown) => {
+    setPath(patch.current, path, value);
+    setDirty(true);
+  };
+  // the bar opens over the bottom of the window: the box being typed in moves up from under it
+  useLayoutEffect(() => {
+    if (dirty) document.activeElement?.scrollIntoView?.({ block: 'nearest' });
+  }, [dirty]);
   // (built field by field from the form; the server checks every field). What saved leaves the patch, so a later
   // save doesn't send it again over a change made since (in another tab, say)
   const save = async () => {
     const sent = structuredClone(patch.current);
     const done = await attempt(() => rpc.settings.save(sent as SettingsChange), 'Saved');
     if (done !== undefined) retireSaved(patch.current, sent);
+    setDirty(Object.keys(patch.current).length > 0);
     refreshSoon(0);
   };
   // the few choices drawn from state rather than left to the input
@@ -137,16 +150,16 @@ function GeneralForm({
   const [autonomy, setAutonomy] = useState(s.defaults.autonomy);
 
   return (
-    <div className="flex flex-col gap-12 max-lg:gap-10">
+    <div className="flex flex-col gap-12 max-lg:gap-10 [&_:is(input,textarea,.seg_button)]:scroll-mb-44">
       <Section
-        title="Engines on this PC"
+        title={<IconLabel icon="cpu">Engines on this PC</IconLabel>}
         description="The programs your agents can run on. They are found by themselves."
       >
         <Engines data={data} reload={reload} />
       </Section>
 
       <Section
-        title="API keys"
+        title={<IconLabel icon="key-round">API keys</IconLabel>}
         description="For models you pay for by use. A saved key stays on this PC and is never shown again."
       >
         <div className={AI_LIST}>
@@ -200,7 +213,7 @@ function GeneralForm({
       <KeepAwakeSection initial={s.keepAwake ?? 'off'} status={data.awake} reload={reload} />
 
       <Section
-        title="The Brain's model"
+        title={<IconLabel icon="brain">The Brain's model</IconLabel>}
         description="The Brain oversees the project: it answers about it and its files, builds teams and agents, writes PROJECT.md and hands work out."
       >
         <Row
@@ -257,6 +270,7 @@ function GeneralForm({
       <Section
         title={<IconLabel icon="folder">Allowed folders</IconLabel>}
         description="Where agents may use their file tools, besides their own workspace."
+        className={ROOMY_LABELS}
       >
         <FieldRow
           label="Folders every agent may read and write (file tools)"
@@ -306,7 +320,7 @@ function GeneralForm({
       </Section>
 
       <Section
-        title="Defaults for new agents"
+        title={<IconLabel icon="bot">Defaults for new agents</IconLabel>}
         description="What a new agent starts with. You can change it for each agent."
       >
         <Row title={<IconLabel icon="brain">Brain</IconLabel>} description="What a new agent thinks with." stack>
@@ -382,7 +396,10 @@ function GeneralForm({
         </Row>
       </Section>
 
-      <Section title="Limits" description="Stops a run that goes on too long or costs too much.">
+      <Section
+        title={<IconLabel icon="gauge">Limits</IconLabel>}
+        description="Stops a run that goes on too long or costs too much."
+      >
         <FieldRow
           label="Max tool steps per message"
           hint="API-model agents stop after this many tool rounds."
@@ -415,7 +432,7 @@ function GeneralForm({
 
       <Section
         id="chat-memory"
-        title="Context"
+        title={<IconLabel icon="layers">Context</IconLabel>}
         description="Each engine manages its own memory. Original messages stay saved and searchable."
       >
         <FieldRow
@@ -449,7 +466,11 @@ function GeneralForm({
         </FieldRow>
       </Section>
 
-      <Section title="Local and custom models" description="Models that run on this PC, or on a server you point to.">
+      <Section
+        className={ROOMY_LABELS}
+        title={<IconLabel icon="server">Local and custom models</IconLabel>}
+        description="Models that run on this PC, or on a server you point to."
+      >
         <FieldRow
           label={<ProgramLabel id="lmstudio">LM Studio server</ProgramLabel>}
           hint="In LM Studio: Developer > Start server."
@@ -491,7 +512,8 @@ function GeneralForm({
       </Section>
 
       <Section
-        title="Programs"
+        className={ROOMY_LABELS}
+        title={<IconLabel icon="box">Programs</IconLabel>}
         description="Their places are found by themselves. Set one only to pick a different version."
       >
         <FieldRow label={<ProgramLabel id="comfyui">ComfyUI address</ProgramLabel>} size="lg">
@@ -531,12 +553,15 @@ function GeneralForm({
         ))}
       </Section>
 
-      {/* what isn't saved on its own: stays at the bottom right of the window while you scroll */}
-      <div className="pointer-events-none sticky bottom-20 z-10 flex justify-end">
-        <Button className="pointer-events-auto shadow-lift" onClick={() => void save()}>
-          Save settings
-        </Button>
-      </div>
+      {/* what isn't saved on its own: a bar at the bottom of the window while there is a change to save */}
+      {dirty ? (
+        <div className="save-bar glass sticky bottom-dock z-10 flex flex-wrap items-center justify-between gap-3 rounded-box py-3 pr-3 pl-5 shadow-lift">
+          <span role="status" className="text-[13.5px] text-ink">
+            Unsaved changes
+          </span>
+          <Button onClick={() => void save()}>Save settings</Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -740,9 +765,9 @@ function KeepAwakeSection({
           >
             <span
               aria-hidden="true"
-              className="mt-[5px] grid size-3.5 flex-none place-items-center rounded-full border border-line-2 [.on>&]:border-ink"
+              className="mt-[5px] grid size-3.5 flex-none place-items-center rounded-full border border-faint [.on>&]:border-ink"
             >
-              <span className="hidden size-1.5 rounded-full bg-ink [.on>*>&]:block" />
+              <span className="size-1.5 rounded-full [.on>*>&]:bg-ink" />
             </span>
             <span className="min-w-0">
               <span className="block text-[14px] leading-snug font-medium text-ink">{k.label}</span>
@@ -983,7 +1008,13 @@ function SecretField({
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void store()}
           />
-          <Button size="small" className="h-auto! min-h-9.5" disabled={!value.trim()} onClick={() => void store()}>
+          <Button
+            variant={value.trim() ? 'primary' : 'ghost'}
+            size="small"
+            className="h-auto! min-h-9.5"
+            disabled={!value.trim()}
+            onClick={() => void store()}
+          >
             Save
           </Button>
           {(k === 'openrouterKey' || k === 'veniceKey') && saved.set ? (

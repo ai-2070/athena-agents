@@ -6,9 +6,9 @@ import { projectAt } from './client/connection.ts';
 import { rpc, rpcAt } from './client/rpc.ts';
 import { projectList } from './projectlist.ts';
 import { DomNode, mountReact, useAppState } from './ui/react.tsx';
-import { pillClass } from './ui/classes.ts';
-import type { PillTone } from './ui/classes.ts';
 import { Button } from './ui/button.tsx';
+import { Pill } from './ui/marks.tsx';
+import type { PillTone } from './ui/marks.tsx';
 import type { AgentQuestion } from '../shared/types.ts';
 
 const STATUS: Record<AgentQuestion['status'], [PillTone, string]> = {
@@ -25,6 +25,30 @@ export function deliveredText(q: AgentQuestion): string {
   if (q.delivered === 'chat') return `Sent to ${who}'s chat as a new message.`;
   if (q.delivered === 'team') return `Sent to ${who} in the ${q.teamName || 'team'} chat.`;
   return q.note || '';
+}
+
+const isShort = (s: string) => s.length <= 320 && s.split('\n').length <= 6;
+/** What shows at once of a question's detail, and what is folded away: a long one (a whole assignment) would push
+ *  the answer box off the screen. A short first paragraph (often the error itself) stays in view. */
+export function splitDetail(detail: string): { shown: string; folded: string } {
+  const text = detail.trim();
+  if (isShort(text)) return { shown: text, folded: '' };
+  const at = text.search(/\n\s*\n/);
+  const lead = at < 0 ? '' : text.slice(0, at);
+  // (never cut inside a code block)
+  if (lead && isShort(lead) && !/```|~~~/.test(lead)) return { shown: lead, folded: text.slice(at).trim() };
+  return { shown: '', folded: text };
+}
+
+/** A question's detail, in Markdown. */
+function Detail({ text, className = '' }: { text: string; className?: string }) {
+  return (
+    <DomNode
+      className={`text-[13px] leading-relaxed text-dim wrap-anywhere [&>:first-child>:first-child]:mt-0 [&>:first-child>:last-child]:mb-0 ${className}`.trim()}
+      make={() => md(text)}
+      deps={[text]}
+    />
+  );
 }
 
 /** Whose chat a tool call is in: its question is that agent's, asked in that chat. */
@@ -104,22 +128,23 @@ export function QuestionCard({
   };
   const [tone, label] = STATUS[q.status] || ['dim', q.status];
   const after = q.status === 'answered' ? deliveredText(q) : q.note || '';
+  const { shown, folded } = splitDetail(q.detail || '');
   return (
     <div className={`${CARD[place]}${waiting ? ' waiting' : ''}`} role="group" aria-label={`Question from ${who}`}>
       <div className="flex flex-wrap items-center gap-2.5">
-        <span className={pillClass(tone)}>{label}</span>
+        <Pill tone={tone}>{label}</Pill>
         {inChat ? <span className="hint">Also in your Outbox</span> : <b>{q.agentName || 'An agent'}</b>}
         {inChat ? null : (
           <span className="hint">{`${q.teamName ? `team ${q.teamName} · ` : ''}${ago(q.createdAt)}`}</span>
         )}
       </div>
       <p className="text-[15px] leading-relaxed font-semibold whitespace-pre-wrap wrap-anywhere">{q.question}</p>
-      {q.detail ? (
-        <DomNode
-          className="hint [&>:first-child>:first-child]:mt-0 [&>:first-child>:last-child]:mb-0"
-          make={() => md(q.detail)}
-          deps={[q.detail]}
-        />
+      {shown ? <Detail text={shown} /> : null}
+      {folded ? (
+        <details className="question-more">
+          <summary className="cursor-pointer text-[12.5px] text-dim hover:text-ink">Show details</summary>
+          <Detail text={folded} className="mt-2" />
+        </details>
       ) : null}
       {waiting ? (
         <>

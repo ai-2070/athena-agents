@@ -7,7 +7,7 @@ import { rpc } from './client/rpc.ts';
 import { openDialog, showToast } from './ui/overlays.tsx';
 import type { ToastKind } from './ui/overlays.tsx';
 // (the class functions, not web/ui/dom.ts: that module builds on h() from here)
-import { CHIPS_CLASS, buttonClass, chipClass, pillClass } from './ui/classes.ts';
+import { CHIPS_CLASS, buttonClass, chipClass, pillClass, pillStyle } from './ui/classes.ts';
 import { mathExtension } from './math.ts';
 import { zoomView } from './zoomview.ts';
 import { slideSegment } from './segmotion.ts';
@@ -584,7 +584,7 @@ export function engineBadge(
         : agent.engine === 'openclaw' && agent.openclawAgent
           ? ` · ${agent.openclawAgent}`
           : '';
-  return h('span', { class: pillClass('dim') }, `${label}${extra}`);
+  return h('span', { class: pillClass('dim'), style: pillStyle('dim') }, `${label}${extra}`);
 }
 
 /** An agent's round badge: its picture or emoji on its colour (the React Avatar). */

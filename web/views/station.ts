@@ -42,6 +42,18 @@ import { icon, logo, brandPath } from '../icons.ts';
 import { brandMark } from '../brand.ts';
 import { pal, refreshPalette, watchPalette, brandTone, mutedTone, mix, alpha, INK } from './stationpalette.ts';
 import { everySecond } from './stationclock.ts';
+import {
+  CHIPS_FROM,
+  NARROW,
+  cardScale,
+  cardSide,
+  chipsShown,
+  fitFrame,
+  labelRank,
+  mapMargins,
+  spreadLabels,
+} from './stationlabels.ts';
+import type { FitItem, LabelBox, Shift } from './stationlabels.ts';
 import { appIconImage } from '../appicons.ts';
 import { engineKey } from '../agentstats.ts';
 import { openProjectMenu } from '../projects.tsx';
@@ -279,6 +291,8 @@ interface Label extends LabelSpec {
   world: THREE.Vector3;
   /** what was last written to its style (written again only when it changes) */
   shown?: { display: string; transform: string; origin: string; placed?: boolean };
+  /** its size in pixels, unscaled (kept by a ResizeObserver, so placing never measures) */
+  size?: { w: number; h: number };
 }
 /** A dashed wire from a header tile to a desk. */
 interface Link2d {
@@ -446,6 +460,12 @@ interface StationState {
   radius?: number;
   shape?: string | null;
   opened?: string;
+  /** how the whole station is framed: the view "Whole station" goes back to */
+  home?: { az: number; target: THREE.Vector3 };
+  /** watches the labels' sizes, and how far each was moved so none covers another (worked out again when they move) */
+  labelRO?: ResizeObserver;
+  shifts?: Map<string, Shift>;
+  shiftsFor?: string;
   /** the right-click menu (React) */
   menuView?: StationMenu;
   agentDrag?: AgentDrag | null;
@@ -1089,6 +1109,14 @@ export async function render(el: HTMLElement): Promise<void> {
     root.addEventListener(ev, moved, { passive: true });
   S.ro = new ResizeObserver(resize);
   S.ro.observe(root);
+  S.labelRO = new ResizeObserver((entries) => {
+    for (const e of entries) {
+      const l = S?.labelEls.find((x) => x.el === e.target);
+      const box = e.borderBoxSize?.[0];
+      // (a hidden label reports nothing: its last size stays)
+      if (l && box?.inlineSize) l.size = { w: box.inlineSize, h: box.blockSize };
+    }
+  });
   resize();
 
   await loadData();
@@ -1244,6 +1272,7 @@ export function unmount(): void {
   S.offConnection?.();
   S.offPalette?.();
   S.ro?.disconnect();
+  S.labelRO?.disconnect();
   clearInterval(S.progTimer);
   clearInterval(S.headTimer);
   S.stopClock?.();
@@ -1274,6 +1303,7 @@ export function unmount(): void {
 
 function resize(): void {
   if (!S) return;
+  const home = atHome();
   const r = S.root.getBoundingClientRect();
   S.w = Math.max(1, r.width);
   S.h = Math.max(1, r.height);
@@ -1282,7 +1312,9 @@ function resize(): void {
   S.renderer.domElement.style.height = `${S.h}px`;
   S.view?.setSize(S.w, S.h);
   fitBackdrop();
-  updateCamera();
+  // still looking at the whole station: frame it again for the new size
+  if (home) fitView();
+  else updateCamera();
 }
 
 function updateCamera(): void {
@@ -2122,6 +2154,8 @@ function rebuild(): void {
   const deskKey = (k: Desk) => `${k.agent.id}@${k.wfId || ''}`;
   const doing = new Map(S.desks.map((k) => [deskKey(k), { act: k.act, activity: k.activity }]));
   for (const l of S.labelEls) l.el.remove();
+  S.labelRO?.disconnect();
+  S.shiftsFor = undefined;
   Object.assign(S, { labelEls: [], desks: [], nodes: [], curves: [], particles: [], spinners: [] });
   S.branches.clear();
   S.benchCenter = null;
@@ -2172,11 +2206,13 @@ function rebuild(): void {
       'The Brain',
       h(
         'span',
-        { class: 'text-dim font-normal' },
+        { class: 'text-dim font-normal max-sm:hidden' },
         `${d.project?.name || ''} · ${wfs.length} team${wfs.length === 1 ? '' : 's'} · ${d.agents.length} agent${d.agents.length === 1 ? '' : 's'}`,
       ),
     ),
   });
+  // measured while they all still show (see sizeOf)
+  S.labelEls.forEach(sizeOf);
   // A branch added or removed: make sure the whole station still fits.
   const shape = `${wfs.length}:${bench.length}`;
   if (S.shape && S.shape !== shape) fitView();
@@ -2256,8 +2292,8 @@ const CHIP_DOT =
 const CHIP_MODEL =
   "[display:none] ml-0.5 text-faint font-normal group-data-[zoom=near]/labels:inline group-data-[zoom=near]/labels:before:content-['·_']";
 const CARD = 'glass py-4 px-4.5 cursor-pointer rounded-box transition-[opacity,border-color] duration-200 ease-[ease]';
-const BRANCH = `group/card w-58 ${CARD} hover:border-(--c) [&.sel]:border-(--c) [&.live]:border-accent-dim [&.needs]:border-amber group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent`;
-const BENCH = `[--c:var(--color-faint)] w-52 ${CARD} group-[.focus]/labels:opacity-18`;
+const BRANCH = `group/card w-58 ${CARD} max-sm:w-32 max-sm:py-3 max-sm:px-3 hover:border-(--c) [&.sel]:border-(--c) [&.live]:border-accent-dim [&.needs]:border-amber group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent`;
+const BENCH = `[--c:var(--color-faint)] w-52 ${CARD} max-sm:w-32 max-sm:px-3 group-[.focus]/labels:opacity-18`;
 const BRANCH_NAME = 'flex items-center gap-2 text-[13px] leading-[1.3] font-semibold text-ink';
 const BRAIN_LABEL =
   'glass pill-shadow flex items-center gap-2 py-2 px-3.5 cursor-pointer whitespace-nowrap rounded-full text-[13px] leading-[normal] font-semibold text-ink transition-[opacity,border-color] duration-200 ease-[ease] hover:border-accent-dim [&.att-target]:border-accent [&.att-target]:text-accent group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent';
@@ -3259,7 +3295,10 @@ function drawBranchCard(wfId: string): void {
       { class: 'flex items-baseline gap-1.5 mt-3 mb-0.5' },
       h(
         'b',
-        { class: 'font-sans text-[28px] leading-none font-semibold tabular-nums tracking-tight text-ink' },
+        {
+          class:
+            'max-sm:text-[22px] font-sans text-[28px] leading-none font-semibold tabular-nums tracking-tight text-ink',
+        },
         String(wf.members.length),
       ),
       h(
@@ -3267,22 +3306,31 @@ function drawBranchCard(wfId: string): void {
         { class: 'text-[12px] leading-[normal] font-medium text-dim' },
         wf.members.length === 1 ? 'agent' : 'agents',
       ),
-      lead ? h('span', { class: 'ml-auto text-[12px] leading-[normal] text-dim' }, `★ ${lead}`) : null,
+      lead
+        ? h(
+            'span',
+            { class: 'ml-auto min-w-0 truncate text-[12px] leading-[normal] text-dim max-sm:hidden' },
+            `★ ${lead}`,
+          )
+        : null,
     ),
     wf.description
       ? h(
           'div',
           {
-            class: 'text-[12.5px] leading-[1.45] text-dim mt-1.5 mb-1 line-clamp-2 group-data-[zoom=far]/labels:hidden',
+            class:
+              'text-[12.5px] leading-[1.45] text-dim mt-1.5 mb-1 line-clamp-2 max-sm:hidden group-data-[zoom=far]/labels:hidden',
           },
           wf.description,
         )
       : null,
-    b.links.size ? h('div', { class: 'flex gap-1.5 flex-wrap my-2.5' }, [...b.links].slice(0, 7).map(badge)) : null,
+    b.links.size
+      ? h('div', { class: 'flex gap-1.5 flex-wrap my-2.5 max-sm:hidden' }, [...b.links].slice(0, 7).map(badge))
+      : null,
     last
       ? h(
           'div',
-          { class: 'text-[12px] text-dim leading-[1.45] mt-1.5 mb-0.5 line-clamp-2' },
+          { class: 'text-[12px] text-dim leading-[1.45] mt-1.5 mb-0.5 line-clamp-2 max-sm:hidden' },
           h('b', { class: 'text-ink font-semibold' }, nameOf(last.from) || 'Team'),
           ' ',
           String(last.text).replace(/\s+/g, ' ').slice(0, 90),
@@ -3291,7 +3339,10 @@ function drawBranchCard(wfId: string): void {
       : null,
     h(
       'div',
-      { class: 'mt-3 flex items-center gap-3 text-[12px] leading-[normal] font-medium text-faint' },
+      // (on a phone only who is working)
+      {
+        class: `mt-3 flex items-center gap-3 text-[12px] leading-[normal] font-medium text-faint ${ts.working.length ? '' : 'max-sm:hidden'}`,
+      },
       ts.working.length
         ? h(
             'span',
@@ -3339,6 +3390,7 @@ function addLabel(l: LabelSpec & { world?: THREE.Vector3 }): void {
   }
   l.world = new THREE.Vector3();
   S.labelEls.push(l as Label);
+  S.labelRO?.observe(l.el);
 }
 
 // The connections a team (its card or platform) or an agent (its chip or desk) uses.
@@ -3412,6 +3464,9 @@ function placeLabels(): void {
   assertMounted(S);
   const z = S.cam.zoom;
   const pxPerUnit = S.h / (S.cam.view / z);
+  const narrow = S.w < NARROW;
+  const drawn: { l: Label; key: string; x: number; y: number; ax: number; ay: number; sc: number }[] = [];
+  const boxes: LabelBox[] = [];
   for (const l of S.labelEls) {
     l.obj.getWorldPosition(l.world);
     v3.copy(l.world).add(l.offset).project(S.camera);
@@ -3421,38 +3476,55 @@ function placeLabels(): void {
     const hide =
       !!S.labelHidden?.has(`${l.kind}:${l.id}`) ||
       off ||
+      (l.kind === 'agent' && !chipsShown(pxPerUnit, narrow)) ||
       ((l.kind === 'agent' || l.kind === 'step') && z < 0.6) ||
       (l.kind === 'int' && z < 0.5);
     const shown = (l.shown ||= { display: '', transform: '', origin: '' });
     const display = hide ? 'none' : '';
     if (shown.display !== display) l.el.style.display = shown.display = display;
-    const sc = l.kind === 'branch' || l.kind === 'bench' ? Math.min(1.1, Math.max(0.5, (16 * pxPerUnit) / 214)) : 1;
-    let tx = -50;
-    let ty = -50;
-    if (l.from && !hide) {
+    if (hide) continue;
+    const sc = l.kind === 'branch' || l.kind === 'bench' ? cardScale(pxPerUnit, narrow) : 1;
+    let ax = 0.5;
+    let ay = 0.5;
+    if (l.from) {
       // which way is the anchor from the pod's centre on screen? the card sits on that side
       l.from.getWorldPosition(v3b);
       v3b.project(S.camera);
-      const dx = x - (v3b.x + 1) * 0.5 * S.w;
-      const dy = y - (1 - v3b.y) * 0.5 * S.h;
-      if (Math.abs(dx) >= Math.abs(dy) * 0.6) tx = dx < 0 ? -100 : 0;
-      else ty = dy < 0 ? -100 : 0;
-      const origin = `${-tx}% ${-ty}%`;
+      ({ ax, ay } = cardSide(x - (v3b.x + 1) * 0.5 * S.w, y - (1 - v3b.y) * 0.5 * S.h));
+      const origin = `${ax * 100}% ${ay * 100}%`;
       if (shown.origin !== origin) l.el.style.transformOrigin = shown.origin = origin;
     }
-    if (!hide) {
-      const transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${tx}%, ${ty}%) scale(${sc.toFixed(3)})`;
-      if (shown.transform !== transform) l.el.style.transform = shown.transform = transform;
-      // the first time it has a real place (the map has a size): show it, fading in
-      if (!shown.placed && S.w > 0 && S.h > 0) {
-        shown.placed = true;
-        l.el.style.visibility = '';
-        if (!reducedMotion() && typeof l.el.animate === 'function')
-          l.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-      }
+    const key = `${l.kind}:${l.id}:${l.wf || ''}`;
+    drawn.push({ l, key, x, y, ax, ay, sc });
+    if (l.size) {
+      const w = l.size.w * sc;
+      const h = l.size.h * sc;
+      boxes.push({ key, x: x - ax * w, y: y - ay * h, w, h, rank: labelRank(l.kind) });
     }
   }
-  S.labels.dataset.zoom = z > 1.6 ? 'near' : z < 0.75 ? 'far' : 'mid';
+  // worked out again only when the labels move against each other (not on a pan, not on a still map)
+  const [first] = boxes;
+  const now = boxes
+    .map((b) => `${b.key},${Math.round(b.x - first.x)},${Math.round(b.y - first.y)},${Math.round(b.w + b.h)}`)
+    .join(';');
+  if (now !== S.shiftsFor) {
+    S.shiftsFor = now;
+    S.shifts = spreadLabels(boxes, S.shifts);
+  }
+  for (const { l, key, x, y, ax, ay, sc } of drawn) {
+    const shown = l.shown!;
+    const move = S.shifts?.get(key);
+    const transform = `translate(${(x + (move?.dx || 0)).toFixed(1)}px, ${(y + (move?.dy || 0)).toFixed(1)}px) translate(${-ax * 100}%, ${-ay * 100}%) scale(${sc.toFixed(3)})`;
+    if (shown.transform !== transform) l.el.style.transform = shown.transform = transform;
+    // the first time it has a real place (the map has a size): show it, fading in
+    if (!shown.placed && S.w > 0 && S.h > 0) {
+      shown.placed = true;
+      l.el.style.visibility = '';
+      if (!reducedMotion() && typeof l.el.animate === 'function')
+        l.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    }
+  }
+  S.labels.dataset.zoom = z > 1.25 ? 'near' : z < 0.75 ? 'far' : 'mid';
 }
 
 // ---------- animation ----------
@@ -4492,47 +4564,120 @@ function zoomAt(f: number, e?: MouseEvent): void {
   updateCamera();
 }
 
-// Size the view so the whole station (branches, cards, connections) fits on screen.
+/** A label's size: measured if it shows, else as it last did (a phone's small map leaves the chips off). */
+function sizeOf(l: Label): { w: number; h: number } {
+  const w = l.el.offsetWidth;
+  if (w) l.size = { w, h: l.el.offsetHeight };
+  return l.size || { w: 0, h: 0 };
+}
+
+/** Everything "Whole station" keeps on screen, as the camera sees it from this side. */
+function fitItems(az: number, chips: boolean): FitItem[] {
+  assertMounted(S);
+  const el = S.cam.el;
+  const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+  const up = new THREE.Vector3(-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el));
+  const items: FitItem[] = [];
+  const at = (p: THREE.Vector3) => ({ u: p.dot(right), v: p.dot(up) });
+  const point = (x: number, y: number, z: number) => items.push(at(new THREE.Vector3(x, y, z)));
+  // the Brain's globe, and each team's platform with its desks
+  for (const [x, y, z] of [
+    [5, 0, 0],
+    [-5, 0, 0],
+    [0, 0, 5],
+    [0, 0, -5],
+    [0, 8, 0],
+  ])
+    point(x, y, z);
+  const platform = (c: THREE.Vector3, r: number) => {
+    for (let k = 0; k < 8; k++)
+      for (const y of [0, 2.5]) point(c.x + Math.cos((k * Math.PI) / 4) * r, y, c.z + Math.sin((k * Math.PI) / 4) * r);
+  };
+  for (const b of S.branches.values()) platform(b.group.position, b.radius);
+  if (S.benchCenter) platform(S.benchCenter, Math.min(8, 2 + (S.benchNodes?.length || 0) * 1.7));
+  // the chips and cards, at the size they are drawn
+  for (const l of S.labelEls) {
+    if (l.kind === 'int' || l.kind === 'step' || (l.kind === 'agent' && !chips)) continue;
+    const { w, h } = sizeOf(l);
+    const p = l.obj.getWorldPosition(new THREE.Vector3()).add(l.offset);
+    const item: FitItem = { ...at(p), w, h, card: l.kind === 'branch' || l.kind === 'bench', rank: labelRank(l.kind) };
+    if (l.from) {
+      const from = at(l.from.getWorldPosition(new THREE.Vector3()));
+      Object.assign(item, cardSide(item.u - from.u, from.v - item.v));
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+/** Is the camera showing (or gliding to) the framed whole station, untouched? */
+function atHome(): boolean {
+  const home = S?.home;
+  if (!S || !home) return false;
+  const { goal, zoom, target, az } = S.cam;
+  return (
+    az === home.az &&
+    Math.abs((goal?.zoom ?? zoom) - 1) < 0.01 &&
+    (goal?.target ?? target).distanceTo(home.target) < 0.05
+  );
+}
+
+// Size and centre the view so the whole station (platforms, cards, chips) fills the free part of the screen.
 function fitView(): void {
   if (!S?.world) return;
-  const box = new THREE.Box3();
-  S.world.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh && !o.userData.noFit) box.expandByObject(o);
-  });
-  box.expandByPoint(new THREE.Vector3(-6, 0, -6)).expandByPoint(new THREE.Vector3(6, 8, 6));
-  if (box.isEmpty()) return;
-  const keep = { ...S.cam, target: S.cam.target.clone() };
-  S.cam.view = 100;
-  S.cam.zoom = 1;
-  S.cam.target.set(0, 0, 0);
-  updateCamera();
-  let mx = 0;
-  let my = 0;
-  const v = new THREE.Vector3();
-  for (const x of [box.min.x, box.max.x])
-    for (const y of [box.min.y, box.max.y])
-      for (const z of [box.min.z, box.max.z]) {
-        v.set(x, y, z).project(S.camera);
-        mx = Math.max(mx, Math.abs(v.x));
-        my = Math.max(my, Math.abs(v.y));
-      }
-  // room for the top bar, the feed and the cards around the edge
-  S.cam.view = 100 * Math.max(mx, my * 1.2) * 1.3;
-  S.cam.zoom = keep.zoom;
-  S.cam.target.copy(keep.target);
+  const home = atHome();
+  const narrow = S.w < NARROW;
+  const m = mapMargins(S.w);
+  const area = { width: Math.max(200, S.w - m.left - m.right), height: Math.max(200, S.h - m.top - m.bottom) };
+  const framed = (az: number) => {
+    const fit = (chips: boolean, maxScale: number) =>
+      fitFrame(fitItems(az, chips), area, { minScale: narrow ? 2.5 : 3, maxScale, narrow });
+    const all = fit(true, 20);
+    // a phone with a big station: frame it without the names, which show again on zooming in
+    return { az, ...(chipsShown(all.scale, narrow) ? all : fit(false, CHIPS_FROM - 0.01)) };
+  };
+  let best = framed(Math.PI / 4);
+  // on a tall screen, look from the side that stacks the teams if that brings them clearly closer
+  if (S.w < S.h * 0.8)
+    for (const az of [Math.PI / 2, 0, (Math.PI * 3) / 4, -Math.PI / 4]) {
+      const f = framed(az);
+      if (f.scale > best.scale * 1.1) best = f;
+    }
+  // where the camera looks, so that point lands in the middle of the free part (the target stays on the ground)
+  const u = best.u - (m.left - m.right) / 2 / best.scale;
+  const v = best.v + (m.top - m.bottom) / 2 / best.scale;
+  const deep = v / Math.sin(S.cam.el);
+  const target = new THREE.Vector3(
+    Math.cos(best.az) * u - Math.sin(best.az) * deep,
+    0,
+    -Math.sin(best.az) * u - Math.cos(best.az) * deep,
+  );
+  S.cam.view = S.h / best.scale;
+  S.home = { az: best.az, target };
+  if (home) {
+    S.cam.az = best.az;
+    S.cam.target.copy(target);
+    S.cam.zoom = 1;
+    S.cam.goal = null;
+  }
   updateCamera();
 }
 
 function resetView(instant = false): void {
   if (!S) return;
   fitView();
-  S.cam.az = Math.PI / 4;
+  if (!S.home) return;
+  S.cam.az = S.home.az;
   if (instant) {
-    S.cam.target.set(0, 0, 0);
+    S.cam.target.copy(S.home.target);
     S.cam.zoom = 1;
+    S.cam.goal = null;
     updateCamera();
-  } else S.cam.goal = { target: new THREE.Vector3(), zoom: 1 };
+  } else S.cam.goal = { target: S.home.target.clone(), zoom: 1 };
 }
+
+/** The zoom that draws a map unit this many pixels wide, however tightly the whole station is framed. */
+const zoomFor = (pxPerUnit: number): number => (S ? (pxPerUnit * S.cam.view) / S.h : 1);
 
 // Center something in the part of the screen the side panel doesn't cover.
 function flyTo(vec: THREE.Vector3, zoom: number): void {
@@ -4912,7 +5057,8 @@ const STAT =
   'glass flex items-baseline gap-2 px-3 py-2 rounded-ctl text-[12.5px] leading-[normal] font-medium text-dim';
 const STAT_N = 'font-sans text-[15px] leading-[normal] font-semibold tabular-nums tracking-normal';
 const ZOOM_BTN = `glass grid place-items-center size-9.5 rounded-full text-dim cursor-pointer ${TRANSITION} hover:text-ink`;
-const FEED_ITEM = 'flex gap-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis';
+// (only the line itself takes the pointer, for its full text on hover: the rest of the box leaves the map draggable)
+const FEED_ITEM = 'flex gap-3 py-1 w-fit max-w-full whitespace-nowrap pointer-events-auto';
 /** "WEEK" or "week" as "Week". */
 const sentence = (t: string): string => (t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t);
 
@@ -4951,8 +5097,9 @@ function drawHud(): void {
       class: 'absolute top-0 left-0 right-0 flex items-center gap-4 px-5 pointer-events-none *:pointer-events-auto',
     });
     S.feedEl = h('div.st-live-feed', {
+      // (as wide as the room left of the Ask the Brain button)
       class:
-        'absolute left-4 bottom-4 w-[min(380px,40vw)] max-md:w-[min(380px,calc(100%-96px))] max-md:bottom-20 p-4 text-[12.5px] leading-[1.45] font-normal pointer-events-auto',
+        'absolute left-4 bottom-4 w-[clamp(280px,calc(50%-160px),560px)] max-md:w-[min(380px,calc(100%-96px))] max-md:bottom-20 p-4 text-[12.5px] leading-[1.45] font-normal pointer-events-none',
     });
     // moves left of the side panel while it is open, and glides back as the panel slides out (.closing)
     S.zoomEl = h(
@@ -4973,9 +5120,21 @@ function drawHud(): void {
         },
         icon('globe', 17),
       ),
-      h('button', { class: ZOOM_BTN, title: 'Zoom in (+)', onclick: () => zoomAt(1.3) }, icon('zoom-in', 17)),
-      h('button', { class: ZOOM_BTN, title: 'Zoom out (−)', onclick: () => zoomAt(0.77) }, icon('zoom-out', 17)),
-      h('button', { class: ZOOM_BTN, title: 'Whole station (0)', onclick: () => resetView() }, icon('house', 17)),
+      h(
+        'button',
+        { class: ZOOM_BTN, title: 'Zoom in (+)', 'aria-label': 'Zoom in', onclick: () => zoomAt(1.3) },
+        icon('zoom-in', 17),
+      ),
+      h(
+        'button',
+        { class: ZOOM_BTN, title: 'Zoom out (−)', 'aria-label': 'Zoom out', onclick: () => zoomAt(0.77) },
+        icon('zoom-out', 17),
+      ),
+      h(
+        'button',
+        { class: ZOOM_BTN, title: 'Whole station (0)', 'aria-label': 'Whole station', onclick: () => resetView() },
+        icon('house', 17),
+      ),
     );
     // the empty-state note sits at the side, not over the map
     // (so do the zoom and home buttons)
@@ -5197,7 +5356,7 @@ function drawHud(): void {
       'div.st-connected',
       {
         class:
-          'group/conn flex items-center gap-1.5 flex-1 min-w-0 px-3 py-1 max-md:hidden overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          'group/conn flex items-center gap-1.5 flex-1 min-w-0 px-3 py-1 max-md:hidden overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,#000_calc(100%-12px),transparent)]',
       },
       h('span', { class: CONN_LABEL }, domDot('on'), 'Connected to'),
       tiles
@@ -5212,6 +5371,7 @@ function drawHud(): void {
               class: `${INT_TILE}${t.on ? ' glass' : ''}`,
               style: { '--c': t.color },
               title: t.title,
+              'aria-label': t.title,
               onclick: t.onclick,
             },
             t.glyph,
@@ -5219,8 +5379,9 @@ function drawHud(): void {
           if (t.int) {
             S!.tileEls.set(t.int, el);
             const id = t.int;
-            el.addEventListener('pointerenter', () => S && (S.hover = hoverForLink(id)));
-            el.addEventListener('pointerleave', () => S && (S.hover = null));
+            for (const on of ['pointerenter', 'focus'])
+              el.addEventListener(on, () => S && (S.hover = hoverForLink(id)));
+            for (const off of ['pointerleave', 'blur']) el.addEventListener(off, () => S && (S.hover = null));
           }
           return el;
         }),
@@ -5229,7 +5390,7 @@ function drawHud(): void {
       'div.st-engine-bar',
       {
         class:
-          'flex items-center gap-3 flex-none px-3 py-1 max-md:min-w-0 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden',
+          'flex items-center gap-3 flex-none px-3 py-1 max-md:min-w-0 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden max-md:[mask-image:linear-gradient(to_right,#000_calc(100%-16px),transparent)]',
       },
       h(
         'div',
@@ -5247,9 +5408,13 @@ function drawHud(): void {
               class: ENGINE,
               style: { '--c': e.color },
               title: e.title,
+              // (else its name would be the number on its corner)
+              'aria-label': e.title,
               onclick: () => navigate(e.toAgents || `#/settings?tab=general&find=${encodeURIComponent(e.find)}`),
               onpointerenter: () => S && (S.hover = hoverForEngine(e.uses, brainP === e.brain, e.color)),
               onpointerleave: () => S && (S.hover = null),
+              onfocus: () => S && (S.hover = hoverForEngine(e.uses, brainP === e.brain, e.color)),
+              onblur: () => S && (S.hover = null),
             },
             e.glyph,
             e.n
@@ -5527,11 +5692,13 @@ function drawFeed(): void {
       h(
         'div',
         {
-          style: { opacity: String(1 - i * 0.12) },
-          class: f.kind === 'error' ? `${FEED_ITEM} text-red` : `${FEED_ITEM} text-ink`,
+          style: { opacity: String(1 - i * 0.08) },
+          // (a phone has room for the two newest)
+          class: `${FEED_ITEM} ${f.kind === 'error' ? 'text-red' : 'text-ink'}${i > 1 ? ' max-sm:hidden' : ''}`,
+          title: f.text,
         },
-        h('span', { class: 'flex-none w-14 text-faint' }, ago(f.ts)),
-        f.text,
+        h('span', { class: 'flex-none w-14 tabular-nums text-dim' }, ago(f.ts)),
+        h('span', { class: 'min-w-0 truncate' }, f.text),
       ),
     ),
   );
@@ -5608,7 +5775,7 @@ const panelApi: StationPanelApi = {
   },
   zoomToTeam: (id) => {
     const b = S?.branches.get(id);
-    if (b) flyTo(b.group.position.clone(), 1.6);
+    if (b) flyTo(b.group.position.clone(), zoomFor(17));
   },
   newTeam: newBranch,
 };
@@ -5665,10 +5832,10 @@ function showPick(p: MapPick): void {
     const desk =
       S.desks.find((x) => x.agent.id === p.id && (!p.wf || x.wfId === p.wf)) ||
       S.desks.find((x) => x.agent.id === p.id);
-    if (desk) flyTo(desk.group.getWorldPosition(new THREE.Vector3()), 2.2);
+    if (desk) flyTo(desk.group.getWorldPosition(new THREE.Vector3()), zoomFor(23));
   } else if (p.type === 'branch') {
     const b = S.branches.get(p.id);
-    if (b) flyTo(b.group.position.clone(), Math.max(0.9, 1.9 - b.radius * 0.08));
+    if (b) flyTo(b.group.position.clone(), zoomFor(Math.max(11, 19 - b.radius * 0.8)));
   } else if (p.type === 'brain') flyTo(new THREE.Vector3(), 1);
 }
 

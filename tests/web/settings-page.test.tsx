@@ -56,6 +56,21 @@ describe('the Settings page', () => {
     expect(el.textContent).toContain('Accent colour');
   });
 
+  it('fades the side of the tab row that has more tabs', async () => {
+    await open('#/settings?tab=look');
+    const list = el.querySelector<HTMLElement>('[role="tablist"][aria-label="Settings"]')!;
+    Object.defineProperty(list, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 800 });
+    const scrollTo = (x: number) => {
+      list.scrollLeft = x;
+      list.dispatchEvent(new Event('scroll'));
+      return [list.style.getPropertyValue('--fade-start'), list.style.getPropertyValue('--fade-end')];
+    };
+    expect(scrollTo(0)).toEqual(['0px', '2.5rem']);
+    expect(scrollTo(200)).toEqual(['2.5rem', '2.5rem']);
+    expect(scrollTo(500)).toEqual(['2.5rem', '0px']);
+  });
+
   it('has a Gateways tab that its link opens', async () => {
     vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/gateways' ? [] : {})));
     await open('#/settings?tab=gateways');

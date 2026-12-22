@@ -601,7 +601,7 @@ export function MessageView({ m, variant, busy, streaming, dim, onSend, owner }:
           const split = splitReport(text);
           if (!split)
             return (
-              <div key={key} className="msg meta">
+              <div key={key} className="msg meta whitespace-pre-line">
                 {text}
               </div>
             );

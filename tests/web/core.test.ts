@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ago, approvalCard, freshElement, h, mount, toggleRow } from '../../web/core.ts';
+import { ago, approvalCard, engineBadge, freshElement, h, mount, toggleRow } from '../../web/core.ts';
 import type { Approval } from '../../shared/types.ts';
 
 describe('h()', () => {
@@ -36,6 +36,13 @@ describe('h()', () => {
     const box = h('div', 'old');
     mount(box, h('span', 'new'), 'text');
     expect(box.innerHTML).toBe('<span>new</span>text');
+  });
+});
+
+describe('engineBadge()', () => {
+  it('sets the tone its pill colours read (without it the border draws black)', () => {
+    const el = engineBadge({ engine: 'codex' });
+    expect(el.style.getPropertyValue('--tone')).toBe('var(--color-dim)');
   });
 });
 

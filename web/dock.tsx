@@ -240,7 +240,7 @@ export function initDock(): void {
   // the bottom bar holds the "Ask the Brain" button (and the minimized chats, web/chatwin.tsx)
   const bar = h('div.bottom-bar', {
     class:
-      'fixed z-45 left-1/2 bottom-4.5 [transform:translateX(-50%)] flex items-center gap-2.5 pointer-events-none *:pointer-events-auto',
+      'fixed z-45 left-1/2 bottom-4.5 max-md:bottom-3 [transform:translateX(-50%)] flex items-center gap-2.5 pointer-events-none *:pointer-events-auto',
   });
   const host = h('div.dom-contents');
   document.body.append(bar, host);
@@ -905,7 +905,8 @@ function DockList({ settings }: { settings: AppState['settings'] | undefined }) 
   const stick = useRef(true);
   const follow = () => {
     const el = list.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    // (the empty chat starts at its top: on a short window its end would push the heading out of sight)
+    if (el && stick.current) el.scrollTop = D.items.length ? el.scrollHeight : 0;
   };
   useLayoutEffect(follow);
   useEffect(() => {
@@ -936,8 +937,8 @@ function DockList({ settings }: { settings: AppState['settings'] | undefined }) 
         {D.items.length ? (
           D.items.map((it) => <Item key={it.id} it={it} settings={settings} />)
         ) : (
-          <div className="m-auto flex w-full max-w-[380px] flex-col items-center py-6 text-center">
-            <div className="mb-4 grid size-11 place-items-center rounded-[12px] border border-line bg-panel text-accent shadow-[inset_0_1px_0_var(--glass-spec)]">
+          <div className="m-auto flex w-full max-w-[380px] flex-col items-center py-6 text-center max-sm:py-1">
+            <div className="mb-4 grid size-11 flex-none place-items-center max-sm:mb-2.5 rounded-[12px] border border-line bg-panel text-accent shadow-[inset_0_1px_0_var(--glass-spec)]">
               <Icon name="sparkles" size={20} />
             </div>
             <h3 className="m-0 text-[16px] leading-[1.3] font-semibold text-ink">Ask the Brain</h3>
@@ -945,7 +946,7 @@ function DockList({ settings }: { settings: AppState['settings'] | undefined }) 
               Ask about the project, or ask for anything to be done. It sees every agent and team, builds teams from the
               Agent library, and hands work to the right one.
             </p>
-            <div className="mt-5 flex w-full flex-col gap-1.5">
+            <div className="mt-5 flex w-full flex-col gap-1.5 max-sm:mt-3">
               {SUGGESTIONS.map((s) => (
                 <button type="button" key={s} className="dock-suggest" onClick={() => suggest(s)}>
                   {s}
@@ -1184,7 +1185,8 @@ function DockView({ bar }: { bar: HTMLElement }) {
             <Icon name="x" size={15} />
           </IconButton>
         </div>
-        <div className="px-5 max-sm:px-4">
+        {/* (their buttons pad their own words: less here, so they line up under the title) */}
+        <div className="px-[11px] max-sm:px-[7px]">
           <TasksAndChats
             tasks={{ filters: true }}
             chats={{

@@ -427,14 +427,14 @@ function TaskBoardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* filters as one quiet row of pills; New task on the right */}
+      {/* filters as one quiet row; New task on the right */}
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative w-56 max-sm:w-full">
           <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint">
             <Icon name="search" size={13} />
           </span>
           <input
-            className="h-8! rounded-full! py-0! pl-8! text-[12.5px]!"
+            className="h-[30px]! py-0! pl-8! text-[12.5px]!"
             aria-label="Search tasks"
             placeholder="Search tasks"
             value={search}
@@ -490,7 +490,7 @@ function TaskBoardPage() {
         <span className="ml-auto text-[12.5px] text-faint tabular-nums max-sm:hidden">
           {data ? `${open} open${allProjects ? ' in all projects' : ''}` : ''}
         </span>
-        <Button size="small" onClick={() => compose()}>
+        <Button size="small" className="max-sm:ml-auto" onClick={() => compose()}>
           <Icon name="plus" size={14} />
           New task
         </Button>
@@ -506,10 +506,11 @@ function TaskBoardPage() {
           </Button>
         </div>
       ) : null}
-      {/* the columns fill the window and each scrolls on its own; the board scrolls sideways when it is narrow */}
+      {/* the columns fill the window and each scrolls on its own; narrower than all five, the board scrolls sideways,
+          and on a phone it stops at each column with the next one peeking in */}
       <div
         ref={board}
-        className="relative grid h-[calc(var(--spacing-window)-13.5rem)] min-h-96 auto-cols-[minmax(13.5rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1"
+        className="relative grid h-[calc(var(--spacing-window)-16rem)] min-h-96 auto-cols-[minmax(12rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1 max-sm:snap-x max-sm:snap-mandatory max-sm:auto-cols-[85%]"
         aria-label="Task board"
       >
         {columns.map((c) => {
@@ -524,7 +525,7 @@ function TaskBoardPage() {
               key={c.value}
               data-column={c.value}
               aria-label={c.label}
-              className="group/col flex min-h-0 min-w-0 flex-col"
+              className="group/col flex min-h-0 min-w-0 snap-start flex-col"
               onDragOver={(e: ReactDragEvent) => {
                 if (!dragging) return;
                 e.preventDefault();
@@ -636,7 +637,7 @@ function TaskBoardPage() {
           );
         })}
       </div>
-      <p className="m-0 text-[12px] text-faint">
+      <p className="m-0 text-[12px] text-faint max-sm:hidden">
         Drag a card, or focus it and press <kbd>[</kbd> / <kbd>]</kbd> to change column and <kbd>Alt</kbd>+<kbd>↑</kbd>{' '}
         / <kbd>↓</kbd> to move it up or down. Enter opens it.
       </p>
