@@ -98,7 +98,7 @@
     "fflate": "0.8.4",
     "just-bash": "3.6.5",
     "katex": "0.19.1",
-    "marked": "18.4.2",
+    "marked": "18.4.4",
     "onnxruntime-node": "1.21.0",
     "quickjs-emscripten-core": "0.32.0",
     "react": "19.3.1",
