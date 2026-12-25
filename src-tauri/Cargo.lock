@@ -182,6 +182,7 @@ dependencies = [
 name = "athena-agents"
 version = "1.5.3"
 dependencies = [
+ "dunce",
  "serde_json",
  "tauri",
  "tauri-build",

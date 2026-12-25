@@ -14,7 +14,7 @@ mod updater;
 
 use std::fs::{self, File};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -255,9 +255,15 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     }
 }
 
+/// The server's folder, as Bun can read it. On Windows Tauri names the resources `\\?\C:\...`, and Bun stops on
+/// that before it starts (`Could not read "\\"`), so the prefix comes off.
+fn app_folder(resources: &Path) -> PathBuf {
+    dunce::simplified(resources).join("app")
+}
+
 fn spawn_server(app: &AppHandle, port: u16) -> Result<Child, String> {
     let paths = app.path();
-    let app_dir = paths.resource_dir().map_err(|e| e.to_string())?.join("app");
+    let app_dir = app_folder(&paths.resource_dir().map_err(|e| e.to_string())?);
     // compiled to machine code where the build could (scripts/compile-server.ts), else bundled as .js
     let compiled = app_dir.join("server").join("index.aot");
     let script = app_dir.join("server").join("index.js");
@@ -510,6 +516,14 @@ mod tests {
         assert!(!encoded.contains(['#', ' ', '"', '\\']));
         assert_eq!(encode_uri_component("a-b_c.d!e~f*g'h(i)"), "a-b_c.d!e~f*g'h(i)");
         assert_eq!(encode_uri_component("é"), "%C3%A9");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_server_gets_paths_without_the_long_path_prefix() {
+        use std::path::Path;
+        let dir = super::app_folder(Path::new(r"\\?\C:\Program Files\Athena Agents"));
+        assert_eq!(dir, Path::new(r"C:\Program Files\Athena Agents\app"));
     }
 
     #[test]
