@@ -5,22 +5,23 @@ import http from 'node:http';
 import type net from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { implement } from '@orpc/server';
 import { z } from 'zod';
-import { rpcError, rpcHandler } from '../../server/rpc.ts';
+import { ERROR_STATUSES, rpcError, rpcHandler } from '../../server/rpc.ts';
 
 const contract = {
   things: {
     add: oc
-      .route({ method: 'POST', path: '/things/{listId}' })
+      .meta(openapi({ method: 'POST', path: '/things/{listId}' }))
       .input(z.object({ listId: z.string(), name: z.string({ error: 'Give the thing a name.' }) }))
       .output(type<{ thing: { listId: string; name: string } }>()),
     make: oc
-      .route({ method: 'POST', path: '/things' })
+      .meta(openapi({ method: 'POST', path: '/things' }))
       .input(z.object({ name: z.string().optional() }))
       .output(type<{ name?: string }>()),
     get: oc
-      .route({ method: 'GET', path: '/things/{listId}/{id}' })
+      .meta(openapi({ method: 'GET', path: '/things/{listId}/{id}' }))
       .input(z.object({ listId: z.string(), id: z.string() }))
       .output(type<{ id: string }>()),
   },
@@ -32,6 +33,7 @@ const router = os.router({
     make: os.things.make.handler(({ input }) => input),
     get: os.things.get.handler(({ input }) => {
       if (input.id === 'gone') throw Object.assign(new Error('That thing is gone.'), { status: 404 });
+      if (input.id === 'teapot') throw Object.assign(new Error('Tea only.'), { status: 418 });
       if (input.id === 'broken') throw new Error('The disk is full.');
       return { id: input.id };
     }),
@@ -82,6 +84,12 @@ describe('oRPC routes', () => {
     expect(await r.json()).toEqual({ error: 'That thing is gone.' });
   });
 
+  it('answer with a status oRPC has no name for', async () => {
+    const r = await fetch(`${base}/api/things/l/teapot`);
+    expect(r.status).toBe(418);
+    expect(await r.json()).toEqual({ error: 'Tea only.' });
+  });
+
   it('answer anything else that goes wrong as a 500 with its message, and log it', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const r = await fetch(`${base}/api/things/l/broken`);
@@ -121,6 +129,34 @@ describe('oRPC routes', () => {
     }
     // (with the route's own fields in its address too)
     expect(await (await post('/api/things/l', 'null')).json()).toEqual({ error: 'Body must be a JSON object' });
+  });
+
+  it('read a body that doesn’t say what it is as JSON, and refuse one that says it is something else', async () => {
+    const bytes = new TextEncoder().encode('{"name":"a"}');
+    const untyped = await fetch(`${base}/api/things`, { method: 'POST', body: bytes });
+    expect(await untyped.json()).toEqual({ name: 'a' });
+    for (const type of ['text/plain', 'application/octet-stream']) {
+      const r = await fetch(`${base}/api/things`, { method: 'POST', headers: { 'content-type': type }, body: bytes });
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ error: 'Body must be a JSON object' });
+    }
+  });
+
+  it('refuse a body that grows over the limit without saying its size', async () => {
+    const answer = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const headers = { 'content-type': 'application/json', 'transfer-encoding': 'chunked' };
+      const req = http.request(`${base}/small/things`, { method: 'POST', headers }, (res) => {
+        let text = '';
+        res.on('data', (c) => (text += String(c)));
+        res.on('end', () => resolve({ status: res.statusCode || 0, text }));
+      });
+      req.on('error', reject);
+      req.write('{"name":"');
+      req.write('x'.repeat(200));
+      req.end('"}');
+    });
+    expect(answer.status).toBe(413);
+    expect(JSON.parse(answer.text)).toEqual({ error: 'Too large' });
   });
 
   it('refuse a body over the limit with 413, in the old routes’ words', async () => {
@@ -164,19 +200,21 @@ describe('oRPC routes', () => {
 });
 
 describe('rpcError', () => {
+  const answered = (e: unknown) => {
+    const { code, message } = rpcError(e);
+    return { status: ERROR_STATUSES[code], message };
+  };
+
   it('keeps a status from 400 to 599 and its message, and makes anything else a 500', () => {
-    expect(rpcError(Object.assign(new Error('Taken'), { status: 409 }))).toMatchObject({
-      status: 409,
-      message: 'Taken',
-      code: 'CONFLICT',
-    });
-    expect(rpcError(Object.assign(new Error('Odd'), { status: 418 }))).toMatchObject({ status: 418, message: 'Odd' });
+    expect(rpcError(Object.assign(new Error('Taken'), { status: 409 })).code).toBe('CONFLICT');
+    for (let status = 400; status < 600; status++) {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(answered(Object.assign(new Error('Odd'), { status }))).toEqual({ status, message: 'Odd' });
+      logged.mockRestore();
+    }
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(rpcError(Object.assign(new Error('Fine?'), { status: 200 }))).toMatchObject({
-      status: 500,
-      message: 'Fine?',
-    });
-    expect(rpcError('just words')).toMatchObject({ status: 500, message: 'just words' });
+    expect(answered(Object.assign(new Error('Fine?'), { status: 200 }))).toEqual({ status: 500, message: 'Fine?' });
+    expect(answered('just words')).toEqual({ status: 500, message: 'just words' });
     logged.mockRestore();
   });
 });

@@ -7,9 +7,9 @@ import http from 'node:http';
 import type net from 'node:net';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createORPCClient, eventIteratorToUnproxiedDataStream } from '@orpc/client';
-import type { ContractRouterClient } from '@orpc/contract';
-import { OpenAPILink } from '@orpc/openapi-client/fetch';
+import { createORPCClient, asyncIteratorToUnproxiedDataStream } from '@orpc/client';
+import type { RouterContractClient } from '@orpc/contract';
+import { OpenAPILink } from '@orpc/openapi/fetch';
 import { readUIMessageStream } from 'ai';
 import { contract } from '../../shared/api/index.ts';
 import { handleRpc } from '../../server/rpc.ts';
@@ -21,14 +21,17 @@ import { copyToolImages, toolImagesDir } from '../../server/toolimages.ts';
 import { dataPath } from '../../server/util.ts';
 import type { Chat, ChatItem, UIStream } from '../../shared/types.ts';
 
-let rpc: ContractRouterClient<typeof contract>;
+let rpc: RouterContractClient<typeof contract>;
 const server = http.createServer(async (req, res) => {
   if (!(await handleRpc(req, res, '/api'))) res.writeHead(404).end();
 });
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   rpc = createORPCClient(
-    new OpenAPILink(contract, { url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}/api` }),
+    new OpenAPILink(contract, {
+      origin: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`,
+      url: '/api',
+    }),
   );
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -38,14 +41,14 @@ const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const refused = (call: Promise<unknown>) =>
   call.then(
     () => null,
-    (e: { status?: number; data?: { body?: { error?: string } } }) => ({
-      status: e.status,
-      error: e.data?.body?.error,
+    (e: { response?: { status: number; body?: { error?: string } } }) => ({
+      status: e.response?.status,
+      error: e.response?.body?.error,
     }),
   );
 async function drain(it: UIStream, chatId: string, runId: string): Promise<void> {
   const reading = (async () => {
-    for await (const _ of readUIMessageStream({ stream: eventIteratorToUnproxiedDataStream(it) })) {
+    for await (const _ of readUIMessageStream({ stream: asyncIteratorToUnproxiedDataStream(it) })) {
       /* read to the end */
     }
   })();

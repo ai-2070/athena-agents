@@ -1,6 +1,7 @@
 // Settings, keys and accounts (server/api/settings.ts): the settings and a change to them, the API keys (only
 // whether each is set ever comes back), testing a key, and the X and Reddit accounts.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import { AUTONOMY, EFFORT, ENGINES } from './agents.ts';
 import type {
@@ -114,11 +115,16 @@ const autopost = z.object({
 });
 
 export const settings = {
-  get: oc.route({ method: 'GET', path: '/settings' }).output(type<{ settings: Settings; secrets: SecretStatus }>()),
-  save: oc.route({ method: 'PUT', path: '/settings' }).input(settingsPatch).output(type<Settings>()),
+  get: oc
+    .meta(openapi({ method: 'GET', path: '/settings' }))
+    .output(type<{ settings: Settings; secrets: SecretStatus }>()),
+  save: oc
+    .meta(openapi({ method: 'PUT', path: '/settings' }))
+    .input(settingsPatch)
+    .output(type<Settings>()),
   /** Saves an API key (empty: removes it). Only whether each key is set comes back. */
   setKey: oc
-    .route({ method: 'POST', path: '/secrets' })
+    .meta(openapi({ method: 'POST', path: '/secrets' }))
     .input(
       z.object({
         key: z.enum(KEYS, { error: 'Unknown key' }),
@@ -127,25 +133,33 @@ export const settings = {
     )
     .output(type<SecretStatus>()),
   /** Asks OpenRouter or Venice whether the saved key works, and what it has left. */
-  testOpenrouter: oc.route({ method: 'POST', path: '/settings/test-openrouter' }).output(type<OpenRouterKeyInfo>()),
-  testVenice: oc.route({ method: 'POST', path: '/settings/test-venice' }).output(type<VeniceAccountInfo>()),
+  testOpenrouter: oc
+    .meta(openapi({ method: 'POST', path: '/settings/test-openrouter' }))
+    .output(type<OpenRouterKeyInfo>()),
+  testVenice: oc.meta(openapi({ method: 'POST', path: '/settings/test-venice' })).output(type<VeniceAccountInfo>()),
 };
 
 export const accounts = {
-  list: oc.route({ method: 'GET', path: '/accounts' }).output(type<Accounts>()),
+  list: oc.meta(openapi({ method: 'GET', path: '/accounts' })).output(type<Accounts>()),
   /** autopost: its agents' posts go out without the Outbox. */
-  setX: oc.route({ method: 'POST', path: '/accounts/x/{id}' }).input(autopost).output(type<Accounts>()),
+  setX: oc
+    .meta(openapi({ method: 'POST', path: '/accounts/x/{id}' }))
+    .input(autopost)
+    .output(type<Accounts>()),
   removeX: oc
-    .route({ method: 'DELETE', path: '/accounts/x/{id}' })
+    .meta(openapi({ method: 'DELETE', path: '/accounts/x/{id}' }))
     .input(z.object({ id: z.string() }))
     .output(type<Accounts>()),
   xPosts: oc
-    .route({ method: 'GET', path: '/accounts/x/{id}/posts' })
+    .meta(openapi({ method: 'GET', path: '/accounts/x/{id}/posts' }))
     .input(z.object({ id: z.string() }))
     .output(type<XPost[]>()),
-  setReddit: oc.route({ method: 'POST', path: '/accounts/reddit/{id}' }).input(autopost).output(type<Accounts>()),
+  setReddit: oc
+    .meta(openapi({ method: 'POST', path: '/accounts/reddit/{id}' }))
+    .input(autopost)
+    .output(type<Accounts>()),
   removeReddit: oc
-    .route({ method: 'DELETE', path: '/accounts/reddit/{id}' })
+    .meta(openapi({ method: 'DELETE', path: '/accounts/reddit/{id}' }))
     .input(z.object({ id: z.string() }))
     .output(type<Accounts>()),
 };

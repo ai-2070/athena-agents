@@ -1,6 +1,7 @@
 // The Agent library and your presets (server/api/library.ts): Athena's agents, this PC's Hermes profiles and Claude
 // Code subagents to hire, and agents and teams you kept as templates to make again in any project.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import { agentPatch } from './agents.ts';
 import type {
@@ -16,16 +17,16 @@ import type {
 const named = z.object({ id: z.string(), name: z.string({ error: 'Name the preset.' }).optional() });
 
 export const library = {
-  list: oc.route({ method: 'GET', path: '/library' }).output(type<LibraryIndex>()),
+  list: oc.meta(openapi({ method: 'GET', path: '/library' })).output(type<LibraryIndex>()),
   /** One of Athena's agents with its whole text. */
   agent: oc
-    .route({ method: 'GET', path: '/library/agent/{slug}' })
+    .meta(openapi({ method: 'GET', path: '/library/agent/{slug}' }))
     .input(z.object({ slug: z.string() }))
     .output(type<LibraryAgentListing & { body: string }>()),
   /** A new agent from the library (slug, with overrides such as its engine and model), a Hermes profile (profile)
    *  or a Claude Code subagent (slug). */
   hire: oc
-    .route({ method: 'POST', path: '/library/hire' })
+    .meta(openapi({ method: 'POST', path: '/library/hire' }))
     .input(
       z.object({
         source: z.enum(['library', 'hermes', 'claude'], { error: 'Unknown library source' }),
@@ -38,17 +39,23 @@ export const library = {
 };
 
 export const presets = {
-  list: oc.route({ method: 'GET', path: '/presets' }).output(type<PresetListing[]>()),
+  list: oc.meta(openapi({ method: 'GET', path: '/presets' })).output(type<PresetListing[]>()),
   /** Keeps an agent, or a team with its agents, as a template (name: the preset's, else the agent's or team's). */
-  saveAgent: oc.route({ method: 'POST', path: '/presets/agent/{id}' }).input(named).output(type<AgentPreset>()),
-  saveTeam: oc.route({ method: 'POST', path: '/presets/team/{id}' }).input(named).output(type<TeamPreset>()),
+  saveAgent: oc
+    .meta(openapi({ method: 'POST', path: '/presets/agent/{id}' }))
+    .input(named)
+    .output(type<AgentPreset>()),
+  saveTeam: oc
+    .meta(openapi({ method: 'POST', path: '/presets/team/{id}' }))
+    .input(named)
+    .output(type<TeamPreset>()),
   /** Makes it again in the open project. */
   use: oc
-    .route({ method: 'POST', path: '/presets/{id}/use' })
+    .meta(openapi({ method: 'POST', path: '/presets/{id}/use' }))
     .input(z.object({ id: z.string() }))
     .output(type<{ agent: Agent } | { team: Team; agents: Agent[] }>()),
   remove: oc
-    .route({ method: 'DELETE', path: '/presets/{id}' })
+    .meta(openapi({ method: 'DELETE', path: '/presets/{id}' }))
     .input(z.object({ id: z.string() }))
     .output(type<{ ok: true }>()),
 };

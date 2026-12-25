@@ -1,5 +1,5 @@
 // The agents' routes (shared/api/agents.ts).
-import { implement, streamToEventIterator } from '@orpc/server';
+import { implement, streamToAsyncIteratorObject } from '@orpc/server';
 import { agents as contract } from '../../shared/api/agents.ts';
 import * as store from '../store.ts';
 import { agents, chats, workflows, log, emit } from '../store.ts';
@@ -185,7 +185,7 @@ export const agentsRouter = os.router({
       const turn = steerId
         ? {}
         : { turn: (started: string) => withPreview(engines.liveChat(c.id)?.items ?? [], started) };
-      return streamToEventIterator(
+      return streamToAsyncIteratorObject(
         streamRun({
           chatId: c.id,
           runId,
@@ -199,7 +199,7 @@ export const agentsRouter = os.router({
     reconnect: os.chats.reconnect.handler(({ input: { id, chatId } }) => {
       const runId = engines.chatRunId(id, chatId);
       return runId
-        ? streamToEventIterator(
+        ? streamToAsyncIteratorObject(
             streamRun({
               chatId,
               runId,

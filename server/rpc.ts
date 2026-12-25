@@ -2,9 +2,9 @@
 // server/index.ts hands each /api/ request here after its security checks; one that isn't an oRPC route comes
 // back unmatched with its body unread, and the old routes take it.
 import type http from 'node:http';
-import { ORPCError, ValidationError } from '@orpc/server';
-import type { AnyRouter } from '@orpc/server';
-import { BodyLimitPlugin } from '@orpc/server/node';
+import { COMMON_ERROR_STATUSES, ORPCError, ValidationError } from '@orpc/server';
+import type { AnyRouter, StandardBodyHint, StandardLazyRequest } from '@orpc/server';
+import { RequestLimitHandlerPlugin } from '@orpc/server/plugins';
 import { OpenAPIHandler } from '@orpc/openapi/node';
 import { apiRouter } from './api/index.ts';
 import { activeProject } from './store.ts';
@@ -13,15 +13,13 @@ import { VIDEO_MAX } from './projects.ts';
 /** The most a JSON body may be, here and in the old routes. */
 export const JSON_LIMIT = 25 * 1024 * 1024;
 
-const CODES: Record<number, string> = {
-  400: 'BAD_REQUEST',
-  401: 'UNAUTHORIZED',
-  403: 'FORBIDDEN',
-  404: 'NOT_FOUND',
-  409: 'CONFLICT',
-  413: 'PAYLOAD_TOO_LARGE',
-  429: 'TOO_MANY_REQUESTS',
-};
+// oRPC answers an error with the status its code stands for. Every status a handler may refuse with (400–599) has a
+// code: oRPC's own, or HTTP_<status> for one it has no name for.
+const CODES = new Map<number, string>(Object.entries(COMMON_ERROR_STATUSES).map(([code, status]) => [status, code]));
+for (let status = 400; status < 600; status++) if (!CODES.has(status)) CODES.set(status, `HTTP_${status}`);
+export const ERROR_STATUSES: Record<string, number> = Object.fromEntries(
+  [...CODES].map(([status, code]) => [code, status]),
+);
 
 /** What a handler threw, as the old routes answer it: its own `status` (400–599) and message, else a 500. */
 export function rpcError(e: unknown): ORPCError<string, unknown> {
@@ -32,11 +30,7 @@ export function rpcError(e: unknown): ORPCError<string, unknown> {
       : 500;
   if (status === 500) console.error(e);
   const message = (e instanceof Error && e.message) || String(e);
-  return new ORPCError(CODES[status] || (status < 500 ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR'), {
-    status,
-    message,
-    cause: e,
-  });
+  return new ORPCError(CODES.get(status) ?? 'INTERNAL_SERVER_ERROR', { message, cause: e });
 }
 
 /** The words an error is answered with. A failed input check says what was wrong; schemas word theirs plainly. */
@@ -48,25 +42,12 @@ export function rpcErrorMessage(e: ORPCError<string, unknown>): string {
 }
 
 /** The body as the old routes read it: none is {}, and one that is there must be a JSON object (or list), not
- *  null or a bare number or string. Over the limit is refused in the old routes' words. */
-function oldBody<
-  R extends {
-    body: () => Promise<unknown>;
-    method: string;
-    url: URL;
-    headers: Record<string, string | string[] | undefined>;
-  },
->(request: R): R {
+ *  null, a bare number or string, or a file. */
+function oldBody(request: StandardLazyRequest): StandardLazyRequest {
   let read: Promise<unknown> | undefined;
-  const body = async (): Promise<unknown> => {
-    let b: unknown;
-    try {
-      b = await request.body();
-    } catch (e) {
-      if (e instanceof ORPCError && e.code === 'PAYLOAD_TOO_LARGE')
-        throw new ORPCError('PAYLOAD_TOO_LARGE', { status: 413, message: 'Too large', cause: e });
-      throw e;
-    }
+  const body = async (hint: StandardBodyHint | undefined): Promise<unknown> => {
+    // (one that doesn't say what it is was always read as JSON)
+    const b = await request.resolveBody(hint ?? (request.headers['content-type'] ? undefined : 'json'));
     // Another project opened while the body came in: the change was for the one the page showed, so it isn't made
     // (index.ts checks this as the request arrives; a project route, or one that names its project, has its own)
     const page = request.headers['x-dash-project'];
@@ -74,19 +55,18 @@ function oldBody<
       request.method !== 'GET' &&
       typeof page === 'string' &&
       page &&
-      !/^\/api\/(projects|p\/)/.test(request.url.pathname) &&
+      !/^\/api\/(projects|p\/)/.test(request.url) &&
       page !== activeProject().id
     )
       throw new ORPCError('CONFLICT', {
-        status: 409,
         message: 'Another project was opened meanwhile. Nothing was changed; try again.',
       });
     if (b === undefined) return {};
-    if (b === null || typeof b !== 'object')
+    if (b === null || typeof b !== 'object' || b instanceof Blob || b instanceof ReadableStream)
       throw new ORPCError('BAD_REQUEST', { message: 'Body must be a JSON object' });
     return b;
   };
-  return { ...request, body: () => (read ??= body()) };
+  return { ...request, resolveBody: (hint) => (read ??= body(hint)) };
 }
 
 // (an event iterator: oRPC sends it as text/event-stream)
@@ -96,9 +76,15 @@ const isStream = (body: unknown): boolean => typeof body === 'object' && body !=
  *  maxBodySize: JSON_LIMIT, unless a test wants less. */
 export function rpcHandler(router: AnyRouter, maxBodySize = JSON_LIMIT): OpenAPIHandler<Record<never, never>> {
   return new OpenAPIHandler(router, {
-    plugins: [new BodyLimitPlugin({ maxBodySize })],
-    // (the body is read only once a route matches: one that isn't ours keeps its body unread)
-    interceptors: [({ next, request, ...rest }) => next({ ...rest, request: oldBody(request) })],
+    plugins: [
+      new RequestLimitHandlerPlugin({
+        maxBodySize,
+        error: () => new ORPCError('PAYLOAD_TOO_LARGE', { message: 'Too large' }),
+      }),
+    ],
+    errorStatuses: ERROR_STATUSES,
+    // (a sign of life every 5 seconds while a stream has nothing to say)
+    sendStandardResponse: { eventStream: { keepAlive: { interval: 5000 } } },
     clientInterceptors: [
       async ({ next }) => {
         try {
@@ -109,18 +95,19 @@ export function rpcHandler(router: AnyRouter, maxBodySize = JSON_LIMIT): OpenAPI
       },
     ],
     // (around everything, so error answers get it too)
-    rootInterceptors: [
-      async ({ next }) => {
-        const result = await next();
+    routingInterceptors: [
+      async ({ next, request, ...rest }) => {
+        // (the body is read only once a route matches: one that isn't ours keeps its body unread)
+        const result = await next({ ...rest, request: oldBody(request) });
         if (!result.matched) return result;
-        result.response.headers['cache-control'] = 'no-store';
+        const headers = { ...result.response.headers, 'cache-control': 'no-store' };
         // a stream (the chats' runs, the Brain's answer) goes out as it is written, even through a proxy that
         // would otherwise hold it back (nginx)
-        if (isStream(result.response.body)) result.response.headers['x-accel-buffering'] = 'no';
-        return result;
+        const streamed = isStream(result.response.body) ? { 'x-accel-buffering': 'no' } : {};
+        return { ...result, response: { ...result.response, headers: { ...headers, ...streamed } } };
       },
     ],
-    customErrorResponseBodyEncoder: (e) => ({ error: rpcErrorMessage(e) }),
+    errorResponseBodyEncoder: (e) => ({ error: rpcErrorMessage(e) }),
   });
 }
 

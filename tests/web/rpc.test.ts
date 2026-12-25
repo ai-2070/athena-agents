@@ -1,7 +1,8 @@
 // Typed calls (web/client/rpc.ts) go out the way api() sends a request, to the same address with the same
 // headers, and fail the same way: an Error with the server's words and the status.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { minifyContractRouter, oc, type } from '@orpc/contract';
+import { minifyRouterContract, oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import { projectAt, setConnection, setPageProject } from '../../web/client/connection.ts';
 import { rpc as appRpc, rpcAt, rpcClient } from '../../web/client/rpc.ts';
@@ -10,15 +11,15 @@ import { contract as appContract } from '../../shared/api/index.ts';
 const contract = {
   things: {
     list: oc
-      .route({ method: 'GET', path: '/things' })
+      .meta(openapi({ method: 'GET', path: '/things' }))
       .input(z.object({ q: z.string() }))
       .output(type<{ things: string[] }>()),
     add: oc
-      .route({ method: 'POST', path: '/things/{listId}' })
+      .meta(openapi({ method: 'POST', path: '/things/{listId}' }))
       .input(z.object({ listId: z.string(), name: z.string() }))
       .output(type<{ ok: boolean }>()),
     remove: oc
-      .route({ method: 'DELETE', path: '/things/{listId}/{id}' })
+      .meta(openapi({ method: 'DELETE', path: '/things/{listId}/{id}' }))
       .input(z.object({ listId: z.string(), id: z.string() }))
       .output(type<{ ok: boolean }>()),
   },
@@ -111,7 +112,7 @@ describe('rpc calls', () => {
 
   it('work from the routes alone, as the page’s bundle has them (build-web.ts leaves the schemas out)', async () => {
     answer({ tags: [] });
-    const lean = rpcClient(minifyContractRouter(appContract)) as typeof appRpc;
+    const lean = rpcClient(minifyRouterContract(appContract)) as typeof appRpc;
     await lean.taskBoard.tags.list({ projectId: 'p 1' });
     await lean.taskBoard.comments.remove({ projectId: 'p1', id: 't1', commentId: 'c1' });
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([

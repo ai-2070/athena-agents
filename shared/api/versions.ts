@@ -2,6 +2,7 @@
 // one version, bringing one back, and what was deleted. A MEMORY.md's history and versions are also answered under
 // /api/p/<project> for a project that isn't open.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import type { DeletedItem, VersionDetail, VersionHistory } from '../types.ts';
 
@@ -13,18 +14,24 @@ const oneVersion = oneItem.extend({ vid: z.string() });
 export const versions = {
   /** What was deleted, newest first, to bring back. */
   deleted: oc
-    .route({ method: 'GET', path: '/versions/{kind}' })
+    .meta(openapi({ method: 'GET', path: '/versions/{kind}' }))
     .input(z.object({ kind }))
     .output(type<DeletedItem[]>()),
   undelete: oc
-    .route({ method: 'POST', path: '/versions/{kind}/{id}/undelete' })
+    .meta(openapi({ method: 'POST', path: '/versions/{kind}/{id}/undelete' }))
     .input(oneItem)
     .output(type<{ name: string }>()),
-  history: oc.route({ method: 'GET', path: '/versions/{kind}/{id}' }).input(oneItem).output(type<VersionHistory>()),
-  get: oc.route({ method: 'GET', path: '/versions/{kind}/{id}/{vid}' }).input(oneVersion).output(type<VersionDetail>()),
+  history: oc
+    .meta(openapi({ method: 'GET', path: '/versions/{kind}/{id}' }))
+    .input(oneItem)
+    .output(type<VersionHistory>()),
+  get: oc
+    .meta(openapi({ method: 'GET', path: '/versions/{kind}/{id}/{vid}' }))
+    .input(oneVersion)
+    .output(type<VersionDetail>()),
   /** Brings it back as that version was (what it is now is kept as a version first). */
   restore: oc
-    .route({ method: 'POST', path: '/versions/{kind}/{id}/{vid}/restore' })
+    .meta(openapi({ method: 'POST', path: '/versions/{kind}/{id}/{vid}/restore' }))
     .input(oneVersion)
     .output(type<{ name: string }>()),
 };

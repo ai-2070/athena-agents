@@ -3,6 +3,7 @@
 // hence the addresses. The list is also answered under /api/p/<project> for a project that isn't open. The picture
 // itself (GET …/mark) is still sent by server/index.ts; a team's chat is shared/api/teams.ts.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import { schedule } from './schedule.ts';
 import type { RunSummary, Team, TeamListing, TeamMessage, WorkflowRun, WorkflowTemplateInfo } from '../types.ts';
@@ -55,30 +56,39 @@ export type TeamPatch = z.input<typeof teamPatch>;
 
 export const workflows = {
   /** Every team, by name, with who is working and its latest message. */
-  list: oc.route({ method: 'GET', path: '/workflows' }).output(type<TeamListing[]>()),
+  list: oc.meta(openapi({ method: 'GET', path: '/workflows' })).output(type<TeamListing[]>()),
   /** A new team, off and unscheduled unless it says otherwise. */
-  create: oc.route({ method: 'POST', path: '/workflows' }).input(teamPatch).output(type<Team>()),
+  create: oc
+    .meta(openapi({ method: 'POST', path: '/workflows' }))
+    .input(teamPatch)
+    .output(type<Team>()),
   /** An old step list gets its members from its agent steps. */
-  get: oc.route({ method: 'GET', path: '/workflows/{id}' }).input(oneTeam).output(type<Team>()),
-  change: oc.route({ method: 'PUT', path: '/workflows/{id}' }).input(oneTeam.extend(teamFields)).output(type<Team>()),
+  get: oc
+    .meta(openapi({ method: 'GET', path: '/workflows/{id}' }))
+    .input(oneTeam)
+    .output(type<Team>()),
+  change: oc
+    .meta(openapi({ method: 'PUT', path: '/workflows/{id}' }))
+    .input(oneTeam.extend(teamFields))
+    .output(type<Team>()),
   /** Deletes it; its agents go with it, except those still on another team (deletedAgents). */
   remove: oc
-    .route({ method: 'DELETE', path: '/workflows/{id}' })
+    .meta(openapi({ method: 'DELETE', path: '/workflows/{id}' }))
     .input(oneTeam)
     .output(type<{ ok: true; deletedAgents?: string[] }>()),
   /** "Run": a step list runs its steps (the run); a team gets the input in its chat (the message). */
   run: oc
-    .route({ method: 'POST', path: '/workflows/{id}/run' })
+    .meta(openapi({ method: 'POST', path: '/workflows/{id}/run' }))
     .input(oneTeam.extend({ input: words('input') }))
     .output(type<WorkflowRun | TeamMessage>()),
   /** A copy in this project; withAgents: its members are copied too (otherwise the copy shares them). */
   clone: oc
-    .route({ method: 'POST', path: '/workflows/{id}/clone' })
+    .meta(openapi({ method: 'POST', path: '/workflows/{id}/clone' }))
     .input(oneTeam.extend({ withAgents: z.boolean({ error: 'withAgents must be true or false.' }).optional() }))
     .output(type<Team>()),
   /** A picture (PNG, JPG, WebP, GIF) or 3D model in the middle of its pod instead of its emoji. data: a data: URL. */
   setMark: oc
-    .route({ method: 'POST', path: '/workflows/{id}/mark' })
+    .meta(openapi({ method: 'POST', path: '/workflows/{id}/mark' }))
     .input(
       oneTeam.extend({
         name: z.string({ error: 'Pick a picture or a 3D model.' }),
@@ -87,23 +97,29 @@ export const workflows = {
     )
     .output(type<Team>()),
   /** Back to the emoji. */
-  removeMark: oc.route({ method: 'DELETE', path: '/workflows/{id}/mark' }).input(oneTeam).output(type<Team>()),
+  removeMark: oc
+    .meta(openapi({ method: 'DELETE', path: '/workflows/{id}/mark' }))
+    .input(oneTeam)
+    .output(type<Team>()),
   /** The starter teams, and one made from them (its steps matched to your agents by name). */
   templates: {
-    list: oc.route({ method: 'GET', path: '/workflow-templates' }).output(type<WorkflowTemplateInfo[]>()),
+    list: oc.meta(openapi({ method: 'GET', path: '/workflow-templates' })).output(type<WorkflowTemplateInfo[]>()),
     create: oc
-      .route({ method: 'POST', path: '/workflow-templates' })
+      .meta(openapi({ method: 'POST', path: '/workflow-templates' }))
       .input(z.object({ name: z.string({ error: 'Pick a starter team.' }) }))
       .output(type<Team>()),
   },
   /** The step lists running now, as the Station lights up their branches. */
-  active: oc.route({ method: 'GET', path: '/workflow-active' }).output(type<RunSummary[]>()),
+  active: oc.meta(openapi({ method: 'GET', path: '/workflow-active' })).output(type<RunSummary[]>()),
   runs: {
     /** The latest 50 runs, newest first; workflowId: only that team's. */
     list: oc
-      .route({ method: 'GET', path: '/workflow-runs' })
+      .meta(openapi({ method: 'GET', path: '/workflow-runs' }))
       .input(z.object({ workflowId: z.string().optional() }))
       .output(type<WorkflowRun[]>()),
-    stop: oc.route({ method: 'POST', path: '/workflow-runs/{id}/stop' }).input(oneTeam).output(type<{ ok: boolean }>()),
+    stop: oc
+      .meta(openapi({ method: 'POST', path: '/workflow-runs/{id}/stop' }))
+      .input(oneTeam)
+      .output(type<{ ok: boolean }>()),
   },
 };

@@ -1,6 +1,7 @@
 // The Outbox (server/api/outbox.ts): posts and messages agents drafted for you to approve, edit, send back to their
 // team or reject. A Telegram, Slack or Discord message goes to a chat one of the project's gateways has talked in.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import type { GatewayPlatform, OutboxPost } from '../types.ts';
 
@@ -20,12 +21,12 @@ export interface GatewayChatChoice {
 
 export const outbox = {
   /** Every post, newest first. */
-  list: oc.route({ method: 'GET', path: '/outbox' }).output(type<OutboxPost[]>()),
+  list: oc.meta(openapi({ method: 'GET', path: '/outbox' })).output(type<OutboxPost[]>()),
   /** The chats the project's gateways have talked in: where a Telegram, Slack or Discord message can go. */
-  chats: oc.route({ method: 'GET', path: '/outbox/gateway-chats' }).output(type<GatewayChatChoice[]>()),
+  chats: oc.meta(openapi({ method: 'GET', path: '/outbox/gateway-chats' })).output(type<GatewayChatChoice[]>()),
   /** A draft of your own (an X post unless platform says). autoPosted: it went out at once (the account auto-posts). */
   draft: oc
-    .route({ method: 'POST', path: '/outbox' })
+    .meta(openapi({ method: 'POST', path: '/outbox' }))
     .input(
       z.object({
         platform: z.string().optional(),
@@ -40,7 +41,7 @@ export const outbox = {
     .output(type<OutboxPost & { autoPosted?: boolean }>()),
   /** Changes a draft: its parts, images, title or the chat it goes to. */
   edit: oc
-    .route({ method: 'PUT', path: '/outbox/{id}' })
+    .meta(openapi({ method: 'PUT', path: '/outbox/{id}' }))
     .input(
       onePost.extend({
         parts: parts.optional(),
@@ -52,7 +53,7 @@ export const outbox = {
     .output(type<OutboxPost>()),
   /** Sends it, with what you changed. */
   approve: oc
-    .route({ method: 'POST', path: '/outbox/{id}/approve' })
+    .meta(openapi({ method: 'POST', path: '/outbox/{id}/approve' }))
     .input(
       onePost.extend({
         parts: parts.optional(),
@@ -64,12 +65,15 @@ export const outbox = {
     .output(type<OutboxPost>()),
   /** Back to the team that drafted it, with what to change. */
   discuss: oc
-    .route({ method: 'POST', path: '/outbox/{id}/discuss' })
+    .meta(openapi({ method: 'POST', path: '/outbox/{id}/discuss' }))
     .input(onePost.extend({ text: z.string({ error: 'Say what to change.' }).nullable().optional() }))
     .output(type<OutboxPost>()),
   reject: oc
-    .route({ method: 'POST', path: '/outbox/{id}/reject' })
+    .meta(openapi({ method: 'POST', path: '/outbox/{id}/reject' }))
     .input(onePost.extend({ reason: z.string().optional() }))
     .output(type<OutboxPost>()),
-  remove: oc.route({ method: 'DELETE', path: '/outbox/{id}' }).input(onePost).output(type<{ ok: true }>()),
+  remove: oc
+    .meta(openapi({ method: 'DELETE', path: '/outbox/{id}' }))
+    .input(onePost)
+    .output(type<{ ok: true }>()),
 };

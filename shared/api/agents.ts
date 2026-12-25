@@ -2,6 +2,7 @@
 // knowledge, its workspace and its harness's / commands. Also answered under /api/p/<project> for a project
 // that isn't open (an Overview pane's).
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import type { Effort } from '../effort.ts';
 import { message } from './message.ts';
@@ -111,7 +112,7 @@ const chats = {
    *  changes; regenerate: the place of your message whose answer is asked for again (its own words go again). Either
    *  keeps the chat from there on as a version to go back to. */
   stream: oc
-    .route({ method: 'POST', path: `${chatPath}/stream` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/stream` }))
     .input(
       oneChat.extend({
         ...message,
@@ -123,16 +124,25 @@ const chats = {
     .output(type<UIStream>()),
   /** Picks up the run going in the chat: the turn so far, then the rest. null when nothing runs. */
   reconnect: oc
-    .route({ method: 'GET', path: `${chatPath}/stream` })
+    .meta(openapi({ method: 'GET', path: `${chatPath}/stream` }))
     .input(oneChat)
     .output(type<UIStream | null>()),
-  list: oc.route({ method: 'GET', path: '/agents/{id}/chats' }).input(oneAgent).output(type<ChatSummary[]>()),
-  create: oc.route({ method: 'POST', path: '/agents/{id}/chats' }).input(oneAgent).output(type<Chat>()),
+  list: oc
+    .meta(openapi({ method: 'GET', path: '/agents/{id}/chats' }))
+    .input(oneAgent)
+    .output(type<ChatSummary[]>()),
+  create: oc
+    .meta(openapi({ method: 'POST', path: '/agents/{id}/chats' }))
+    .input(oneAgent)
+    .output(type<Chat>()),
   /** With where it has other versions, your /queue messages still waiting, and your /loop and /goal there. */
-  get: oc.route({ method: 'GET', path: chatPath }).input(oneChat).output(type<ChatShown>()),
+  get: oc
+    .meta(openapi({ method: 'GET', path: chatPath }))
+    .input(oneChat)
+    .output(type<ChatShown>()),
   /** Shows another version of the chat from where it parts (at, kind: as versions lists them; version: from 0). */
   version: oc
-    .route({ method: 'PUT', path: `${chatPath}/versions` })
+    .meta(openapi({ method: 'PUT', path: `${chatPath}/versions` }))
     .input(
       oneChat.extend({
         at: place('at'),
@@ -143,13 +153,16 @@ const chats = {
     .output(type<{ ok: true }>()),
   /** A new chat with this one's messages, to go on from there another way (upto: only the items before it). */
   fork: oc
-    .route({ method: 'POST', path: `${chatPath}/fork` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/fork` }))
     .input(oneChat.extend({ upto: place('upto').optional() }))
     .output(type<Chat>()),
-  remove: oc.route({ method: 'DELETE', path: chatPath }).input(oneChat).output(type<{ ok: true }>()),
+  remove: oc
+    .meta(openapi({ method: 'DELETE', path: chatPath }))
+    .input(oneChat)
+    .output(type<{ ok: true }>()),
   /** A new title, or reset: the agent starts fresh from your next message. */
   change: oc
-    .route({ method: 'PUT', path: chatPath })
+    .meta(openapi({ method: 'PUT', path: chatPath }))
     .input(
       oneChat.extend({
         title: z.string({ error: 'title must be text.' }).optional(),
@@ -159,76 +172,76 @@ const chats = {
     .output(type<Chat>()),
   /** Sends a message ("/queue …" waits until the agent is done here). */
   send: oc
-    .route({ method: 'POST', path: `${chatPath}/messages` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/messages` }))
     .input(oneChat.extend(message))
     .output(type<Sent>()),
   /** /queue: a message that goes once the agent is done in this chat (now, if it isn't working). */
   queue: oc
-    .route({ method: 'POST', path: `${chatPath}/queue` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/queue` }))
     .input(oneChat.extend(message))
     .output(type<Sent>()),
   /** A queued message taken back, its words changed (queued: null when it already went), or the order they go in. */
   unqueue: oc
-    .route({ method: 'DELETE', path: `${chatPath}/queue/{queueId}` })
+    .meta(openapi({ method: 'DELETE', path: `${chatPath}/queue/{queueId}` }))
     .input(oneChat.extend({ queueId: z.string() }))
     .output(type<{ unqueued: QueuedMessage[] }>()),
   editQueued: oc
-    .route({ method: 'PUT', path: `${chatPath}/queue/{queueId}` })
+    .meta(openapi({ method: 'PUT', path: `${chatPath}/queue/{queueId}` }))
     .input(oneChat.extend({ queueId: z.string(), text: z.string({ error: 'Type the message.' }) }))
     .output(type<{ queued: QueuedMessage | null }>()),
   orderQueue: oc
-    .route({ method: 'POST', path: `${chatPath}/queue/order` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/queue/order` }))
     .input(oneChat.extend({ ids: z.array(z.string(), { error: 'ids must be a list.' }) }))
     .output(type<{ queued: QueuedMessage[] }>()),
   /** /resend: your last message again. /resume: it carries on where its last turn was cut off. */
   resend: oc
-    .route({ method: 'POST', path: `${chatPath}/resend` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/resend` }))
     .input(oneChat)
     .output(type<Sent>()),
   resume: oc
-    .route({ method: 'POST', path: `${chatPath}/resume` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/resume` }))
     .input(oneChat)
     .output(type<{ resumed: true }>()),
   /** /loop: it keeps working on the words until you stop it ("off" ends it). */
   loop: oc
-    .route({ method: 'POST', path: `${chatPath}/loop` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/loop` }))
     .input(oneChat.extend(message))
     .output(type<{ loop: LoopInfo | null }>()),
   stopLoop: oc
-    .route({ method: 'DELETE', path: `${chatPath}/loop` })
+    .meta(openapi({ method: 'DELETE', path: `${chatPath}/loop` }))
     .input(oneChat)
     .output(type<{ ok: boolean }>()),
   /** /learn: it turns what it did (and the files) into a skill or a change to one. */
   learn: oc
-    .route({ method: 'POST', path: `${chatPath}/learn` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/learn` }))
     .input(oneChat.extend(message))
     .output(type<Sent>()),
   /** /goal: what done looks like; the Brain follows it up. clearGoal drops it. */
   goal: oc
-    .route({ method: 'POST', path: `${chatPath}/goal` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/goal` }))
     .input(oneChat.extend({ text: z.string({ error: 'Say what done looks like.' }) }))
     .output(type<{ goal: BrainBrief | null }>()),
   clearGoal: oc
-    .route({ method: 'DELETE', path: `${chatPath}/goal` })
+    .meta(openapi({ method: 'DELETE', path: `${chatPath}/goal` }))
     .input(oneChat)
     .output(type<{ goal: BrainBrief | null }>()),
   /** How full its memory of this chat is. */
   memory: oc
-    .route({ method: 'GET', path: `${chatPath}/memory` })
+    .meta(openapi({ method: 'GET', path: `${chatPath}/memory` }))
     .input(oneChat)
     .output(type<{ tokens: number; window: number; percent: number; estimated: boolean }>()),
   /** Stops its run: your /queue messages come back to you, and a loop ends. */
   stop: oc
-    .route({ method: 'POST', path: `${chatPath}/stop` })
+    .meta(openapi({ method: 'POST', path: `${chatPath}/stop` }))
     .input(oneChat)
     .output(type<{ ok: true; unqueued: QueuedMessage[] }>()),
 };
 
 export const agents = {
-  list: oc.route({ method: 'GET', path: '/agents' }).output(type<Agent[]>()),
+  list: oc.meta(openapi({ method: 'GET', path: '/agents' })).output(type<Agent[]>()),
   /** A new agent; what isn't given comes from Settings › Defaults. source: where it came from (a library hire, a preset…). */
   create: oc
-    .route({ method: 'POST', path: '/agents' })
+    .meta(openapi({ method: 'POST', path: '/agents' }))
     .input(
       z.object({
         ...agentFields,
@@ -247,16 +260,28 @@ export const agents = {
       }),
     )
     .output(type<Agent>()),
-  get: oc.route({ method: 'GET', path: '/agents/{id}' }).input(oneAgent).output(type<AgentDetail>()),
+  get: oc
+    .meta(openapi({ method: 'GET', path: '/agents/{id}' }))
+    .input(oneAgent)
+    .output(type<AgentDetail>()),
   /** Changing its engine ends its sessions with the old one. */
-  change: oc.route({ method: 'PUT', path: '/agents/{id}' }).input(oneAgent.extend(agentFields)).output(type<Agent>()),
+  change: oc
+    .meta(openapi({ method: 'PUT', path: '/agents/{id}' }))
+    .input(oneAgent.extend(agentFields))
+    .output(type<Agent>()),
   /** Deletes it, and takes it off every team. */
-  remove: oc.route({ method: 'DELETE', path: '/agents/{id}' }).input(oneAgent).output(type<{ ok: true }>()),
-  duplicate: oc.route({ method: 'POST', path: '/agents/{id}/duplicate' }).input(oneAgent).output(type<Agent>()),
+  remove: oc
+    .meta(openapi({ method: 'DELETE', path: '/agents/{id}' }))
+    .input(oneAgent)
+    .output(type<{ ok: true }>()),
+  duplicate: oc
+    .meta(openapi({ method: 'POST', path: '/agents/{id}/duplicate' }))
+    .input(oneAgent)
+    .output(type<Agent>()),
   /** A picture (PNG, JPG, WebP, GIF) shown instead of its emoji. data: a data: URL. The file itself is sent by
    *  server/index.ts (GET …/picture). */
   setPicture: oc
-    .route({ method: 'POST', path: '/agents/{id}/picture' })
+    .meta(openapi({ method: 'POST', path: '/agents/{id}/picture' }))
     .input(
       oneAgent.extend({
         name: z.string({ error: 'Pick a picture.' }),
@@ -265,24 +290,30 @@ export const agents = {
     )
     .output(type<Agent>()),
   /** Back to the emoji. */
-  removePicture: oc.route({ method: 'DELETE', path: '/agents/{id}/picture' }).input(oneAgent).output(type<Agent>()),
+  removePicture: oc
+    .meta(openapi({ method: 'DELETE', path: '/agents/{id}/picture' }))
+    .input(oneAgent)
+    .output(type<Agent>()),
   /** Writes it to ~/.claude/agents, so any Claude Code session can use it. */
   exportClaude: oc
-    .route({ method: 'POST', path: '/agents/{id}/export-claude' })
+    .meta(openapi({ method: 'POST', path: '/agents/{id}/export-claude' }))
     .input(oneAgent)
     .output(type<{ file: string }>()),
   /** Opens its workspace folder in VS Code (app: 'vscode', which says how it went) or the file manager. */
   openWorkspace: oc
-    .route({ method: 'POST', path: '/agents/{id}/open-workspace' })
+    .meta(openapi({ method: 'POST', path: '/agents/{id}/open-workspace' }))
     .input(oneAgent.extend({ app: z.string().optional() }))
     .output(type<{ message?: string; ok?: true }>()),
   /** Its harness's own / commands (a Claude Code agent's), for the / menu. */
-  commands: oc.route({ method: 'GET', path: '/agents/{id}/commands' }).input(oneAgent).output(type<HarnessCommand[]>()),
+  commands: oc
+    .meta(openapi({ method: 'GET', path: '/agents/{id}/commands' }))
+    .input(oneAgent)
+    .output(type<HarnessCommand[]>()),
   chats,
   /** What it knows: a file you write or add (name, content), a page saved from a link (url), or a linked folder. */
   knowledge: {
     add: oc
-      .route({ method: 'POST', path: '/agents/{id}/knowledge' })
+      .meta(openapi({ method: 'POST', path: '/agents/{id}/knowledge' }))
       .input(
         oneAgent.extend({
           folder: z.string().optional(),
@@ -294,7 +325,7 @@ export const agents = {
       .output(type<{ ok?: true; file?: string }>()),
     /** Unlinks a folder, or removes a file by its label (?folder= or ?label=, as the old route read them). */
     remove: oc
-      .route({ method: 'DELETE', path: '/agents/{id}/knowledge', inputStructure: 'detailed' })
+      .meta(openapi({ method: 'DELETE', path: '/agents/{id}/knowledge', inputStructure: 'detailed' }))
       .input(
         z.object({
           params: oneAgent,
