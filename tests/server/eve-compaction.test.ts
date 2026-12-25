@@ -1,46 +1,51 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CompactionContext, StoredHistoryMessage } from 'eve/experimental/compaction';
+import type { EveModelMessage, HarnessCompactContext } from 'eve/experimental/harness';
 import agent from '../../runtime/eve/agent/agent.ts';
 import { VOICE_INSTRUCTIONS, voicedCompaction } from '../../runtime/eve/agent/lib/compaction.ts';
+import { compactWith } from '../compaction/run.ts';
 
 // A chat long enough that a requested compaction summarizes its start and keeps the newest part.
-const history: StoredHistoryMessage[] = Array.from({ length: 16 }, (_, i): StoredHistoryMessage[] =>
+const history: EveModelMessage[] = Array.from({ length: 16 }, (_, i): EveModelMessage[] =>
   i % 2 === 0
     ? [{ role: 'user', kind: 'user', content: `ok round ${i}, the flaky test again. ${'more detail '.repeat(40)}` }]
     : [{ role: 'assistant', content: `ugh, that one. round ${i}: ${'what I tried '.repeat(40)}` }],
 ).flat();
 
-function context(call: CompactionContext['call']): CompactionContext {
-  const estimate = (messages: readonly StoredHistoryMessage[]) => Math.ceil(JSON.stringify(messages).length / 4);
+const estimate = (messages: readonly EveModelMessage[]) => Math.ceil(JSON.stringify(messages).length / 4);
+
+// (only what compaction reads of Eve's context)
+function context(call: HarnessCompactContext['call'], messages = history): HarnessCompactContext {
   return {
-    history,
+    history: messages,
     requested: true,
     overflow: false,
-    tokens: estimate(history) + 500,
+    tokens: estimate(messages) + 500,
     fixedTokens: 500,
     session: { id: 'voice-proof' },
-    model: { provider: 'athena.chat', modelId: 'proof', contextWindowTokens: 64000 },
+    model: { provider: 'athena.chat', id: 'proof', contextWindowTokens: 64000 },
     estimate,
     call,
     abortSignal: new AbortController().signal,
-  };
+  } as unknown as HarnessCompactContext;
 }
+
+const compact = (ctx: HarnessCompactContext) => compactWith(voicedCompaction, ctx);
 
 describe('Eve compaction keeps the conversation voice', () => {
   it('is the compaction the Eve agent runs', () => {
-    expect(agent.experimental?.compaction).toBe(voicedCompaction);
+    expect(agent.experimental?.harness).toBe(voicedCompaction);
   });
 
   it("adds the voice to Eve's own checkpoint prompt, and the summary comes back as the agent's own message", async () => {
-    const call = vi.fn<CompactionContext['call']>(async () => ({
+    const call = vi.fn<HarnessCompactContext['call']>(async () => ({
       messages: [],
       text: 'we were chasing that flaky test',
       finishReason: 'stop',
     }));
-    const result = await voicedCompaction(context(call));
+    const result = await compact(context(call));
 
     expect(call).toHaveBeenCalledTimes(1);
-    const system = call.mock.calls[0]?.[0].system ?? '';
+    const system = String(call.mock.calls[0]?.[0].instructions);
     // Eve's prompt still sets what a checkpoint must keep; the voice comes after it, so it has the last word.
     expect(system).toContain('CONTEXT CHECKPOINT COMPACTION');
     expect(system.endsWith(`\n\n${VOICE_INSTRUCTIONS}`)).toBe(true);
@@ -53,17 +58,16 @@ describe('Eve compaction keeps the conversation voice', () => {
   });
 
   it('reads its own summary back when it compacts again, and keeps one checkpoint', async () => {
-    const first = await voicedCompaction(
+    const first = await compact(
       context(async () => ({ messages: [], text: 'we were chasing that flaky test', finishReason: 'stop' })),
     );
-    const later: StoredHistoryMessage[] = [...(first ?? []), ...history.slice(0, 10)];
-    const call = vi.fn<CompactionContext['call']>(async () => ({
+    const later: EveModelMessage[] = [...(first ?? []), ...history.slice(0, 10)];
+    const call = vi.fn<HarnessCompactContext['call']>(async () => ({
       messages: [],
       text: 'still on that flaky test',
       finishReason: 'stop',
     }));
-    const estimate = (messages: readonly StoredHistoryMessage[]) => Math.ceil(JSON.stringify(messages).length / 4);
-    const result = await voicedCompaction({ ...context(call), history: later, tokens: estimate(later) + 500 });
+    const result = await compact(context(call, later));
 
     const prompt = JSON.stringify(call.mock.calls[0]?.[0].messages);
     expect(prompt).toContain('we were chasing that flaky test');

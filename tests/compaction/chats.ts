@@ -2,30 +2,30 @@
 // arrives after it compacts. The casual one has a voice to keep (a running joke, a cat, lowercase banter) and ends in a
 // stretch of tool calls, so the messages Eve keeps word for word carry none of it. The terse one is the control: its
 // recap and reply should stay as plain as it was.
-import type { StoredHistoryMessage } from 'eve/experimental/compaction';
+import type { EveModelMessage } from 'eve/experimental/harness';
 
 export interface CompactionChat {
   name: string;
   /** What the agent is told about itself; nothing about tone, so the voice can only come from the chat. */
   instructions: string;
-  history: StoredHistoryMessage[];
+  history: EveModelMessage[];
   /** The person's message right after the compaction. */
   next: string;
 }
 
-const user = (content: string): StoredHistoryMessage => ({ role: 'user', kind: 'user', content });
-const say = (text: string): StoredHistoryMessage => ({ role: 'assistant', content: text });
+const user = (content: string): EveModelMessage => ({ role: 'user', kind: 'user', content });
+const say = (text: string): EveModelMessage => ({ role: 'assistant', content: text });
 
 let calls = 0;
 /** The agent says something (or nothing) and calls a tool; the tool's answer follows. */
-function tool(text: string, toolName: string, input: Record<string, string>, output: string): StoredHistoryMessage[] {
-  const toolCallId = `call_${++calls}`;
+function tool(text: string, toolName: string, input: Record<string, string>, output: string): EveModelMessage[] {
+  const callId = `call_${++calls}`;
   return [
     {
       role: 'assistant',
-      content: [...(text ? [{ type: 'text' as const, text }] : []), { type: 'tool-call', toolCallId, toolName, input }],
+      content: [...(text ? [{ type: 'text' as const, text }] : []), { type: 'tool-call', callId, toolName, input }],
     },
-    { role: 'tool', content: [{ type: 'tool-result', toolCallId, toolName, output: { type: 'text', value: output } }] },
+    { role: 'tool', content: [{ type: 'tool-result', callId, toolName, output, outputKind: 'text' }] },
   ];
 }
 

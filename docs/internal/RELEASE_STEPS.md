@@ -55,8 +55,8 @@ If Eve or its Workflow store changed since the last release, also:
 bun run eve:build && bun run eve:smoke && bun run eve:recovery && bun run eve:integration
 ```
 
-An Eve update also needs its patch moved, `runtime/eve/package.json` updated and `EVE_GENERATION` raised
-(`AGENTS.md`, `server/eve/version.ts`).
+An Eve update also needs `runtime/eve/package.json` updated and `EVE_GENERATION` raised (`AGENTS.md`,
+`server/eve/version.ts`).
 
 ## 3. Set the version
 

@@ -63,6 +63,9 @@ let requests = 0;
 let releaseLifecycle = () => {};
 let lifecycleWaiting = 0;
 const admittedMessages: unknown[] = [];
+let summaries = 0;
+let askedInVoice = false;
+let compactedHistory: unknown[] | undefined;
 const lifecycleGate = new Promise<void>((resolve) => {
   releaseLifecycle = resolve;
 });
@@ -71,7 +74,22 @@ const model = http.createServer(async (request, response) => {
     let text = '';
     for await (const chunk of request) text += String(chunk);
     const body: unknown = JSON.parse(text);
-    assert(body && typeof body === 'object' && 'messages' in body && 'tools' in body);
+    assert(body && typeof body === 'object' && 'messages' in body);
+    const summarizing = text.includes('CONTEXT CHECKPOINT COMPACTION');
+    if (summarizing || text.includes('COMPACTION_PROOF')) {
+      if (summarizing) {
+        summaries++;
+        askedInVoice = text.includes('The next model is you');
+      } else if (text.includes('COMPACTION_SUMMARY') && Array.isArray(body.messages)) compactedHistory = body.messages;
+      const content = summarizing ? 'COMPACTION_SUMMARY' : 'COMPACTION_REPLY';
+      const tokens = Math.ceil(text.length / 4);
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.end(
+        `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: tokens, completion_tokens: 10, total_tokens: tokens + 10 } })}\n\ndata: [DONE]\n\n`,
+      );
+      return;
+    }
+    assert('tools' in body);
     assert.equal(request.headers.authorization, 'Bearer integration-key');
     assert(Array.isArray(body.tools));
     if (JSON.stringify(body.messages).includes('ADMISSION_PROOF')) {
@@ -657,6 +675,58 @@ try {
   }
   assert.equal(requests, 20, 'Each native limit must stop before a second model call.');
   console.log('eve integration: temperature, effort, cost/cache totals and step/cost limits reach the native runtime');
+
+  // Long turns until the chat no longer fits: Athena's voiced compaction has to be the one Eve runs.
+  saveSettings({ maxToolSteps: 16, costLimitUsdPerRun: 2 });
+  const talker = agents.save(
+    newAgent({
+      engine: 'eve',
+      name: 'Long talker',
+      provider: 'custom',
+      model: 'integration-proof',
+      richAnswers: false,
+    }),
+  );
+  const long = chats.create(talker.id, 'Compaction');
+  for (let turn = 1; turn <= 12 && !compactedHistory; turn++) {
+    const id = `compaction-${turn}`;
+    const text = `COMPACTION_PROOF ${turn} ${'long detail '.repeat(3000)}`;
+    admitExecution({
+      id,
+      projectId: project.id,
+      agentId: talker.id,
+      chatId: long.id,
+      engine: talker.engine,
+      parentRunId: null,
+      ownerAgentId: talker.id,
+      ownerChatId: long.id,
+      depth: 0,
+      text,
+      from: null,
+      attachments: [],
+      startedAt: Date.now(),
+      status: 'running',
+    });
+    const chat = chats.get(talker.id, long.id)!;
+    chat.items.push({ type: 'user', text, runId: id });
+    chats.save(chat);
+    const input = await prepareAdmission(id, project);
+    await submitAdmission(input, eveClient(host, input.bindingId));
+    await coordinator.follow(id);
+    assert.equal(readRun(id)?.status, 'completed', JSON.stringify(readRun(id)?.events.slice(-3)));
+    // (the app's run loop, which this check stands in for, marks the input finished)
+    updateExecution(id, { status: 'completed', endedAt: Date.now() });
+  }
+  assert(summaries > 0, 'The chat must have been compacted.');
+  assert(askedInVoice, "The summary must be asked for in the conversation's voice.");
+  const after = (compactedHistory ?? []) as { role: string; content: unknown }[];
+  const marker = after.findIndex((m) => JSON.stringify(m.content).includes('Summary of our conversation so far:'));
+  assert(marker >= 0 && after[marker]!.role === 'user', 'The checkpoint keeps its marker message.');
+  assert(!JSON.stringify(after[marker]).includes('COMPACTION_SUMMARY'), 'The marker must not carry the summary.');
+  assert.equal(after[marker + 1]?.role, 'assistant');
+  assert(JSON.stringify(after[marker + 1]).includes('COMPACTION_SUMMARY'), "The summary is the agent's own message.");
+  assert(chats.get(talker.id, long.id)?.items.some((item) => item.type === 'compaction'));
+  console.log("eve integration: a long chat compacts in the conversation's voice, and the chat shows it");
 } finally {
   releaseLifecycle();
   onRunEnd(null);

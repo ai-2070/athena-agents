@@ -6,7 +6,7 @@ import { athenaModel, reachedCostLimit } from './lib/model.ts';
 
 export default defineAgent({
   defaultTools: false,
-  experimental: { workflow: { world: '@athena/eve-world' }, compaction: voicedCompaction },
+  experimental: { workflow: { world: '@athena/eve-world' }, harness: voicedCompaction },
   build: { externalDependencies: ['@athena/eve-world', '@workflow/world-local'] },
   model: defineDynamic(async (ctx) => {
     const config = await configuration(ctx);

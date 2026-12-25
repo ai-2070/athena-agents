@@ -10,9 +10,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type CompactionContext, type StoredHistoryMessage, textCompaction } from 'eve/experimental/compaction';
+import { type EveModelMessage, type HarnessCompactContext, textCompaction } from 'eve/experimental/harness';
 import { voicedCompaction } from '../runtime/eve/agent/lib/compaction.ts';
 import { type CompactionChat, chats } from '../tests/compaction/chats.ts';
+import { compactWith } from '../tests/compaction/run.ts';
 
 // one call normally takes under a minute; one that hangs shouldn't hold up the rest
 const TIMEOUT_MS = 300_000;
@@ -74,15 +75,15 @@ async function ask(system: string, prompt: string): Promise<string> {
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)} …` : text);
 
-function textOf(message: StoredHistoryMessage): string {
+function textOf(message: EveModelMessage): string {
   if (typeof message.content === 'string') return message.content;
   return message.content
     .map((part) => {
       if (part.type === 'text') return part.text;
       if (part.type === 'tool-call') return `[called ${part.toolName} ${JSON.stringify(part.input)}]`;
       if (part.type === 'tool-result') {
-        const value = 'value' in part.output ? part.output.value : '';
-        return `[${part.toolName} returned]\n${clip(typeof value === 'string' ? value : JSON.stringify(value), 800)}`;
+        const value = typeof part.output === 'string' ? part.output : JSON.stringify(part.output);
+        return `[${part.toolName} returned]\n${clip(value, 800)}`;
       }
       return '';
     })
@@ -90,7 +91,7 @@ function textOf(message: StoredHistoryMessage): string {
     .join('\n');
 }
 
-function transcript(messages: readonly StoredHistoryMessage[]): string {
+function transcript(messages: readonly EveModelMessage[]): string {
   return messages
     .filter((m) => m.role !== 'system')
     .map((m) => `### ${m.role === 'tool' ? 'assistant' : m.role}\n${textOf(m)}`)
@@ -98,26 +99,27 @@ function transcript(messages: readonly StoredHistoryMessage[]): string {
 }
 
 async function run(chat: CompactionChat, side: 'eve' | 'voice'): Promise<void> {
-  const strategy = side === 'eve' ? textCompaction() : voicedCompaction;
-  const estimate = (messages: readonly StoredHistoryMessage[]) => Math.ceil(JSON.stringify(messages).length / 4);
-  const context: CompactionContext = {
+  const harness = side === 'eve' ? textCompaction() : voicedCompaction;
+  const estimate = (messages: readonly EveModelMessage[]) => Math.ceil(JSON.stringify(messages).length / 4);
+  // (only what compaction reads of Eve's context)
+  const context = {
     history: chat.history,
     requested: true,
     overflow: false,
     tokens: estimate(chat.history) + FIXED_TOKENS,
     fixedTokens: FIXED_TOKENS,
     session: { id: `compaction-ab-${chat.name}-${side}` },
-    model: { provider: 'athena.chat', modelId: model, contextWindowTokens: 64_000 },
+    model: { provider: 'athena.chat', id: model, contextWindowTokens: 64_000 },
     estimate,
-    call: async (request) => {
-      const text = await ask(request.system ?? '', request.messages.map(textOf).join('\n\n'));
-      return { messages: [{ role: 'assistant', content: text }], text, finishReason: 'stop' };
+    call: async (request: Parameters<HarnessCompactContext['call']>[0]) => {
+      const text = await ask(String(request.instructions ?? ''), request.messages.map(textOf).join('\n\n'));
+      return { messages: [{ role: 'assistant' as const, content: text }], text, finishReason: 'stop' };
     },
     abortSignal: AbortSignal.timeout(TIMEOUT_MS),
-  };
-  const kept = (await strategy(context)) ?? chat.history;
+  } as unknown as HarnessCompactContext;
+  const kept = (await compactWith(harness, context)) ?? chat.history;
   const at = kept.findIndex((m) => m.role === 'user' && m.kind === 'context.compaction');
-  const summary = at >= 0 ? textOf(kept[at + 1] as StoredHistoryMessage) : '(Eve kept the chat without a summary)';
+  const summary = at >= 0 ? textOf(kept[at + 1] as EveModelMessage) : '(Eve kept the chat without a summary)';
   const reply = await ask(
     chat.instructions,
     `This is your conversation so far, oldest first; your own messages are under "### assistant". Write your next message, answering the last one, and nothing else.\n\n<conversation>\n${transcript([...kept, { role: 'user', kind: 'user', content: chat.next }])}\n</conversation>`,

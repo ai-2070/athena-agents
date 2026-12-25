@@ -100,10 +100,9 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
   `import.meta`; don't replace methods of built-in objects. Files read relative to `ROOT` must be copied in `scripts/build-desktop.ts`, and the
   app folder is read-only: write under `DATA` only.
 - Large files (`web/views/station.ts`, `server/index.ts`): edit the relevant part; don't reformat unrelated code.
-- `scripts/build-eve.ts` runs Eve's build tool on Bun. From 1.11 Eve's CLI refuses Bun (for `withEve` under
-  `bun --bun next dev`, which Athena doesn't use): `patches/eve@<version>.patch` takes that check out. An Eve bump
-  carries it forward (`bun patch eve@<new>`, then `bun patch --commit node_modules/eve`) and runs `bun run eve:build`.
-  The build also bundles each module Eve loads only on first use (`requireEveInternal`) into
+- `scripts/build-eve.ts` runs Eve's build tool on Bun (Eve's CLI takes `build` there from 1.22; before, Athena
+  patched it). An Eve bump runs `bun run eve:build` and the Eve checks, and raises `EVE_GENERATION`
+  (`server/eve/version.ts`). The build also bundles each module Eve loads only on first use (`requireEveInternal`) into
   `.output/server/eve-internal/`: without that, Eve looks for an `eve` package from the data folder and every new
   session fails wherever Bun can't quietly download one.
 
