@@ -22,7 +22,7 @@
         "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
         "@lydell/node-pty": "1.2.0-beta.19",
         "@modelcontextprotocol/sdk": "1.32.3",
-        "@openuidev/react-headless": "0.20.7",
+        "@openuidev/react-headless": "0.20.8",
         "@openuidev/react-lang": "1.3.1",
         "@openuidev/react-ui": "0.20.7",
         "@orpc/client": "1.17.4",
@@ -198,7 +198,7 @@
 
     "@openuidev/react-components": ["@openuidev/react-components@0.0.8", "", { "dependencies": { "@floating-ui/react-dom": "^2.1.2", "@radix-ui/react-accordion": "^1.2.2", "@radix-ui/react-aspect-ratio": "^1.1.1", "@radix-ui/react-checkbox": "^1.1.3", "@radix-ui/react-label": "^2.1.1", "@radix-ui/react-radio-group": "^1.2.2", "@radix-ui/react-select": "^2.1.5", "@radix-ui/react-separator": "^1.1.7", "@radix-ui/react-slider": "^1.2.2", "@radix-ui/react-slot": "^1.2.4", "@radix-ui/react-switch": "^1.1.2", "@radix-ui/react-tabs": "^1.1.2", "@radix-ui/react-toggle-group": "^1.1.2", "@radix-ui/react-tooltip": "^1.2.7", "@tanstack/react-table": "^8.21.3", "clsx": "^2.1.1", "d3-scale": "^4.0.2", "d3-selection": "^3.0.0", "d3-shape": "^3.2.0", "date-fns": "^4.1.0", "goober": "2.1.19", "katex": "^0.16.0", "lodash-es": "^4.17.21", "lucide-react": "^0.562.0", "react-day-picker": "^9.5.1", "react-markdown": "^10.1.0", "react-syntax-highlighter": "^16.1.1", "rehype-katex": "^7.0.1", "remark-breaks": "^4.0.0", "remark-gfm": "^4.0.1", "remark-math": "^6.0.0", "unist-util-visit": "^5.1.0" }, "peerDependencies": { "react": "^18.3.1 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "zod": "^3.25.0 || ^4.0.0", "zustand": "^4.5.5" } }, "sha512-QYDNbmmYO6+YO+XVUFhioybOQMlAEHAUFYqdct+vBYy4dmHiGCFW+1JW6ViBmFtm8hym6C5D4exJ7RKlXUQq3g=="],
 
-    "@openuidev/react-headless": ["@openuidev/react-headless@0.20.7", "", { "dependencies": { "@ag-ui/core": "^0.0.53", "@openuidev/observability": "^0.0.4" }, "peerDependencies": { "ai": "^6.0.0 || ^7.0.0", "react": "^18.3.1 || ^19.0.0", "zustand": "^4.5.5" }, "optionalPeers": ["ai"] }, "sha512-e+cVBavfYxIQaphZcemJJLOF+NEpFZCXsDDwPwT6/WBb7KMchidU1CvWzuBUblStJbb5v3O3+AnLaIMpVLj6rw=="],
+    "@openuidev/react-headless": ["@openuidev/react-headless@0.20.8", "", { "dependencies": { "@ag-ui/core": "^0.0.53", "@openuidev/observability": "^0.0.4" }, "peerDependencies": { "ai": "^6.0.0 || ^7.0.0", "react": "^18.3.1 || ^19.0.0", "zustand": "^4.5.5" }, "optionalPeers": ["ai"] }, "sha512-DMPf/4NyoOWs06tPU/aTgQ53EToHHIq6pcEioa8FNuVZRJOVLp85uZLOZeT/vkV5hQuKB4Zgic8IfZIO6VADFw=="],
 
     "@openuidev/react-lang": ["@openuidev/react-lang@1.3.1", "", { "dependencies": { "@openuidev/devtools": "^0.3.2", "@openuidev/lang-core": "^1.3.1", "@openuidev/observability": "^0.0.4" }, "peerDependencies": { "@modelcontextprotocol/sdk": ">=1.0.0", "react": "*", "react-dom": "*", "react-native": "*", "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["@modelcontextprotocol/sdk", "react-dom", "react-native"] }, "sha512-KifCc57L4b982XMKE6FZqFCX8d5n/BlC6sk22gj9ZrC3r3YBKa4Xfgamd9hslPT8poKARTvwbpYQfJB+JLg2wA=="],
 
