@@ -127,7 +127,7 @@
     "simple-icons": "16.41.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
-    "vite": "8.4.5"
+    "vite": "8.4.6"
   },
   "patchedDependencies": {
     "eve@1.21.0": "patches/eve@1.21.0.patch"
