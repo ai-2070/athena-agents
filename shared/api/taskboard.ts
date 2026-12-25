@@ -2,6 +2,7 @@
 // server/taskboard.ts, which agents' tools share: these say only the shape, and word what can fail on its own
 // in the board's words.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import type {
   BoardDraft,
@@ -65,19 +66,19 @@ const oneTag = inProject.extend({ tagId: z.string() });
  *  every task). Making one that exists gives that one back, with made: false. */
 const tags = {
   list: oc
-    .route({ method: 'GET', path: '/task-board-tags/{projectId}' })
+    .meta(openapi({ method: 'GET', path: '/task-board-tags/{projectId}' }))
     .input(inProject)
     .output(type<{ tags: BoardTagUse[] }>()),
   add: oc
-    .route({ method: 'POST', path: '/task-board-tags/{projectId}' })
+    .meta(openapi({ method: 'POST', path: '/task-board-tags/{projectId}' }))
     .input(inProject.extend({ name: tagName, emoji: tagEmoji.optional() }))
     .output(type<{ tag: BoardTagUse & { made: boolean } }>()),
   change: oc
-    .route({ method: 'PUT', path: '/task-board-tags/{projectId}/{tagId}' })
+    .meta(openapi({ method: 'PUT', path: '/task-board-tags/{projectId}/{tagId}' }))
     .input(oneTag.extend({ name: tagName.optional(), emoji: tagEmoji.optional() }))
     .output(type<{ tag: BoardTagUse }>()),
   remove: oc
-    .route({ method: 'DELETE', path: '/task-board-tags/{projectId}/{tagId}' })
+    .meta(openapi({ method: 'DELETE', path: '/task-board-tags/{projectId}/{tagId}' }))
     .input(oneTag)
     .output(type<{ tag: BoardTag; tasks: number }>()),
 };
@@ -85,15 +86,15 @@ const tags = {
 /** A task's comments, yours: written (with files, then the text may be empty), changed and removed. */
 const comments = {
   add: oc
-    .route({ method: 'POST', path: '/task-board/{projectId}/{id}/comments' })
+    .meta(openapi({ method: 'POST', path: '/task-board/{projectId}/{id}/comments' }))
     .input(oneTask.extend({ text: words('comment').optional(), files: taskFields.files }))
     .output(withTask),
   change: oc
-    .route({ method: 'PUT', path: '/task-board/{projectId}/{id}/comments/{commentId}' })
+    .meta(openapi({ method: 'PUT', path: '/task-board/{projectId}/{id}/comments/{commentId}' }))
     .input(oneTask.extend({ commentId: z.string(), text: words('comment', true) }))
     .output(withTask),
   remove: oc
-    .route({ method: 'DELETE', path: '/task-board/{projectId}/{id}/comments/{commentId}' })
+    .meta(openapi({ method: 'DELETE', path: '/task-board/{projectId}/{id}/comments/{commentId}' }))
     .input(oneTask.extend({ commentId: z.string() }))
     .output(withTask),
 };
@@ -101,40 +102,49 @@ const comments = {
 export const taskBoard = {
   /** One project's cards, or every project's ('all'), with each project's open count and tags. */
   list: oc
-    .route({ method: 'GET', path: '/task-board' })
+    .meta(openapi({ method: 'GET', path: '/task-board' }))
     .input(z.object({ project: z.string().optional() }))
     .output(type<TaskBoardData>()),
   /** Who a project's tasks can go to. */
   people: oc
-    .route({ method: 'GET', path: '/task-board-people/{projectId}' })
+    .meta(openapi({ method: 'GET', path: '/task-board-people/{projectId}' }))
     .input(inProject)
     .output(type<BoardPeople>()),
   /** A new task. Made In progress for an agent or team, its work starts. */
   add: oc
-    .route({ method: 'POST', path: '/task-board/{projectId}' })
+    .meta(openapi({ method: 'POST', path: '/task-board/{projectId}' }))
     .input(inProject.extend({ ...taskFields, title: words('title', true) }))
     .output(withTask),
-  get: oc.route({ method: 'GET', path: '/task-board/{projectId}/{id}' }).input(oneTask).output(withTask),
+  get: oc
+    .meta(openapi({ method: 'GET', path: '/task-board/{projectId}/{id}' }))
+    .input(oneTask)
+    .output(withTask),
   /** Moves or edits a task; moving it to or from In progress, or giving it to someone else, starts or stops work. */
   change: oc
-    .route({ method: 'PUT', path: '/task-board/{projectId}/{id}' })
+    .meta(openapi({ method: 'PUT', path: '/task-board/{projectId}/{id}' }))
     .input(oneTask.extend(taskChange.shape))
     .output(withTask),
   /** Stops its work, then removes it. */
   remove: oc
-    .route({ method: 'DELETE', path: '/task-board/{projectId}/{id}' })
+    .meta(openapi({ method: 'DELETE', path: '/task-board/{projectId}/{id}' }))
     .input(oneTask)
     .output(type<{ ok: true }>()),
-  start: oc.route({ method: 'POST', path: '/task-board/{projectId}/{id}/start' }).input(oneTask).output(withTask),
-  stop: oc.route({ method: 'POST', path: '/task-board/{projectId}/{id}/stop' }).input(oneTask).output(withTask),
+  start: oc
+    .meta(openapi({ method: 'POST', path: '/task-board/{projectId}/{id}/start' }))
+    .input(oneTask)
+    .output(withTask),
+  stop: oc
+    .meta(openapi({ method: 'POST', path: '/task-board/{projectId}/{id}/stop' }))
+    .input(oneTask)
+    .output(withTask),
   /** Checks work that ended for review again; operationId: the work it was shown for (409 when that changed). */
   check: oc
-    .route({ method: 'POST', path: '/task-board/{projectId}/{id}/check' })
+    .meta(openapi({ method: 'POST', path: '/task-board/{projectId}/{id}/check' }))
     .input(oneTask.extend({ operationId: z.string().optional() }))
     .output(withTask),
   /** A column's cards spaced out again, in one or several projects (only the ranks change). */
   rerank: oc
-    .route({ method: 'PUT', path: '/task-board-ranks' })
+    .meta(openapi({ method: 'PUT', path: '/task-board-ranks' }))
     .input(
       z.object({
         ranks: z.array(
@@ -154,7 +164,7 @@ export const taskBoard = {
     .output(type<{ ok: true }>()),
   /** "Draft with the Brain": a title and description, or a comment, put back in the box (nothing is saved). */
   draft: oc
-    .route({ method: 'POST', path: '/task-board-draft' })
+    .meta(openapi({ method: 'POST', path: '/task-board-draft' }))
     .input(
       z.object({
         projectId: z.string({ error: 'That project is unavailable.' }),

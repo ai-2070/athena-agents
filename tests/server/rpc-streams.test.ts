@@ -5,9 +5,9 @@
 import http from 'node:http';
 import type net from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createORPCClient, eventIteratorToUnproxiedDataStream } from '@orpc/client';
-import type { ContractRouterClient } from '@orpc/contract';
-import { OpenAPILink } from '@orpc/openapi-client/fetch';
+import { createORPCClient, asyncIteratorToUnproxiedDataStream } from '@orpc/client';
+import type { RouterContractClient } from '@orpc/contract';
+import { OpenAPILink } from '@orpc/openapi/fetch';
 import { readUIMessageStream } from 'ai';
 import type { UIMessage } from 'ai';
 import { contract } from '../../shared/api/index.ts';
@@ -18,14 +18,17 @@ import { newAgent } from '../../server/library.ts';
 import { bus, chats, emit } from '../../server/store.ts';
 import type { RunEvent, UIStream } from '../../shared/types.ts';
 
-let rpc: ContractRouterClient<typeof contract>;
+let rpc: RouterContractClient<typeof contract>;
 const server = http.createServer(async (req, res) => {
   if (!(await handleRpc(req, res, '/api'))) res.writeHead(404).end();
 });
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   rpc = createORPCClient(
-    new OpenAPILink(contract, { url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}/api` }),
+    new OpenAPILink(contract, {
+      origin: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`,
+      url: '/api',
+    }),
   );
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -38,16 +41,16 @@ const listening = () => bus.listenerCount('event');
 const refused = (call: Promise<unknown>) =>
   call.then(
     () => null,
-    (e: { status?: number; data?: { body?: { error?: string } } }) => ({
-      status: e.status,
-      error: e.data?.body?.error,
+    (e: { response?: { status: number; body?: { error?: string } } }) => ({
+      status: e.response?.status,
+      error: e.response?.body?.error,
     }),
   );
 
 /** Reads a stream to its end, as the AI SDK does: the message as it ends up. */
 async function readAll(it: UIStream): Promise<UIMessage> {
   let last: UIMessage | null = null;
-  for await (const m of readUIMessageStream({ stream: eventIteratorToUnproxiedDataStream(it) }))
+  for await (const m of readUIMessageStream({ stream: asyncIteratorToUnproxiedDataStream(it) }))
     last = structuredClone(m);
   return last!;
 }

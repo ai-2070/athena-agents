@@ -2,7 +2,7 @@
 // (rpc), whose events are the AI SDK's chunks (server/uistream.ts). No React here: the Brain chat (dock.tsx) reads
 // brainStream() with the AI SDK's stream reader. A refusal (409 busy, 400…) fails with just the server's words, so
 // the AI SDK's error reads "This chat is already working on something.".
-import { eventIteratorToUnproxiedDataStream } from '@orpc/client';
+import { asyncIteratorToUnproxiedDataStream } from '@orpc/client';
 import type { ChatTransport, UIMessageChunk } from 'ai';
 import { readUser } from './messages.ts';
 import type { ChatMessage } from './messages.ts';
@@ -10,7 +10,7 @@ import { rpcAt } from '../client/rpc.ts';
 import type { UIStream } from '../../shared/types.ts';
 
 /** The events as the AI SDK reads them: plain chunks (oRPC's carry its own markers, which the SDK can't copy). */
-const chunks = (it: UIStream): ReadableStream<UIMessageChunk> => eventIteratorToUnproxiedDataStream(it);
+const chunks = (it: UIStream): ReadableStream<UIMessageChunk> => asyncIteratorToUnproxiedDataStream(it);
 
 /** One agent's chats: a send posts only the new message (the server keeps the history); a resume picks up the run
  *  going in the chat. accepted: the server took a request (it answered with a stream). at: '/p/<project>' for an

@@ -1,50 +1,23 @@
 // Typed calls to the routes that moved to oRPC (shared/api/): rpc.taskBoard.addTag({ projectId, name }).
 // Each one is sent the way api() sends a request, to the same address, and fails the same way: an Error with
 // the server's own words and the HTTP status.
-import { createORPCClient, ORPCError, type ClientContext } from '@orpc/client';
-import type { StandardLinkClient } from '@orpc/client/standard';
-import type { AnyContractRouter, ContractRouterClient } from '@orpc/contract';
-import { StandardOpenAPILink } from '@orpc/openapi-client/standard';
-import { toFetchBody, toFetchHeaders, toStandardLazyResponse } from '@orpc/standard-server-fetch';
+import { createORPCClient } from '@orpc/client';
+import type { RouterContract, RouterContractClient } from '@orpc/contract';
+import { OpenAPILink } from '@orpc/openapi/fetch';
 import { contract } from '../../shared/api/index.ts';
 import { requestHeaders, serverUrl } from './connection.ts';
 
-// oRPC builds each request's address on this made-up origin; client.call() swaps it for the connection's.
-const ORIGIN = 'http://dashboard.invalid';
-
-/** The server's { error } words when there are some, as api() reads them. */
-function serverWords(e: ORPCError<string, unknown>): string {
-  const data: unknown = e.data;
-  const body = data && typeof data === 'object' && 'body' in data ? data.body : undefined;
-  return body && typeof body === 'object' && 'error' in body && typeof body.error === 'string' && body.error
-    ? body.error
-    : e.message;
+/** A refused call as api() throws it: an Error with the server's { error } words (oRPC's when it gave none) and its
+ *  `status`. */
+function refusal(body: unknown, status: number, fallback: () => Error): Error {
+  const said = body && typeof body === 'object' && 'error' in body ? body.error : undefined;
+  const message = typeof said === 'string' && said ? said : fallback().message;
+  return Object.assign(new Error(message), { status });
 }
 
-/** A refused call as api() throws it: an Error with the server's message and its `status`. */
-export function apiError(e: unknown): unknown {
-  return e instanceof ORPCError ? Object.assign(new Error(serverWords(e)), { status: e.status }) : e;
-}
-
-// fetch(address, { method, headers, body }) like api(): requests look the same to the server and to tests. The body
-// goes as oRPC made it (JSON text once), never through a Request and back.
-// The answer is read like api() reads it too: JSON whatever its content type says. (The routes always say JSON, so
+// The answer is read like api() reads it: JSON whatever its content type says. (The routes always say JSON, so
 // only a short answer without it, an empty one or a plain "Not found", is read twice.) A stream (the chats'
 // runs) is handed on as it comes.
-const client: StandardLinkClient<ClientContext> = {
-  async call(request) {
-    const headers = toFetchHeaders(request.headers);
-    const body = toFetchBody(request.body, headers);
-    const res = await fetch(serverUrl(request.url.pathname + request.url.search), {
-      method: request.method,
-      headers: Object.fromEntries(headers.entries()),
-      body,
-      signal: request.signal,
-    });
-    return toStandardLazyResponse(await asJson(res), { signal: request.signal });
-  },
-};
-
 async function asJson(res: Response): Promise<Response> {
   const type = res.headers.get('content-type') || '';
   if (type.includes('json') || type.includes('event-stream')) return res;
@@ -61,20 +34,17 @@ async function asJson(res: Response): Promise<Response> {
 
 /** A typed client for a contract (the app's is `rpc`). at: '/p/<project>' to run calls in a project that
  *  isn't open (projectAt() in connection.ts), '' for the open one. */
-export function rpcClient<C extends AnyContractRouter>(c: C, at = ''): ContractRouterClient<C> {
+export function rpcClient<C extends RouterContract>(c: C, at = ''): RouterContractClient<C> {
   return createORPCClient(
-    new StandardOpenAPILink(c, client, {
-      url: `${ORIGIN}/api${at}`,
+    new OpenAPILink(c, {
+      url: `/api${at}` as `/${string}`,
       headers: requestHeaders,
-      interceptors: [
-        async ({ next }) => {
-          try {
-            return await next();
-          } catch (e) {
-            throw apiError(e);
-          }
-        },
-      ],
+      // fetch(address, { method, headers, body }) like api(): requests look the same to the server and to tests
+      fetch: async (url, { method, headers, body, signal }) =>
+        asJson(
+          await fetch(serverUrl(url), { method, headers: Object.fromEntries(new Headers(headers)), body, signal }),
+        ),
+      errorResponseBodyDecoder: (body, response, fallback) => refusal(body, response.status, fallback),
     }),
   );
 }

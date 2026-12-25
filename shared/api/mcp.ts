@@ -2,6 +2,7 @@
 // one from a Claude config, testing one, the dashboard's own bridge, and setting up Codex, Hermes, pi and OpenClaw
 // (installing, signing in, giving them the dashboard's tools, their profiles and agents).
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import type {
   BrainToolGrant,
@@ -23,13 +24,13 @@ const notes = {
 const message = type<{ message: string }>();
 
 export const mcp = {
-  list: oc.route({ method: 'GET', path: '/mcp' }).output(type<McpOverview>()),
+  list: oc.meta(openapi({ method: 'GET', path: '/mcp' })).output(type<McpOverview>()),
   /** The bridge's config with its token, to copy into another MCP client. */
-  bridge: oc.route({ method: 'POST', path: '/mcp-bridge' }).output(type<BridgeServerConfig>()),
+  bridge: oc.meta(openapi({ method: 'POST', path: '/mcp-bridge' })).output(type<BridgeServerConfig>()),
   /** Adds or changes a server. args may be one string. from: the name it had, to rename it (it stays on every agent
    *  and team that has it). */
   save: oc
-    .route({ method: 'POST', path: '/mcp' })
+    .meta(openapi({ method: 'POST', path: '/mcp' }))
     .input(
       z.object({
         name: z.string({ error: 'Give the server a name.' }),
@@ -49,14 +50,16 @@ export const mcp = {
     .output(type<McpServerConfig>()),
   /** Removes it, and takes it off every agent and team that had it. */
   remove: oc
-    .route({ method: 'DELETE', path: '/mcp/{name}' })
+    .meta(openapi({ method: 'DELETE', path: '/mcp/{name}' }))
     .input(z.object({ name: z.string() }))
     .output(type<{ ok: true }>()),
   /** The tools you let the Brain use without asking (Always allow in Needs you). */
-  brainGrants: oc.route({ method: 'GET', path: '/brain-tools/allowed' }).output(type<{ allowed: BrainToolGrant[] }>()),
+  brainGrants: oc
+    .meta(openapi({ method: 'GET', path: '/brain-tools/allowed' }))
+    .output(type<{ allowed: BrainToolGrant[] }>()),
   /** Takes Always allow back: the Brain asks for that tool again. */
   forgetBrainGrant: oc
-    .route({ method: 'POST', path: '/brain-tools/allowed/forget' })
+    .meta(openapi({ method: 'POST', path: '/brain-tools/allowed/forget' }))
     .input(
       z.object({
         server: z.string({ error: 'Say which server.' }),
@@ -66,13 +69,13 @@ export const mcp = {
     .output(type<{ allowed: BrainToolGrant[] }>()),
   /** Starts it and lists its tools. */
   test: oc
-    .route({ method: 'POST', path: '/mcp/{name}/test' })
+    .meta(openapi({ method: 'POST', path: '/mcp/{name}/test' }))
     .input(z.object({ name: z.string() }))
     .output(type<{ tools: { name: string; description: string }[] }>()),
   /** A ready-made server; another copy of a service needs a label. others: the label and "use for" of the copies
    *  already there. */
   addPreset: oc
-    .route({ method: 'POST', path: '/mcp-preset' })
+    .meta(openapi({ method: 'POST', path: '/mcp-preset' }))
     .input(
       z.object({
         name: z.string({ error: 'Unknown preset' }),
@@ -83,28 +86,28 @@ export const mcp = {
     .output(type<{ name: string; server: McpServerConfig }>()),
   /** One a Claude config has (name and source as GET /api/mcp lists it). */
   import: oc
-    .route({ method: 'POST', path: '/mcp-import' })
+    .meta(openapi({ method: 'POST', path: '/mcp-import' }))
     .input(z.object({ name: z.string(), source: z.string() }))
     .output(type<McpServerConfig>()),
 };
 
 export const engines = {
-  hermesProfiles: oc.route({ method: 'GET', path: '/hermes/profiles' }).output(type<HermesProfile[]>()),
+  hermesProfiles: oc.meta(openapi({ method: 'GET', path: '/hermes/profiles' })).output(type<HermesProfile[]>()),
   /** Gives Hermes the dashboard's tools (hermes mcp add dashboard). */
-  hermesBridge: oc.route({ method: 'POST', path: '/hermes/add-bridge' }).output(message),
+  hermesBridge: oc.meta(openapi({ method: 'POST', path: '/hermes/add-bridge' })).output(message),
   /** Gives pi and oh-my-pi (flavor: only one of them) the dashboard's tools, in their own mcp.json. */
   piBridge: oc
-    .route({ method: 'POST', path: '/pi/add-bridge' })
+    .meta(openapi({ method: 'POST', path: '/pi/add-bridge' }))
     .input(z.object({ flavor: z.enum(['pi', 'omp']).optional() }))
     .output(type<{ message: string; files: string[] }>()),
-  openclawAgents: oc.route({ method: 'GET', path: '/openclaw/agents' }).output(type<OpenClawAgent[]>()),
+  openclawAgents: oc.meta(openapi({ method: 'GET', path: '/openclaw/agents' })).output(type<OpenClawAgent[]>()),
   /** Installs the Codex CLI (npm), then it needs signing in. */
-  codexInstall: oc.route({ method: 'POST', path: '/codex/install' }).output(message),
+  codexInstall: oc.meta(openapi({ method: 'POST', path: '/codex/install' })).output(message),
   /** Looks again whether Codex is installed and signed in. */
-  codexRefresh: oc.route({ method: 'POST', path: '/codex/refresh' }).output(type<EngineStatus['codex']>()),
+  codexRefresh: oc.meta(openapi({ method: 'POST', path: '/codex/refresh' })).output(type<EngineStatus['codex']>()),
   /** Uses one free Codex limit reset (the one that runs out first, unless one is named). */
   codexReset: oc
-    .route({ method: 'POST', path: '/codex/reset' })
+    .meta(openapi({ method: 'POST', path: '/codex/reset' }))
     .input(z.object({ creditId: z.string().nullable().optional() }))
     .output(type<CodexResetResult>()),
 };

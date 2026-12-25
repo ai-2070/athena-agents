@@ -2,6 +2,7 @@
 // shows and changes them. Not the Tasks board (taskboard.ts). Also answered under /api/p/<project> for a project
 // that isn't open. server/tasks.ts checks what comes in, in the same words the agents' tools get.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import type { TaskPage, WorkTask } from '../types.ts';
 
@@ -16,7 +17,7 @@ const status = z.enum(['pending', 'in_progress', 'completed', 'deleted'], { erro
 export const tasks = {
   /** view: 'all', 'brain', 'agent:<id>', 'team:<id>' or an owner; status: 'open', 'all' or one status. */
   list: oc
-    .route({ method: 'GET', path: '/tasks' })
+    .meta(openapi({ method: 'GET', path: '/tasks' }))
     .input(
       z.object({
         view: z.string().optional(),
@@ -28,12 +29,12 @@ export const tasks = {
     )
     .output(type<TaskPage>()),
   get: oc
-    .route({ method: 'GET', path: '/tasks/{id}' })
+    .meta(openapi({ method: 'GET', path: '/tasks/{id}' }))
     .input(z.object({ id: z.string() }))
     .output(type<{ task: WorkTask }>()),
   /** A task in a list (the Brain's unless scope says); chatId: the agent's chat it is for, so a /goal there counts it. */
   create: oc
-    .route({ method: 'POST', path: '/tasks' })
+    .meta(openapi({ method: 'POST', path: '/tasks' }))
     .input(
       z.object({
         subject: words('subject'),
@@ -48,7 +49,7 @@ export const tasks = {
     .output(type<{ task: WorkTask }>()),
   /** expectedUpdatedAt: refused (409) when it changed since. */
   change: oc
-    .route({ method: 'PUT', path: '/tasks/{id}' })
+    .meta(openapi({ method: 'PUT', path: '/tasks/{id}' }))
     .input(
       z.object({
         id: z.string(),

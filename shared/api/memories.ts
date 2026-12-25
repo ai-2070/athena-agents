@@ -2,6 +2,7 @@
 // id, "team:<team id>" or "brain"). The owners' routes are also answered under /api/p/<project> for a project that
 // isn't open; the switch, status and index are the open project's only.
 import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import type { MemoryListing, MemoryRecord, VectorMemoryStatus } from '../types.ts';
 
@@ -13,20 +14,20 @@ const category = z.enum(['preference', 'fact', 'decision', 'procedure', 'person'
 
 export const vectorMemory = {
   /** On or off, the model, the index, and whose memories there are. */
-  status: oc.route({ method: 'GET', path: '/vector-memory' }).output(type<VectorMemoryStatus>()),
+  status: oc.meta(openapi({ method: 'GET', path: '/vector-memory' })).output(type<VectorMemoryStatus>()),
   /** The project's switch. */
   setOn: oc
-    .route({ method: 'PUT', path: '/vector-memory' })
+    .meta(openapi({ method: 'PUT', path: '/vector-memory' }))
     .input(z.object({ on: z.boolean({ error: 'on must be true or false.' }) }))
     .output(type<VectorMemoryStatus>()),
   /** Makes the search index again from the memories. */
-  rebuild: oc.route({ method: 'POST', path: '/vector-memory/index' }).output(type<VectorMemoryStatus>()),
+  rebuild: oc.meta(openapi({ method: 'POST', path: '/vector-memory/index' })).output(type<VectorMemoryStatus>()),
 };
 
 export const memories = {
   /** A page of an owner's memories, newest first (show: live, replaced or forgotten ones). */
   list: oc
-    .route({ method: 'GET', path: '/memories/{owner}' })
+    .meta(openapi({ method: 'GET', path: '/memories/{owner}' }))
     .input(
       z.object({
         owner,
@@ -38,14 +39,17 @@ export const memories = {
     )
     .output(type<MemoryListing>()),
   /** One memory (a chat's "Used 3 memories" opens them). */
-  get: oc.route({ method: 'GET', path: '/memories/{owner}/{id}' }).input(oneMemory).output(type<MemoryRecord>()),
+  get: oc
+    .meta(openapi({ method: 'GET', path: '/memories/{owner}/{id}' }))
+    .input(oneMemory)
+    .output(type<MemoryRecord>()),
   /** One fact you want kept. */
   add: oc
-    .route({ method: 'POST', path: '/memories/{owner}' })
+    .meta(openapi({ method: 'POST', path: '/memories/{owner}' }))
     .input(z.object({ owner, text: z.string({ error: 'Write the memory as text.' }), category: category.optional() }))
     .output(type<MemoryRecord>()),
   edit: oc
-    .route({ method: 'PUT', path: '/memories/{owner}/{id}' })
+    .meta(openapi({ method: 'PUT', path: '/memories/{owner}/{id}' }))
     .input(
       oneMemory.extend({
         text: z.string({ error: 'Write the memory as text.' }).optional(),
@@ -55,22 +59,22 @@ export const memories = {
     .output(type<MemoryRecord>()),
   /** Forgotten memories are kept 30 days, so they can be restored. */
   forget: oc
-    .route({ method: 'POST', path: '/memories/{owner}/{id}/forget' })
+    .meta(openapi({ method: 'POST', path: '/memories/{owner}/{id}/forget' }))
     .input(oneMemory)
     .output(type<MemoryRecord>()),
   /** Adds it to the owner's MEMORY.md (in every chat) and forgets it here. Agents and the Brain only. */
   toMemoryMd: oc
-    .route({ method: 'POST', path: '/memories/{owner}/{id}/to-memory-md' })
+    .meta(openapi({ method: 'POST', path: '/memories/{owner}/{id}/to-memory-md' }))
     .input(oneMemory)
     .output(type<MemoryRecord>()),
   /** Brings back a forgotten or replaced memory. */
   restore: oc
-    .route({ method: 'POST', path: '/memories/{owner}/{id}/restore' })
+    .meta(openapi({ method: 'POST', path: '/memories/{owner}/{id}/restore' }))
     .input(oneMemory)
     .output(type<MemoryRecord>()),
   /** Forgets all of an owner's memories (each can be restored for 30 days). */
   clear: oc
-    .route({ method: 'POST', path: '/memories/{owner}/clear' })
+    .meta(openapi({ method: 'POST', path: '/memories/{owner}/clear' }))
     .input(z.object({ owner }))
     .output(type<{ count: number }>()),
 };

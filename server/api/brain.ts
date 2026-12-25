@@ -1,5 +1,5 @@
 // The Brain (shared/api/brain.ts): its folder, asking it (its answer whole, or streamed), and the work its chat shows.
-import { implement, streamToEventIterator } from '@orpc/server';
+import { implement, streamToAsyncIteratorObject } from '@orpc/server';
 import { brain as contract } from '../../shared/api/brain.ts';
 import * as projects from '../projects.ts';
 import * as overseer from '../overseer.ts';
@@ -36,7 +36,7 @@ export const brainRouter = os.router({
     const project = input.project ?? null;
     // (refused before the stream starts, so it comes back as an error the chat can show)
     overseer.checkProject(project);
-    return streamToEventIterator(
+    return streamToAsyncIteratorObject(
       streamBrain((onPart) => overseer.ask(text, { project, attachments, onPart, goal: input.goal === true })),
     );
   }),

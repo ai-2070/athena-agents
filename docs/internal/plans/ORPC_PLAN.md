@@ -316,8 +316,8 @@ OpenAPI document from the contracts, and checking answers against schemas in tes
 
 ## What this is not
 
-- **Not oRPC v2.** On 2026-11-05 npm has `latest` 1.16.1 and `beta` 2.0.0-beta.48. We use 1.16.1 and move to
-  v2 once it ships stable. With the contracts in one place (below), that upgrade touches a handful of files.
+- **Not oRPC v2**, at first: the routes moved on 1.16. They have been on the v2 beta since 2026-12-25 ("oRPC v2",
+  below).
 - **Not nRPC.** nRPC (`REMOTE_APP_PLAN.md`, part C) is how a phone reaches the server: a pass-through service
   that hands requests to the same `/api` routes. This plan keeps those URLs as they are, so the two don't touch.
   Later, native nRPC services (handoff between computers, sync) could reuse the same zod schemas.
@@ -547,4 +547,20 @@ step 4).
 - ~~**Procedure names**~~: nested (`taskBoard.tags.add`), decided in the pilot.
 - **Output checks in tests**: should `rpc.test.ts` check answers against schemas, to catch an answer drifting
   from its type? That needs output schemas for some shapes, which `type<T>()` avoids.
-- **v2**: when it ships stable, read its migration notes before starting the next area, not halfway through one.
+- ~~**v2**~~: on 2.0.0-beta.55 since 2026-12-25 ("oRPC v2", below).
+
+## oRPC v2 (2026-12-25)
+
+On `2.0.0-beta.55`, before v2 is stable. Addresses and answers are the same. The code samples above are v1's. What
+changed here:
+
+- **Routes are metadata**: `oc.meta(openapi({ method, path }))` instead of `oc.route({ method, path })`.
+- **Two packages are gone**: `@orpc/openapi-client` is part of `@orpc/openapi`, and the page's client no longer needs
+  `@orpc/standard-server-fetch` (a link takes a `fetch` of its own now).
+- **Errors have no status, only a code**, and a code oRPC doesn't know is answered 400. `ERROR_STATUSES` in
+  `server/rpc.ts` gives every status from 400 to 599 a code, so a handler's own `status` still reaches the page.
+- **The body is wrapped in `routingInterceptors`** (v1's `rootInterceptors`): v2 reads it from the request as it was
+  before `interceptors` run, so a change made there would do nothing.
+- **A body without a content type** is no longer JSON to oRPC, and one of another type comes as a file or a stream.
+  `oldBody()` reads the first as JSON, as before, and refuses the second.
+- **Streams keep their 5-second sign of life** (v2's default is 15).
