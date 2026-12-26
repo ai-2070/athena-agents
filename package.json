@@ -78,7 +78,7 @@
     "@lydell/node-pty": "1.2.0-beta.19",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@openuidev/react-headless": "0.20.8",
-    "@openuidev/react-lang": "1.4.0",
+    "@openuidev/react-lang": "1.4.1",
     "@openuidev/react-ui": "0.20.8",
     "@orpc/client": "2.0.0-beta.55",
     "@orpc/contract": "2.0.0-beta.55",
