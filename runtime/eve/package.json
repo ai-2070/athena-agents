@@ -5,8 +5,8 @@
   "dependencies": {
     "@athena/eve-world": "file:../eve-world",
     "@workflow/world-local": "5.6.1",
-    "eve": "1.27.0",
-    "ai": "7.1.20",
+    "eve": "1.29.0",
+    "ai": "7.1.21",
     "@ai-sdk/openai-compatible": "3.0.112",
     "zod": "4.6.7",
     "just-bash": "3.6.5"
