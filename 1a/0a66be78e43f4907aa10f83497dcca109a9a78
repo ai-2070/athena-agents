@@ -1,0 +1,47 @@
+server/overseer.ts
+  s_5f7904af36e0da::t_78c996c8ca6b13 1703-1707
+  s_5f7904af36e0da::t_50b0dd66604f8b 23,100,1728
+shared/automations/run.ts
+  s_5f7904af36e0da::t_6852ecab451276 5-6,71-83
+  s_5f7904af36e0da::t_b76663c5056a1c 84-85
+server/social.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 107-108
+  s_5f7904af36e0da::t_6852ecab451276 525,575,652
+shared/types.ts
+  s_5f7904af36e0da::t_6852ecab451276 783-784
+server/taskboard.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 793,812,838
+server/workflows.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 4,22,311,316-322
+tests/server/automation-engine.test.ts
+  s_5f7904af36e0da::t_78c996c8ca6b13 1-493
+shared/automations/graph.ts
+  s_5f7904af36e0da::t_6852ecab451276 4,11,41-50,135
+server/automations/engine.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 1-28,30-65,67-338,340-347,349-622
+  s_5f7904af36e0da::t_78c996c8ca6b13 29,66,339,348
+server/automations/store.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 1-109
+server/index.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 55,822
+shared/api/automations.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 113-117
+server/store.ts
+  s_5f7904af36e0da::t_50b0dd66604f8b 36-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1a0a66be78e43f4907aa10f83497dcca109a9a78",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
