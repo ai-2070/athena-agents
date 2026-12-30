@@ -1,6 +1,7 @@
 // The saved automations: reading, saving and deleting them, and who and what their steps can name.
 import crypto from 'node:crypto';
 import { agents, automationRuns, automations, log, routines } from '../store.ts';
+import { cooldown, perDay } from './clean.ts';
 import { getTeam, isStepList, listTeams } from '../teams.ts';
 import { uid } from '../util.ts';
 import { canonical } from '../../shared/canonical.ts';
@@ -8,12 +9,7 @@ import { cleanSchedule } from '../../shared/routines.ts';
 import { starterGraph, triggerOf } from '../../shared/automations/graph.ts';
 import { validateGraph } from '../../shared/automations/validate.ts';
 import type { AutomationContext, AutomationProblem } from '../../shared/automations/validate.ts';
-import type { Automation, AutomationGraph } from '../../shared/types.ts';
-
-export const DEFAULT_COOLDOWN = 5;
-export const DEFAULT_PER_DAY = 50;
-export const MAX_PER_DAY = 200;
-const MAX_COOLDOWN = 30 * 24 * 60;
+import type { Automation, AutomationGraph, AutomationListing, AutomationRun } from '../../shared/types.ts';
 
 /** An error meant for you, with what is wrong with the steps. */
 export const refusal = (message: string, status = 400): Error => Object.assign(new Error(message), { status });
@@ -53,9 +49,6 @@ export interface AutomationPatch {
   perDay?: number;
 }
 
-const whole = (v: number | undefined, d: number, min: number, max: number) =>
-  v === undefined || !Number.isFinite(v) ? d : Math.min(max, Math.max(min, Math.round(v)));
-
 /** Creates one (no id; off unless it says) or changes it. One that is on must be complete. */
 export function saveAutomation(patch: AutomationPatch, id?: string, by = 'you'): Automation {
   const old = id ? automations.get(id) : null;
@@ -69,8 +62,8 @@ export function saveAutomation(patch: AutomationPatch, id?: string, by = 'you'):
     description: (patch.description ?? old?.description ?? '').trim().slice(0, 500),
     graph,
     enabled: patch.enabled ?? old?.enabled ?? false,
-    cooldownMinutes: whole(patch.cooldownMinutes, old?.cooldownMinutes ?? DEFAULT_COOLDOWN, 0, MAX_COOLDOWN),
-    perDay: whole(patch.perDay, old?.perDay ?? DEFAULT_PER_DAY, 1, MAX_PER_DAY),
+    cooldownMinutes: cooldown(patch.cooldownMinutes, old?.cooldownMinutes),
+    perDay: perDay(patch.perDay, old?.perDay),
   };
   // (switching one off, or renaming it, always works, even when an agent it names is gone)
   if (next.enabled && (!old?.enabled || patch.graph !== undefined)) {
@@ -91,6 +84,36 @@ export function saveAutomation(patch: AutomationPatch, id?: string, by = 'you'):
       `${by === 'brain' ? 'The Brain switched' : 'Switched'} automation "${saved.name}" ${saved.enabled ? 'on' : 'off'}`,
     );
   return saved;
+}
+
+/** Every automation by name, with its latest run. */
+export function listAutomations(): AutomationListing[] {
+  const runs = automationRuns
+    .list()
+    .filter((r) => r.status !== 'skipped')
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const context = automationContext();
+  return automations
+    .list()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((a) => {
+      const last = runs.find((r) => r.automationId === a.id);
+      const { graph: _graph, steps: _steps, ...lastRun } = last || ({} as AutomationRun);
+      return { ...a, lastRun: last ? lastRun : null, problems: validateGraph(a.graph, context).length };
+    });
+}
+
+/** Puts an earlier version back, or a deleted one (which comes back off). One that is on stays on only if the earlier
+ *  steps are still complete. */
+export function restoreAutomation(version: Automation): Automation {
+  const now = automations.get(version.id);
+  const enabled = !!now?.enabled && !problemsOf(version.graph).length;
+  return automations.save({
+    ...version,
+    enabled,
+    lastScheduledAt: Date.now(),
+    tested: now?.tested,
+  });
 }
 
 /** Notes that these steps were tested (what the Brain needs before it switches one on). */

@@ -1,6 +1,9 @@
 // The history of skills, agents, teams and MEMORY.md files: their kept versions as readable text, putting
 // one back, and bringing back deleted ones. (Versions are kept by store.ts, skills.ts and memory.ts; see versions.ts.)
-import { agents, workflows, log } from './store.ts';
+import { agents, automations, workflows, log } from './store.ts';
+import { automationNames, restoreAutomation } from './automations/store.ts';
+import { stepSubtitle, stepTitle } from '../shared/automations/describe.ts';
+import { outline } from '../shared/automations/graph.ts';
 import { bringBackPicture } from './agentpicture.ts';
 import { memoryTitle, memoryVersionsDir, readMemory, writeMemory, isMemoryOwner } from './memory.ts';
 import type { MemoryVersionItem } from './memory.ts';
@@ -10,6 +13,7 @@ import { listVersions, getVersion, changedFields, deletedIn, withActor } from '.
 import type { Version } from './versions.ts';
 import type {
   Agent,
+  Automation,
   DeletedItem,
   Team,
   VersionDetail,
@@ -18,9 +22,9 @@ import type {
   VersionKind,
 } from '../shared/types.ts';
 
-type Item = Agent | Team | SkillVersionItem | MemoryVersionItem;
+type Item = Agent | Team | Automation | SkillVersionItem | MemoryVersionItem;
 const notFound = (msg: string) => Object.assign(new Error(msg), { status: 404 });
-export const VERSION_KINDS: VersionKind[] = ['skill', 'agent', 'team', 'memory'];
+export const VERSION_KINDS: VersionKind[] = ['skill', 'agent', 'team', 'memory', 'automation'];
 export const isVersionKind = (k: unknown): k is VersionKind => VERSION_KINDS.includes(k as VersionKind);
 
 // Each kind: where its versions are, what it is now, and the fields that don't count.
@@ -38,6 +42,13 @@ function kindOf(kind: VersionKind) {
       now: (id: string): Item | null => workflows.get(id),
       ignore: workflows.versionIgnore,
       label: 'team',
+    };
+  if (kind === 'automation')
+    return {
+      dir: (id = '') => automations.versionsDir(id)!,
+      now: (id: string): Item | null => automations.get(id),
+      ignore: automations.versionIgnore,
+      label: 'automation',
     };
   // (a memory is never deleted: one never written is just empty)
   if (kind === 'memory')
@@ -71,6 +82,9 @@ const FIELD_NAMES: Record<string, string> = {
   openclawAgent: 'OpenClaw agent',
   knowledge: 'knowledge',
   steps: 'steps',
+  graph: 'steps',
+  cooldownMinutes: 'how soon again',
+  perDay: 'how often a day',
   lead: 'lead',
   text: 'notes',
 };
@@ -166,6 +180,30 @@ export function asText(kind: VersionKind, item: Item): string {
       s.body.trim(),
     ]
       .filter((x, i) => x || i === 3)
+      .join('\n');
+  }
+  if (kind === 'automation') {
+    const a = item as Automation;
+    const names = automationNames();
+    // every step in the order it runs, with its settings (checks are in the first line already, in words)
+    const lines = outline(a.graph).flatMap(({ step, depth, branch }) => {
+      const pad = '  '.repeat(depth + 1);
+      const settings = Object.entries(step.config).filter(
+        ([k, v]) => !['only', 'clauses', 'join'].includes(k) && v !== '' && !(Array.isArray(v) && !v.length),
+      );
+      return [
+        `${pad}${branch ? `${branch === 'yes' ? 'Yes' : 'No'}: ` : ''}${stepTitle(step)}: ${stepSubtitle(step, names)}`,
+        ...settings.map(([k, v]) => `${pad}    ${k}: ${text(v).replaceAll('\n', `\n${pad}      `)}`),
+      ];
+    });
+    return [
+      `Name: ${a.name}`,
+      a.description ? `Description: ${a.description}` : '',
+      `Not again about the same thing within: ${a.cooldownMinutes} minutes`,
+      `At most: ${a.perDay} times a day`,
+      `Steps:\n${lines.join('\n')}`,
+    ]
+      .filter(Boolean)
       .join('\n');
   }
   if (kind === 'agent') {
@@ -327,6 +365,12 @@ export function restoreVersion(kind: VersionKind, id: string, vid: string): { na
         log('team', `${now ? 'Restored an earlier version of' : 'Brought back'} the team ${t.name}`);
         return { name: t.name };
       }
+      if (kind === 'automation') {
+        const now = automations.get(id);
+        const a = restoreAutomation({ ...(v.item as Automation), id });
+        log('automation', `${now ? 'Restored an earlier version of' : 'Brought back'} the automation "${a.name}"`);
+        return { name: a.name };
+      }
       if (kind === 'memory') {
         const name = memoryTitle(id);
         writeMemory(id, text((v.item as MemoryVersionItem).text));
@@ -342,7 +386,7 @@ export function restoreVersion(kind: VersionKind, id: string, vid: string): { na
   );
 }
 
-/** What was deleted and can come back (in this project for agents and teams; every skill). */
+/** What was deleted and can come back (in this project for agents, teams and automations; every skill). */
 export function deletedItems(kind: VersionKind): DeletedItem[] {
   if (kind === 'memory') return [];
   const k = kindOf(kind);

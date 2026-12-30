@@ -36,6 +36,7 @@ import {
   updateProject,
 } from './projects.ts';
 import { forgetSkill, isSkillSlug, skillsLibrary, skillDir, skillVersionsDir, skillVersionItem } from './skills.ts';
+import { cleanAutomation, cleanAutomations } from './automations/clean.ts';
 import {
   checkVersion,
   listVersions,
@@ -64,6 +65,7 @@ import { packScene, unpackScene } from './scene/history.ts';
 import type { PackedScene } from './scene/history.ts';
 import type {
   Agent,
+  Automation,
   BackupListing,
   BackupRestoreResult,
   BackupResult,
@@ -179,6 +181,8 @@ export interface BackupData {
   agents: Agent[];
   teams: Team[];
   routines: Routine[];
+  /** Older backups: missing. */
+  automations?: Automation[];
   layout: unknown;
   brainChat: unknown;
   tasks?: unknown;
@@ -333,6 +337,7 @@ function summarize(b: BackupData): BackupSummary {
     agents: b.agents.length,
     teams: b.teams.length,
     routines: b.routines.length,
+    automations: b.automations?.length || 0,
     chats: b.chats.length,
     skills: b.skills.length,
     presets: b.presets.length,
@@ -413,6 +418,7 @@ export function packProject(p: Project): BackupData {
     ...packTree(projectDir(id, 'versions', 'agents'), versionBudget, 'agents/'),
     ...packTree(projectDir(id, 'versions', 'workflows'), versionBudget, 'teams/'),
     ...packTree(projectDir(id, 'versions', 'memory'), versionBudget, 'memory/'),
+    ...packTree(projectDir(id, 'versions', 'automations'), versionBudget, 'automations/'),
     ...packTree(skillVersionsDir(), versionBudget, 'skills/'),
   ];
   const chatBudget = budget(CAP.chats);
@@ -485,6 +491,7 @@ export function packProject(p: Project): BackupData {
     agents: readAll<Agent>(projectDir(id, 'agents')),
     teams: readAll<Team>(projectDir(id, 'workflows')),
     routines: readAll<Routine>(projectDir(id, 'routines')),
+    automations: readAll<Automation>(projectDir(id, 'automations')),
     layout: readPlain<unknown>(projectDir(id, 'layout.json'), {}),
     brainChat: readPlain<unknown>(projectDir(id, 'brain-chat.json'), { messages: [] }),
     tasks: readPlain<unknown>(projectDir(id, 'tasks.json'), { tasks: [] }),
@@ -761,6 +768,7 @@ export function decodeBackup(buf: Buffer): BackupData {
     routines: arr<Routine>(b.routines).filter(
       (r) => r && typeof r === 'object' && typeof r.id === 'string' && ID_RE.test(r.id),
     ),
+    automations: cleanAutomations(b.automations),
     layout: b.layout && typeof b.layout === 'object' ? b.layout : {},
     brainChat: b.brainChat && typeof b.brainChat === 'object' ? b.brainChat : { messages: [] },
     tasks: restoredTasks(b.tasks),
@@ -1084,6 +1092,7 @@ export async function restoreBackup(
     );
     writeJSON(projectDir(id, 'routines', `${r.id}.json`), pause({ ...r, mentions }));
   }
+  for (const a of b.automations || []) writeJSON(projectDir(id, 'automations', `${a.id}.json`), a);
   writeJSON(projectDir(id, 'layout.json'), b.layout);
   writeJSON(projectDir(id, 'brain-chat.json'), b.brainChat);
   writeJSON(projectDir(id, 'tasks.json'), restoredTasks(b.tasks));
@@ -1232,7 +1241,7 @@ export async function restoreBackup(
   emit('skills');
   log(
     'project',
-    `Restored "${project.name}" from a backup: ${b.agents.length} agents, ${b.teams.length} teams, ${b.routines.length} routines, ${chats} chats, ${skills.added} new skills`,
+    `Restored "${project.name}" from a backup: ${b.agents.length} agents, ${b.teams.length} teams, ${b.routines.length} routines, ${b.automations?.length || 0} automations, ${chats} chats, ${skills.added} new skills`,
   );
   return {
     project,
@@ -1240,6 +1249,7 @@ export async function restoreBackup(
       agents: b.agents.length,
       teams: b.teams.length,
       routines: b.routines.length,
+      automations: b.automations?.length || 0,
       chats,
       knowledgeFiles,
       memories,
@@ -1268,7 +1278,7 @@ function restoreVersions(
   fix: { agent: (a: Agent) => Agent; team: (t: Team) => Team },
 ): number {
   interface Group {
-    kind: 'agents' | 'teams' | 'memory' | 'skills';
+    kind: 'agents' | 'teams' | 'memory' | 'automations' | 'skills';
     itemId: string;
     versions: Map<string, unknown>;
     files: Map<string, PackedFile[]>;
@@ -1278,7 +1288,8 @@ function restoreVersions(
     const parts = f.path.split('/');
     if (parts.length < 3) continue;
     const [kind, itemId, name, ...rest] = parts;
-    if (kind !== 'agents' && kind !== 'teams' && kind !== 'memory' && kind !== 'skills') continue;
+    if (kind !== 'agents' && kind !== 'teams' && kind !== 'memory' && kind !== 'automations' && kind !== 'skills')
+      continue;
     if (
       kind === 'skills'
         ? !isSkillSlug(itemId)
@@ -1321,6 +1332,9 @@ function restoreVersions(
     } else if (g.kind === 'memory') {
       dir = projectDir(id, 'versions', 'memory', g.itemId);
       check = (item) => cleanMemoryVersion(item, g.itemId);
+    } else if (g.kind === 'automations') {
+      dir = projectDir(id, 'versions', 'automations', g.itemId);
+      check = (item) => cleanAutomation(item, g.itemId);
     } else {
       const slug = skillMap.get(g.itemId) || g.itemId;
       // a deleted skill in the backup whose id a skill here has: not the same skill, so not its history

@@ -20,6 +20,8 @@ export interface BackupSummary {
   agents: number;
   teams: number;
   routines: number;
+  /** (older backups: missing) */
+  automations?: number;
   chats: number;
   skills: number;
   presets: number;
@@ -49,6 +51,7 @@ export interface BackupRestored {
   agents: number;
   teams: number;
   routines: number;
+  automations?: number;
   chats: number;
   knowledgeFiles: number;
   brainFiles: number;
@@ -80,6 +83,7 @@ export function summaryLine(s: BackupSummary): string {
     plural(s.agents, 'agent'),
     plural(s.teams, 'team'),
     s.routines ? plural(s.routines, 'routine') : '',
+    s.automations ? plural(s.automations, 'automation') : '',
     s.chats ? plural(s.chats, 'chat') : '',
     plural(s.skills, 'skill'),
     s.presets ? plural(s.presets, 'preset') : '',
@@ -119,6 +123,7 @@ export function cleanSummary(v: unknown): BackupSummary | null {
     agents: num(s.agents),
     teams: num(s.teams),
     routines: num(s.routines),
+    automations: num(s.automations),
     chats: num(s.chats),
     skills: num(s.skills),
     presets: num(s.presets),
@@ -200,6 +205,7 @@ export async function restoreBackup(
 export function restoredText(name: string, r: BackupRestored): string {
   const parts = [plural(r.agents, 'agent'), plural(r.teams, 'team')];
   if (r.routines) parts.push(plural(r.routines, 'routine'));
+  if (r.automations) parts.push(plural(r.automations, 'automation'));
   if (r.skills.added) parts.push(plural(r.skills.added, 'new skill'));
   if (r.presets.added) parts.push(plural(r.presets.added, 'preset'));
   if (r.libraryPrefabs?.added) parts.push(plural(r.libraryPrefabs.added, 'library prefab'));
@@ -208,6 +214,7 @@ export function restoredText(name: string, r: BackupRestored): string {
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
   let text = `Restored "${name}": ${list}.`;
   if (r.paused) text += ` ${plural(r.paused, 'schedule')} paused: turn them back on when you're ready.`;
+  if (r.automations) text += ' Automations are switched off.';
   return text;
 }
 

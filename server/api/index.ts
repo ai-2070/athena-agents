@@ -2,6 +2,7 @@
 import { implement } from '@orpc/server';
 import { contract } from '../../shared/api/index.ts';
 import { agentsRouter } from './agents.ts';
+import { automationsRouter } from './automations.ts';
 import { brainRouter } from './brain.ts';
 import { projectsRouter } from './projects.ts';
 import { taskBoard } from './taskboard.ts';
@@ -46,6 +47,7 @@ export const apiRouter = implement(contract).router({
   approvals: approvalsRouter,
   tasks: tasksRouter,
   routines: routinesRouter,
+  automations: automationsRouter,
   runs: runsRouter,
   skills: skillsRouter,
   versions: versionsRouter,

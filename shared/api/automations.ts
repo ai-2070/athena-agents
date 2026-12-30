@@ -1,10 +1,20 @@
 // Automations (server/api/automations.ts): what starts them, what they check and what they do. The shape of the steps
 // is checked here; shared/automations/validate.ts checks that they make sense together.
+import { oc, type } from '@orpc/contract';
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import { schedule } from './schedule.ts';
 import { BOARD_PRIORITIES, BOARD_STATUSES } from './taskboard.ts';
 import { EVENT_TYPES } from '../automations/events.ts';
-import type { AutomationEventType, AutomationGraph } from '../types.ts';
+import type {
+  Automation,
+  AutomationEvent,
+  AutomationEventType,
+  AutomationGraph,
+  AutomationListing,
+  AutomationRun,
+  AutomationRunListing,
+} from '../types.ts';
 
 const TEXT = 20_000;
 const text = (max = TEXT) => z.string({ error: 'This must be text.' }).max(max, { error: 'This text is too long.' });
@@ -130,3 +140,58 @@ export const automationGraph = z.strictObject({
     .max(60)
     .default([]),
 }) satisfies z.ZodType<AutomationGraph>;
+
+const one = z.object({ id: z.string() });
+const fields = {
+  name: text(120).optional(),
+  description: text(500).optional(),
+  graph: automationGraph.optional(),
+  enabled: z.boolean({ error: 'enabled must be true or false.' }).optional(),
+  cooldownMinutes: z.number({ error: 'Write how many minutes to wait.' }).optional(),
+  perDay: z.number({ error: 'Write how many times a day at most.' }).optional(),
+};
+
+export const automations = {
+  /** Every automation, with its latest run and what still needs a look. */
+  list: oc.meta(openapi({ method: 'GET', path: '/automations' })).output(type<AutomationListing[]>()),
+  /** A new one: off, starting on nothing yet, unless it says. */
+  create: oc
+    .meta(openapi({ method: 'POST', path: '/automations' }))
+    .input(z.object(fields))
+    .output(type<Automation>()),
+  get: oc
+    .meta(openapi({ method: 'GET', path: '/automations/{id}' }))
+    .input(one)
+    .output(type<Automation>()),
+  change: oc
+    .meta(openapi({ method: 'PUT', path: '/automations/{id}' }))
+    .input(one.extend(fields))
+    .output(type<Automation>()),
+  /** Stops its runs and deletes it. */
+  remove: oc
+    .meta(openapi({ method: 'DELETE', path: '/automations/{id}' }))
+    .input(one)
+    .output(type<{ ok: true }>()),
+  /** Runs it now; input: words for this run; eventId: what happened, for one that starts when something happens. */
+  run: oc
+    .meta(openapi({ method: 'POST', path: '/automations/{id}/run' }))
+    .input(one.extend({ input: text().optional(), eventId: z.string().optional() }))
+    .output(type<AutomationRun>()),
+  /** What happened lately in the project, newest first: to run or test one on. */
+  events: oc.meta(openapi({ method: 'GET', path: '/automation-events' })).output(type<AutomationEvent[]>()),
+  runs: {
+    /** The latest runs, without their steps; automationId: only that one's. */
+    list: oc
+      .meta(openapi({ method: 'GET', path: '/automation-runs' }))
+      .input(z.object({ automationId: z.string().optional() }))
+      .output(type<AutomationRunListing[]>()),
+    get: oc
+      .meta(openapi({ method: 'GET', path: '/automation-runs/{id}' }))
+      .input(one)
+      .output(type<AutomationRun>()),
+    stop: oc
+      .meta(openapi({ method: 'POST', path: '/automation-runs/{id}/stop' }))
+      .input(one)
+      .output(type<{ ok: boolean }>()),
+  },
+};

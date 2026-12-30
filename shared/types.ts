@@ -859,6 +859,15 @@ export interface AutomationRun {
   updatedAt?: number;
   finishedAt?: number;
 }
+/** A run in a list: without its steps. */
+export type AutomationRunListing = Omit<AutomationRun, 'graph' | 'steps'>;
+/** An automation in a list. */
+export interface AutomationListing extends Automation {
+  /** The latest run that wasn't held back. */
+  lastRun: AutomationRunListing | null;
+  /** What still needs a look before it can be switched on. */
+  problems: number;
+}
 
 // ---------- projects ----------
 export interface Project {
@@ -973,6 +982,8 @@ export interface BackupSummary {
   agents: number;
   teams: number;
   routines: number;
+  /** (older backups: missing) */
+  automations?: number;
   chats: number;
   skills: number;
   presets: number;
@@ -1001,6 +1012,8 @@ export interface BackupRestoreResult {
   agents: number;
   teams: number;
   routines: number;
+  /** They come back switched off. */
+  automations: number;
   chats: number;
   knowledgeFiles: number;
   /** MEMORY.md files brought back */
@@ -2222,7 +2235,7 @@ export interface LibraryAgentListing {
 }
 
 // ---------- versions (skills, agents, teams) ----------
-export type VersionKind = 'skill' | 'agent' | 'team' | 'memory';
+export type VersionKind = 'skill' | 'agent' | 'team' | 'memory' | 'automation';
 /** Who replaced a version: you, the Brain, or an agent (its own MEMORY.md). */
 export type VersionAuthor = 'you' | 'brain' | 'agent';
 /** One kept version, as GET /api/versions/:kind/:id lists it. */
