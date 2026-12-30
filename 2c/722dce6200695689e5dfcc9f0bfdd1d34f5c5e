@@ -1,0 +1,26 @@
+tests/server/eve-runtime.test.ts
+  s_60e7ad2658fc27::t_57994b9d424717 3,6,193-205
+AGENTS.md
+  s_60e7ad2658fc27::t_c01bb646a577e5 109-110
+docs/internal/RELEASE_STEPS.md
+  s_60e7ad2658fc27::t_c01bb646a577e5 167-168
+scripts/build-eve.ts
+  s_60e7ad2658fc27::t_57994b9d424717 70-72
+  s_60e7ad2658fc27::t_0b51087d01f1d1 64-69,73-84,86-90,92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2c722dce6200695689e5dfcc9f0bfdd1d34f5c5e",
+  "prompts": {},
+  "sessions": {
+    "s_60e7ad2658fc27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99f95ec7-d3e7-443e-9acf-7be399ef03d4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
