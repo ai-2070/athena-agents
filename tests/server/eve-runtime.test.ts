@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { EveRuntime, eveRuntimeFiles } from '../../server/eve/runtime.ts';
-import { dataPath, ensureDir } from '../../server/util.ts';
+import { dataPath, ensureDir, readJSON } from '../../server/util.ts';
 import type { EveHost } from '../../server/eve/host.ts';
 
 function deferred<T>() {
@@ -189,6 +190,19 @@ describe('Eve worker supervision', () => {
 });
 
 describe('Eve runtime files', () => {
+  it('come without the TypeScript compiler, and a typed snippet still runs', async () => {
+    const server = path.resolve('runtime/eve/.output/server');
+    expect(fs.readdirSync(path.join(server, 'node_modules')).filter((n) => n.includes('typescript'))).toEqual([]);
+    const manifest = readJSON<{ dependencies: Record<string, string> }>(path.join(server, 'package.json'))!;
+    expect(Object.keys(manifest.dependencies)).toContain('run');
+    expect(Object.keys(manifest.dependencies).filter((n) => n.includes('typescript'))).toEqual([]);
+    // (the one package that could ask for it uses Bun's own instead)
+    const file = path.join(server, 'node_modules/run/dist/utils/source-cache.js');
+    const { transformSource } = (await import(pathToFileURL(file).href)) as {
+      transformSource(source: string): string;
+    };
+    expect(transformSource('const n: number = 2;\nreturn n as number;')).toMatch(/const n = 2;\s+return n;/);
+  });
   it('distinguishes the source launcher from relocated desktop output', () => {
     const root = ensureDir(dataPath('runtime-location-fixture'));
     const eve = ensureDir(path.join(root, 'runtime', 'eve'));

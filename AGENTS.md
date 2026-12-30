@@ -106,7 +106,8 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
   patched it). An Eve bump runs `bun run eve:build` and the Eve checks, and raises `EVE_GENERATION`
   (`server/eve/version.ts`). The build also bundles each module Eve loads only on first use (`requireEveInternal`) into
   `.output/server/eve-internal/`: without that, Eve looks for an `eve` package from the data folder and every new
-  session fails wherever Bun can't quietly download one.
+  session fails wherever Bun can't quietly download one. It leaves out the TypeScript compiler, which only `run` asks
+  for when it isn't on Bun, and stops if anything else in Eve starts to load it.
 
 ## Look
 

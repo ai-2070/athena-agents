@@ -61,8 +61,32 @@ for (const spec of lazy) {
   if (!bundled.success) throw new Error(`Eve's module ${spec} could not be bundled: ${bundled.logs.join('\n')}`);
   imports[`#${spec}`] = `./eve-internal/${name}.mjs`;
 }
+
+// The build also packs the TypeScript compiler (about 30 MB, and the build computer's own, so the wrong one in the
+// Intel Mac and Windows Arm apps). Only the `run` package can ask for it, for when it isn't on Bun, which Eve here
+// always is. Anything else that asks for it needs a look first.
+const packed = path.join(server, 'node_modules');
+const usesCompiler = fs
+  .readdirSync(server, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && /\.[cm]?js$/.test(entry.name))
+  .map((entry) => path.relative(server, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+  .filter(
+    (file) =>
+      !/^node_modules\/@?typescript\//.test(file) &&
+      file !== 'node_modules/run/dist/utils/source-cache.js' &&
+      /(?:\bfrom|\bimport|\brequire\w*)\s*\(?\s*["'`]typescript["'`/]/.test(
+        fs.readFileSync(path.join(server, file), 'utf8'),
+      ),
+  );
+if (usesCompiler.length)
+  throw new Error(`Eve now loads the TypeScript compiler, which this build leaves out: ${usesCompiler.join(', ')}`);
+for (const name of ['typescript', '@typescript']) fs.rmSync(path.join(packed, name), { recursive: true, force: true });
+
 const manifest = path.join(server, 'package.json');
-fs.writeFileSync(
-  manifest,
-  `${JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), imports }, null, 2)}\n`,
+const { dependencies = {}, ...rest } = JSON.parse(fs.readFileSync(manifest, 'utf8')) as {
+  dependencies?: Record<string, string>;
+};
+const kept = Object.fromEntries(
+  Object.entries(dependencies).filter(([name]) => !/^(@typescript\/|typescript$)/.test(name)),
 );
+fs.writeFileSync(manifest, `${JSON.stringify({ ...rest, dependencies: kept, imports }, null, 2)}\n`);

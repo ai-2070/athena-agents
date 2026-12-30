@@ -164,7 +164,8 @@ gh release download "v$NEW" -p latest.json -O -
 - **`latest.json`** names the new version, and every platform in it has a link to this tag and a `signature`.
 - **Sizes** are near the last release's. If they jumped, find out what grew before publishing, and say so in the notes.
   (1.5.0 grew by 10 to 35%: the Bun inside it went from 107 to 159 MB. 1.6.0
-  grew by 5 to 12%: Eve 1.31 brings TypeScript, which nothing here uses, and Python for its sandbox.)
+  grew by 5 to 12%: the Eve build packed the TypeScript compiler, left out since, and Python for its
+  sandbox.)
 
 ## 8. Write the notes
 
