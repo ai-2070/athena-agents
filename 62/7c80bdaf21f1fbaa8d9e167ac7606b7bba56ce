@@ -1,0 +1,61 @@
+shared/api/webhooks.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 1-2,6-13,37,39,74,77,82,112,116
+tests/web/webhooks.test.tsx
+  s_5f7904af36e0da::t_9afbcf00ee2394 5,134,255
+server/webhooks/hooks.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 1,6,27,29,69-78,80,105,108-111,123,130-131,158-162,185
+shared/automations/run.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 92-102,110
+web/views/routines.tsx
+  s_5f7904af36e0da::t_9afbcf00ee2394 35,636
+web/views/webhook-list.tsx
+  s_5f7904af36e0da::t_9afbcf00ee2394 1-648
+tests/server/webhooks.test.ts
+  s_5f7904af36e0da::t_9afbcf00ee2394 11,18-20,24,44,360,366-438
+  s_5f7904af36e0da::t_56cdb6a95e9e3e 439-440
+server/automations/engine.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 26-27,184,193
+server/api/webhooks.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 11
+tests/web/automations-page.test.tsx
+  s_5f7904af36e0da::t_9afbcf00ee2394 97-99,194-202
+  s_5f7904af36e0da::t_c94b7431c8b174 203-204
+server/automations/store.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 7,126-127,132
+server/automations/webhook.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 1-54
+shared/types.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 1632-1633,1637,1639,1644,1653,1697
+web/automations/start.tsx
+  s_5f7904af36e0da::t_9afbcf00ee2394 19,29-30,51,56,96
+server/webhooks/store.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 127,135-136,138,140-142
+web/views/automations.tsx
+  s_5f7904af36e0da::t_9afbcf00ee2394 16,420-430,453
+server/webhooks/verify.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 268-280
+server/webhooks/intake.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 1-2,5-7,20-22,24,118-135,189-194,212-217,223,228-241,278-279,286-298
+server/automations/tryout.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 7,40
+server/api/automations.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 8,22
+shared/api/automations.ts
+  s_5f7904af36e0da::t_7bf2829fda816e 197-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "627c80bdaf21f1fbaa8d9e167ac7606b7bba56ce",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
