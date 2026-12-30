@@ -630,6 +630,8 @@ export interface RoutineRun {
   trigger: 'manual' | 'schedule' | 'webhook' | string;
   /** A webhook run: which webhook and delivery started it. */
   source?: { webhookId: string; deliveryId: string };
+  /** Started by an automation: which, its run, and how many in a row led to this. */
+  automation?: { id: string; runId: string; depth: number };
   status: 'running' | 'done' | 'failed' | 'stopped';
   skills: string[];
   targets: RoutineRunTarget[];
@@ -798,6 +800,63 @@ export interface AutomationGraph {
   schema: 1;
   steps: AutomationStep[];
   edges: AutomationEdge[];
+}
+
+/** An automation: when this happens, check that, then do this (server/automations/). */
+export interface Automation {
+  id: string;
+  name: string;
+  description: string;
+  graph: AutomationGraph;
+  /** On: it starts by itself. Off, only Run now starts it. */
+  enabled: boolean;
+  /** Not again about the same task, post or routine this soon (0: every time). */
+  cooldownMinutes: number;
+  /** At most this many starts in a day from events and webhooks. */
+  perDay: number;
+  /** When its schedule last ran, or was switched on. */
+  lastScheduledAt?: number;
+  /** The steps that were last tested, as a short code: the Brain switches on only what was tested. */
+  tested?: string;
+  createdBy?: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export type AutomationRunStatus = 'running' | 'done' | 'failed' | 'stopped' | 'skipped';
+export interface AutomationStepRun {
+  /** matched: the trigger; yes / no: a question's answer; needs-you: waits for your OK */
+  status: 'matched' | 'yes' | 'no' | 'running' | 'needs-you' | 'done' | 'failed' | 'stopped' | 'skipped';
+  /** What it gave, for the steps after it. */
+  output?: string;
+  /** What it read, or what went wrong. */
+  note?: string;
+  startedAt?: number;
+  finishedAt?: number;
+  /** Where to look: the agent's chat, the team, the task, the routine's run or the draft. */
+  link?: { kind: 'chat' | 'team' | 'task' | 'routine' | 'post'; id: string; agentId?: string };
+}
+export interface AutomationRun {
+  id: string;
+  automationId: string;
+  automationName: string;
+  trigger: 'event' | 'schedule' | 'webhook' | 'manual';
+  /** What started it (its longer texts cut). */
+  event: AutomationEvent | null;
+  input: string;
+  /** This run is the nth automation in a row that led to another. */
+  depth: number;
+  status: AutomationRunStatus;
+  /** Why it was held back, or what went wrong. */
+  reason?: string;
+  /** The steps as they were then. */
+  graph: AutomationGraph;
+  steps: Record<string, AutomationStepRun>;
+  /** A webhook run: which webhook and delivery, and whether its agents ask before risky steps. */
+  webhook?: { webhookId: string; deliveryId: string; askFirst: boolean };
+  createdAt?: number;
+  updatedAt?: number;
+  finishedAt?: number;
 }
 
 // ---------- projects ----------
@@ -2401,8 +2460,10 @@ export interface ProjectTask {
   rank: number;
   /** why it is Blocked (only while it is) */
   blockedReason?: string;
-  /** 'you', 'brain' or 'agent:<id>' */
+  /** 'you', 'brain', 'agent:<id>' or 'automation:<id>' */
   createdBy: string;
+  /** The automation that made it, or last changed it. */
+  automation?: TaskAutomation;
   createdAt: number;
   updatedAt: number;
   /** when it went to Done */
@@ -2415,6 +2476,17 @@ export interface ProjectTask {
   work?: TaskWork;
   /** its tags (ids of the project's BoardTag), in the order they were put on; left out when it has none */
   tags?: string[];
+}
+
+export interface TaskAutomation {
+  id: string;
+  /** the step that made the task (left out when it only changed it) */
+  stepId?: string;
+  /** what the run was about: the task's, post's or routine's id */
+  about?: string;
+  runId?: string;
+  /** how many automations in a row led to this one */
+  depth?: number;
 }
 
 /** A tag on a project's Tasks board (kept in its board.json): a name with an emoji if it has one. */

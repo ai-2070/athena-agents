@@ -1,8 +1,9 @@
 // The Tasks board: the project's own tasks (data/projects/<id>/board.json), apart from the step lists agents keep
 // in their chats (tasks.ts). The board shows one project's or every project's; a change is made in the project
 // the task belongs to (withProject), whichever project is open.
-import { agents, workflows, listProjects, withProject, activeProject, emit } from './store.ts';
+import { agents, automations, workflows, listProjects, withProject, activeProject, emit } from './store.ts';
 import { dataPath, readJSON, writeJSON, uid } from './util.ts';
+import { currentCause, depthOf, happened } from './automations/events.ts';
 import {
   TAGS_PER_PROJECT,
   TAGS_PER_TASK,
@@ -26,6 +27,7 @@ import type {
   BoardTask,
   Project,
   ProjectTask,
+  TaskAutomation,
   TaskBoardData,
   TaskComment,
   TaskFile,
@@ -53,10 +55,69 @@ const read = (): BoardFile => {
     tags: Array.isArray(f.tags) ? f.tags : [],
   };
 };
-function write(f: BoardFile, ids: string[]): void {
+/** by: who made the change (left out: the task's worker when it moves its own task, else you). */
+function write(f: BoardFile, ids: string[], by?: string): void {
+  const before = read();
   writeJSON(file(), f);
   // (the project's folder copy is saved again, and open boards load again)
   emit('board', { projectId: activeProject().id, ids });
+  for (const id of ids) {
+    const now = f.tasks.find((t) => t.id === id);
+    if (now)
+      taskHappened(
+        before,
+        f,
+        before.tasks.find((t) => t.id === id),
+        now,
+        by,
+      );
+  }
+}
+
+/** Tells the automations what a save did to a task: added, moved, given to someone or tagged. */
+function taskHappened(
+  before: BoardFile,
+  f: BoardFile,
+  was: ProjectTask | undefined,
+  t: ProjectTask,
+  actor?: string,
+): void {
+  const names = (x: ProjectTask | undefined, tags: readonly BoardTag[]) =>
+    x ? tagsOf(x, tags).map((g) => g.name) : [];
+  const added = (t.tags || []).filter((id) => !was?.tags?.includes(id));
+  const types = !was
+    ? (['task_added'] as const)
+    : [
+        ...(was.status === t.status ? [] : (['task_moved'] as const)),
+        ...(was.assignee === t.assignee || !t.assignee ? [] : (['task_assigned'] as const)),
+        ...(added.length ? (['task_tagged'] as const) : []),
+      ];
+  if (!types.length) return;
+  const settled = t.status === 'in_review' || t.status === 'blocked' || t.status === 'done';
+  const by = actor ?? (t.work && settled ? workerOf(t.work) : 'you');
+  const cause = currentCause();
+  for (const type of types)
+    happened({
+      type,
+      by: cause && by === 'you' ? `automation:${cause.automationId}` : by,
+      depth: depthOf(by, t.id, t.automation?.depth),
+      subject: { kind: 'task', id: t.id, title: `#${t.number} ${t.title}` },
+      fields: {
+        'task.title': t.title,
+        'task.number': t.number,
+        'task.description': t.description,
+        'task.status': t.status,
+        'task.priority': t.priority,
+        'task.assignee': t.assignee,
+        'task.assigneeName': t.assignee ? who(t.assignee, '').name : '',
+        'task.tags': names(t, f.tags),
+        'task.by': by,
+        ...(type === 'task_moved' ? { 'task.from': was!.status } : {}),
+        ...(type === 'task_tagged'
+          ? { 'task.newTags': f.tags.filter((g) => added.includes(g.id)).map((g) => g.name) }
+          : {}),
+      },
+    });
 }
 
 const fail = (message: string, status = 400): never => {
@@ -97,6 +158,7 @@ function who(ref: string, none: string): { name: string; emoji?: string; picture
   if (ref === 'you') return { name: 'You' };
   if (ref === 'brain') return { name: 'The Brain' };
   const id = ref.slice(ref.indexOf(':') + 1);
+  if (ref.startsWith('automation:')) return { name: automations.get(id)?.name || 'A former automation' };
   if (ref.startsWith('agent:')) {
     const a = agents.get(id);
     return a
@@ -220,7 +282,13 @@ export interface BoardInput {
 }
 
 /** A new task in a project. Without a rank it goes to the top of its column. */
-export function addBoardTask(projectId: string, input: BoardInput, by = 'you', files: TaskFile[] = []): BoardTask {
+export function addBoardTask(
+  projectId: string,
+  input: BoardInput,
+  by = 'you',
+  files: TaskFile[] = [],
+  automation?: TaskAutomation,
+): BoardTask {
   const p = projectOf(projectId);
   if (!object(input)) return fail('Give the task a title.');
   return withProject(p, () => {
@@ -245,9 +313,10 @@ export function addBoardTask(projectId: string, input: BoardInput, by = 'you', f
       updatedAt: now,
       ...(s === 'done' ? { doneAt: now } : {}),
       ...(files.length ? { files } : {}),
+      ...(automation ? { automation } : {}),
     };
     putTags(f, t, input, by);
-    write({ ...f, tasks: [...f.tasks, t], next: f.next + 1 }, [t.id]);
+    write({ ...f, tasks: [...f.tasks, t], next: f.next + 1 }, [t.id], by);
     return card(p, t, f.tags);
   });
 }
@@ -259,6 +328,7 @@ export function changeBoardTask(
   input: BoardInput & { expectedUpdatedAt?: unknown },
   files?: TaskFile[],
   by = 'you',
+  automation?: TaskAutomation,
 ): BoardTask {
   const p = projectOf(projectId);
   if (!object(input)) return fail('Say what changes.');
@@ -289,8 +359,11 @@ export function changeBoardTask(
       if (why) t.blockedReason = why;
       else delete t.blockedReason;
     }
+    // (a task keeps which step made it; a later change only says how far a chain of automations has got)
+    if (automation) t.automation = t.automation?.stepId ? { ...t.automation, depth: automation.depth } : automation;
+    else if (by === 'you' && t.automation) delete t.automation.depth;
     t.updatedAt = Math.max(Date.now(), t.updatedAt + 1);
-    write(f, [t.id]);
+    write(f, [t.id], by);
     return card(p, t, f.tags, true);
   });
 }
@@ -735,7 +808,11 @@ export function restoredBoard(raw: unknown): BoardFile {
       ...(s === 'blocked' && typeof v.blockedReason === 'string' && v.blockedReason
         ? { blockedReason: v.blockedReason }
         : {}),
-      createdBy: ref(v.createdBy) || 'you',
+      createdBy:
+        typeof v.createdBy === 'string' && /^automation:[\w.-]+$/.test(v.createdBy)
+          ? v.createdBy
+          : ref(v.createdBy) || 'you',
+      ...restoredAutomation(v.automation),
       createdAt: num(v.createdAt, Date.now()),
       updatedAt: num(v.updatedAt, Date.now()),
       ...(s === 'done' ? { doneAt: num(v.doneAt, num(v.updatedAt, Date.now())) } : {}),
@@ -776,6 +853,13 @@ export function restoredBoard(raw: unknown): BoardFile {
     tasks.reduce((n, t) => Math.max(n, t.number), 0) + 1,
   );
   return { tasks, next, tags };
+}
+
+/** The automation that made a task on a saved copy (its run and its place in a chain belong to the old copy). */
+function restoredAutomation(raw: unknown): { automation?: TaskAutomation } {
+  const safe = (v: unknown): v is string => typeof v === 'string' && /^[\w.-]{1,100}$/.test(v);
+  if (!object(raw) || !safe(raw.id) || !safe(raw.stepId)) return {};
+  return { automation: { id: raw.id, stepId: raw.stepId, ...(safe(raw.about) ? { about: raw.about } : {}) } };
 }
 
 /** Tags on a saved copy: a safe id, a name that can be used, one emoji or none; no two with one name. same: the id

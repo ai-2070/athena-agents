@@ -19,6 +19,8 @@ import {
 } from './store.ts';
 import { getChat, getInstance, instances as gatewayInstances } from './gateways/store.ts';
 import * as reddit from './reddit.ts';
+import { depthOf, happened } from './automations/events.ts';
+import { oneLine } from '../shared/automations/template.ts';
 import { xLength, X_MAX_LENGTH } from '../shared/xtext.ts';
 import type { FetchError } from './util.ts';
 import type { Collection } from './store.ts';
@@ -660,6 +662,30 @@ function assertNotBusy(item: OutboxItem): void {
   if (publishing.has(postKey(item.id))) throw new Error('This post is being sent right now. Wait until it is done.');
 }
 
+/** Tells the automations that a post went out, failed or was rejected. */
+function postHappened(item: OutboxItem): void {
+  const type = ({ posted: 'post_posted', failed: 'post_failed', rejected: 'post_rejected' } as const)[
+    String(item.status) as 'posted'
+  ];
+  if (!type) return;
+  const text = item.parts.join('\n\n');
+  happened({
+    type,
+    by: 'you',
+    depth: depthOf('you', item.id),
+    subject: { kind: 'post', id: item.id, title: item.reddit?.title || oneLine(text, 80) },
+    fields: {
+      'post.text': item.reddit?.title ? `${item.reddit.title}\n\n${text}` : text,
+      'post.platform': item.platform,
+      'post.account': item.accountLabel || '',
+      'post.author': item.agentName || '',
+      ...(type === 'post_posted'
+        ? { 'post.url': item.url || '' }
+        : { 'post.reason': (type === 'post_failed' ? item.error : item.reason) || '' }),
+    },
+  });
+}
+
 /** "Posting" with nothing sending it: the dashboard stopped while it posted. It is a failed post now, saying how far
  *  it got (an X thread goes on after the parts it has a receipt for; others may have gone out without one). */
 function settleInterrupted(item: OutboxItem): OutboxItem {
@@ -669,9 +695,11 @@ function settleInterrupted(item: OutboxItem): OutboxItem {
     item.platform === 'x'
       ? ` ${done} of ${item.parts.length} parts are on X; approving again continues from there.`
       : ` It may have been posted: check ${item.accountLabel || item.platform} before approving again.`;
-  return outbox.save(
+  const saved = outbox.save(
     Object.assign(item, { status: 'failed', error: `The dashboard stopped while this was posting.${where}` }),
   );
+  postHappened(saved);
+  return saved;
 }
 
 /** Parts edited after some of a thread went out: those stay as they were posted, the edit changes only the rest. */
@@ -782,7 +810,9 @@ async function approveIn(key: string, id: string, edits: ApproveEdits | null): P
   } finally {
     publishing.delete(key);
   }
-  return outbox.save(item);
+  const saved = outbox.save(item);
+  postHappened(saved);
+  return saved;
 }
 
 /**
@@ -855,7 +885,9 @@ export function rejectPost(id: string, reason = '') {
   const item = settleInterrupted(found);
   if (item.status === 'posted') throw new Error('This post is already posted.');
   Object.assign(item, { status: 'rejected', reason });
-  return outbox.save(item);
+  const saved = outbox.save(item);
+  postHappened(saved);
+  return saved;
 }
 
 export function listPosts(): OutboxItem[] {

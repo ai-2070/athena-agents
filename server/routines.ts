@@ -11,6 +11,7 @@ import { pickMember } from './brain.ts';
 import { due } from './workflows.ts';
 import { cleanSchedule, findMentions, renameMentions } from '../shared/routines.ts';
 import { routineDeleted } from './webhooks/store.ts';
+import { depthOf, happened } from './automations/events.ts';
 import type { Agent, Autonomy, Routine, RoutineMention, RoutineRun, RoutineRunTarget, Team } from '../shared/types.ts';
 
 const MAX_TEXT = 20000;
@@ -172,6 +173,8 @@ export interface StartRoutineOptions {
   input?: string;
   /** What started it, when not you or its schedule (a webhook delivery). */
   source?: RoutineRun['source'];
+  /** The automation that started it. */
+  automation?: RoutineRun['automation'];
   /** The agents it reaches directly work at most at this autonomy (a webhook's "ask first"). Not team members:
    *  they pick the work up in the team chat with their own settings. */
   cap?: Autonomy;
@@ -179,7 +182,7 @@ export interface StartRoutineOptions {
 
 export async function startRoutine(
   id: string,
-  { trigger = 'manual', input = '', source, cap }: StartRoutineOptions = {},
+  { trigger = 'manual', input = '', source, automation, cap }: StartRoutineOptions = {},
 ): Promise<RoutineRun> {
   const r = getRoutine(id);
   if (!r) throw oops('No such routine.', 404);
@@ -198,6 +201,7 @@ export async function startRoutine(
     routineName: r.name,
     trigger,
     ...(source ? { source } : {}),
+    ...(automation ? { automation } : {}),
     status: 'running',
     skills,
     targets,
@@ -266,6 +270,23 @@ export async function startRoutine(
       save();
       prune(r.id);
       log(run.status === 'failed' ? 'error' : 'routine', `Routine "${r.name}" ${run.status}`);
+      // (one you stopped says nothing to the automations)
+      if (run.status === 'done' || run.status === 'failed')
+        happened({
+          type: run.status === 'done' ? 'routine_finished' : 'routine_failed',
+          by: `routine:${r.id}`,
+          depth: depthOf(`routine:${r.id}`, r.id, run.automation?.depth),
+          subject: { kind: 'routine', id: r.id, title: r.name },
+          fields: {
+            'routine.id': r.id,
+            'routine.name': r.name,
+            'routine.output': targets
+              .filter((t) => t.status !== 'failed')
+              .map((t) => (targets.length > 1 ? `${t.name}: ${t.output || ''}` : t.output || ''))
+              .join('\n\n'),
+            ...(run.status === 'failed' ? { 'routine.error': run.error || '' } : {}),
+          },
+        });
     }),
   );
   return run;

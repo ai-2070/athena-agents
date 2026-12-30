@@ -23,6 +23,8 @@ import type {
   Settings,
   Team,
   WorkflowRun,
+  Automation,
+  AutomationRun,
 } from '../shared/types.ts';
 
 ensureDir(DATA);
@@ -453,6 +455,12 @@ export const workflows = collection<Team>('workflows', {
 export const runs = collection<WorkflowRun>('runs');
 export const routines = collection<Routine>('routines');
 export const routineRuns = collection<RoutineRun>('routine-runs');
+// (whether it's on, and when it last ran, aren't versions of what it does)
+export const automations = collection<Automation>('automations', {
+  versioned: true,
+  ignore: ['enabled', 'lastScheduledAt', 'tested'],
+});
+export const automationRuns = collection<AutomationRun>('automation-runs');
 export const outbox = collection<OutboxPost>('outbox'); // each project has its own Outbox
 
 /**
