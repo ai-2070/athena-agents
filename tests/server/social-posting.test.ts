@@ -129,7 +129,7 @@ describe('X posts with auto-post on', () => {
   it("counts an agent's post as part of the automation that led to its run, though the tool call comes in on its own", async () => {
     accounts({ xAuto: true });
     const agent = newAgent({ name: 'Poster', toolGroups: ['social'], autonomy: 'full' });
-    remember('r_led', { automationId: 'au1', runId: 'ar1', depth: 2, going: true });
+    remember('r_led', { automationId: 'au1', runId: 'ar1', depth: 2 });
     const post = async (runId: string) => {
       expect((await callTool(agent, 'x_draft_post', { text: 'A follow-up' }, { runId })).isError).toBe(false);
       return recentEvents().at(-1);

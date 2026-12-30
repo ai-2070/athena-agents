@@ -52,7 +52,7 @@ import { eveBillingItem, eveUsage } from '../eve/usage.ts';
 import { eveRuntime } from '../eve/runtime.ts';
 import { eveSessionKey, nextEveSession, readAdmission } from '../eve/admission.ts';
 import { missedSteers } from '../eve/steer.ts';
-import { causeOf, currentCause, forget, remember } from '../automations/events.ts';
+import { causeOf, currentCause, forget, remember, savedCause } from '../automations/events.ts';
 import { richFor, richSection } from '../richanswers.ts';
 import { clearWork, stopChatWork } from '../briefs.ts';
 import {
@@ -404,6 +404,7 @@ export function restoreNativeRun(runId: string, stop: () => Promise<void>): bool
       .finally(() => ends.delete(runId)),
   );
   active.set(runId, entry);
+  if (saved.led) remember(runId, saved.led);
   emit('runs');
   return true;
 }
@@ -506,6 +507,7 @@ export function finishNativeRun(runId: string): void {
     } catch {
       /* a listener's problem is not the run's */
     } finally {
+      forget(runId);
       updateExecution(runId, { settled: true });
       if (stopped) job.reject(new RunStopped());
       else if (failed) job.reject(new Error(error));
@@ -796,6 +798,8 @@ export function startRun(
     projectId: project.id,
     agent,
   };
+  // (a message from the queue is work of its own, whatever the run before it was part of)
+  const led = queueId ? undefined : (currentCause() ?? causeOf(parentRunId));
   admitExecution(
     {
       id: runId,
@@ -812,6 +816,7 @@ export function startRun(
       attachments,
       context,
       workAccess,
+      ...(led ? { led: savedCause(led) } : {}),
       startedAt: started,
       status: 'running',
     },
@@ -827,8 +832,7 @@ export function startRun(
     }
   }
   active.set(runId, entry);
-  // (a message from the queue is work of its own, whatever the run before it was part of)
-  if (!queueId) remember(runId, currentCause() ?? causeOf(parentRunId));
+  if (led) remember(runId, led);
   if ((!from || userInitiated) && depth === 0 && !parentRunId)
     userWorkHook?.(agent, chat, text || `Work on the attached files: ${attachmentNames(attachments)}`);
   // Saving skips chats deleted while the run was going.

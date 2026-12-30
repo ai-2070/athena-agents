@@ -382,6 +382,7 @@ export interface ExecutionRun {
   attachments: string[];
   context?: TeamContextMessage[];
   workAccess?: RunAccess;
+  led?: WorkCause;
   startedAt: number;
   status: 'running' | 'completed' | 'failed' | 'stopped' | 'interrupted';
   stopRequested?: boolean;
@@ -463,6 +464,8 @@ export interface SavedTeamWork {
   episode: { turns: number; chatter?: number; brain?: number; relays?: number };
   stopped: boolean;
   epoch: number;
+  /** what led to the messages this work is about, by message id */
+  led?: Record<string, WorkCause>;
 }
 
 export interface SavedTeamRelay {
@@ -665,6 +668,15 @@ export interface WebhookOrigin {
   webhookId: string;
   deliveryId: string;
   askFirst: boolean;
+}
+
+/** What led to an agent's run or a team's message: an automation's run (depth: how many in a row), a webhook, or both.
+ *  Kept with the run or the team's work in the data folder only: a copied project has neither. */
+export interface WorkCause {
+  automationId?: string;
+  runId?: string;
+  depth: number;
+  webhook?: WebhookOrigin;
 }
 
 /** Something that happened in a project, as an automation reads it. */

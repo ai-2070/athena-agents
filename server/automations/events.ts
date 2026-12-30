@@ -4,7 +4,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { activeProject, emit, projectData, withProject } from '../store.ts';
 import { readJSON, uid, writeJSON } from '../util.ts';
-import type { AutomationEvent, AutomationValue, WebhookOrigin } from '../../shared/types.ts';
+import type { AutomationEvent, AutomationValue, WebhookOrigin, WorkCause } from '../../shared/types.ts';
 
 const KEEP = 200;
 const KEEP_MS = 30 * 24 * 3_600_000;
@@ -12,12 +12,7 @@ const LOGGED_TEXT = 2000;
 
 // ---------- which automation is behind a change ----------
 /** The automation run that work going on now belongs to (or only a webhook, for a routine it started). */
-export interface Cause {
-  automationId?: string;
-  runId?: string;
-  depth: number;
-  /** what a webhook sent led to it */
-  webhook?: WebhookOrigin;
+export interface Cause extends WorkCause {
   /** false once the run ended: timers it started may outlive it, and what they do isn't its doing any more */
   going: boolean;
 }
@@ -44,12 +39,19 @@ export async function ledBy<T>(c: Cause | undefined, fn: () => Promise<T>): Prom
 const led = new Map<string, Cause>();
 const MAX_LED = 2000;
 /** Remembers what led to a run or a message (nothing, when nothing did). */
-export function remember(id: string, c = currentCause()): void {
+export function remember(id: string, c: WorkCause | undefined = currentCause()): void {
   if (!c) return;
   led.set(id, { ...c, going: true });
   // (a team's messages are never taken off: the oldest go)
   if (led.size > MAX_LED) led.delete(led.keys().next().value!);
 }
+/** A cause as it is saved, so work that goes on after a restart is still part of it. */
+export const savedCause = ({ automationId, runId, depth, webhook }: WorkCause): WorkCause => ({
+  ...(automationId ? { automationId } : {}),
+  ...(runId ? { runId } : {}),
+  depth,
+  ...(webhook ? { webhook } : {}),
+});
 export const forget = (id: string): void => void led.delete(id);
 /** The webhook behind something, of several: one whose agents ask first counts before one whose agents don't. */
 export const originOf = (...from: (WebhookOrigin | undefined)[]): WebhookOrigin | undefined =>

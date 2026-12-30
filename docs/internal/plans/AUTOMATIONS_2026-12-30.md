@@ -30,7 +30,7 @@ _Plan, 2026-12-30. Built the same day: see Built, at the end._
 ## Safety
 
 - New automations start off, the Brain's too. The Brain may switch one on once it has tested that version; it says so in its answer and in the activity log.
-- Each has a cooldown, a daily cap and one run at a time per task; a chain of automations setting each other off stops after 3.
+- Each has a cooldown, a daily cap and one run at a time per task; a chain of automations setting each other off stops after 3. What led to an agent's run or a team's message is saved with that work in the data folder (never in the project's folder or a backup), so the count and a webhook's marks go on after a restart.
 - Webhook content stays fenced as data, and "ask before risky steps" carries over. Outbox drafts still wait for you.
 
 ## Decided (2026-12-30)

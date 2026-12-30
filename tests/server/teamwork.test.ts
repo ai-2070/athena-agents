@@ -34,6 +34,9 @@ import {
 } from '../../server/teams.ts';
 import { readRelayWork, readTeamWork, saveRelayWork, saveTeamWork } from '../../server/teamwork.ts';
 import { dataPath, readJSON, writeJSON } from '../../server/util.ts';
+import { causedBy, causeOf, forget } from '../../server/automations/events.ts';
+import { listPosts } from '../../server/social.ts';
+import { callTool } from '../../server/tools.ts';
 import type { ExecutionRun, SavedTeamWork, Team, TeamMessage } from '../../shared/types.ts';
 
 function fixture() {
@@ -106,6 +109,87 @@ function nativeFixture() {
   setRunStatus(own.run.id, 'running', 'original-delivery');
   return own;
 }
+
+describe('what led to work an automation started', () => {
+  const led = { automationId: 'au1', runId: 'ar1', depth: 2 };
+  const webhook = { webhookId: 'w1', deliveryId: 'd1', askFirst: true };
+  const inChain = <T>(fn: () => T): T => causedBy({ ...led, webhook, going: true }, fn);
+  /** The team's member can't really run: its admitted runs say what they were part of. */
+  const memberTeam = (name: string) => {
+    const agent = newAgent({ name: `${name} member`, engine: 'eve', model: 'missing:model', toolGroups: [] });
+    const team = workflows.save({ name, members: [agent.id], lead: agent.id, steps: [] } as Partial<Team>);
+    return { agent, team, runs: () => readExecution().runs.filter((r) => r.agentId === agent.id) };
+  };
+
+  it("goes on after a restart, for a member's turn, its tools and its reply", async () => {
+    const own = fixture();
+    own.work.led = { [own.message.id]: { ...led, webhook } };
+    own.run.led = { ...led, webhook };
+    saveTeamWork(own.work);
+    admitExecution(own.run);
+    const binding = bindSession(own.agent, own.chat, own.project, 'proof');
+    attachSession(binding.id, `session-${own.run.id}`);
+    beginRun(own.run.id, binding.id, own.run.depth, own.run.parentRunId);
+    setRunStatus(own.run.id, 'running', 'original-delivery');
+    expect(causeOf(own.run.id, own.message.id)).toBeUndefined();
+    prepareEveRecovery();
+    restoreNativeRun(own.run.id, () => stopEveRun(own.run.id));
+    recoverExecution();
+    recoverTeamWork();
+    expect(causeOf(own.run.id)).toMatchObject({ ...led, webhook });
+    const poster = { ...own.agent, toolGroups: ['social'], autonomy: 'full' as const };
+    const draft = { platform: 'telegram', text: 'After the restart' };
+    const drafted = await callTool(poster, 'gateway_draft', draft, { runId: own.run.id });
+    expect(drafted.isError, JSON.stringify(drafted)).toBe(false);
+    expect(listPosts().find((p) => p.parts?.includes('After the restart'))).toMatchObject({ webhook });
+    settleRun(own.run.id, 'completed', 'Done after the restart');
+    finishNativeRun(own.run.id);
+    await expect.poll(() => teamState(own.team.id).working.length).toBe(0);
+    expect(causeOf(`reply-${own.run.id}`)).toMatchObject({ ...led, webhook });
+    expect(causeOf(own.run.id)).toBeUndefined();
+    // work that is over isn't kept, and the thread, which goes into the project's folder, never had it
+    expect(readTeamWork(own.project.id, own.team.id)?.led).toBeUndefined();
+    expect(fs.readFileSync(own.threadFile, 'utf8')).not.toMatch(/deliveryId|automationId/);
+  });
+
+  it('is saved with a message that still waits for who answers, and with the run that answers it', async () => {
+    const { agent, team, runs } = memberTeam('Waiting');
+    workflows.save({ ...team, lead: null });
+    let pick = (_id: string) => {};
+    const route = () => new Promise<string>((r) => (pick = r));
+    const posted = inChain(() => postUserMessage(team.id, 'Look at this', { route, messageId: 'waits' }));
+    expect(readTeamWork(activeProject().id, team.id)?.led).toEqual({ waits: { ...led, webhook } });
+    // (newer messages took its place in memory)
+    forget('waits');
+    pick(agent.id);
+    await posted;
+    await expect.poll(() => isTeamBusy(team.id)).toBe(false);
+    expect(runs().map((r) => r.led)).toEqual([{ ...led, webhook }]);
+  });
+
+  it("goes on through the Brain's answer, and not into your own message queued behind it", async () => {
+    const { agent, team, runs } = memberTeam('Asks Brain');
+    let answer = (_text: string) => {};
+    setBrainHandlers({ reply: () => new Promise<string>((r) => (answer = r)), idle: () => {} });
+    try {
+      await inChain(() => postUserMessage(team.id, '@Brain who should look?', { messageId: 'to-brain' }));
+      await queueUserMessage(team.id, `@${agent.name} my own question`);
+      answer(`@${agent.name} please look`);
+      await expect.poll(() => runs().length).toBe(2);
+      await expect.poll(() => isTeamBusy(team.id)).toBe(false);
+      expect(runs().map((r) => r.led)).toEqual([{ ...led, webhook }, undefined]);
+      // the same when nobody picks the answer up: your message goes as soon as the Brain is done
+      await inChain(() => postUserMessage(team.id, '@Brain anything else?', { messageId: 'to-brain-2' }));
+      await queueUserMessage(team.id, `@${agent.name} and this`);
+      answer('No.');
+      await expect.poll(() => runs().length).toBe(3);
+      expect(runs()[2]?.led).toBeUndefined();
+      await expect.poll(() => isTeamBusy(team.id)).toBe(false);
+    } finally {
+      setBrainHandlers(null);
+    }
+  });
+});
 
 describe('saved team assignments', () => {
   it('joins a native turn after restart and posts one result with its original read boundary', async () => {
@@ -350,6 +434,7 @@ describe('saved team assignments', () => {
       lead: agent.id,
       steps: [],
     } as Partial<Team>);
+    const led = { automationId: 'au1', runId: 'ar1', depth: 2 };
     const source: TeamMessage = {
       id: 'cross-team-question',
       ts: Date.now(),
@@ -376,6 +461,7 @@ describe('saved team assignments', () => {
     writeJSON(threadFile, thread);
     work.current[0]!.msgIds = ['forwarded-question'];
     work.assigned = [JSON.stringify([agent.id, 'forwarded-question'])];
+    work.led = { 'forwarded-question': led };
     saveTeamWork(work);
     saveRelayWork({
       active: [
@@ -406,6 +492,8 @@ describe('saved team assignments', () => {
         .filter((m) => m.id === 'relay-answer-saved-relay')
         .map((m) => m.text),
     ).toEqual(['Saved team result']);
+    // (the answer is still part of the automation that led to the question)
+    expect(causeOf('relay-answer-saved-relay')).toMatchObject(led);
     expect(teamState(asker.id).resumable).toBe(false);
     expect(readRelayWork().closed).toContain(JSON.stringify([project.id, asker.id, team.id, source.id]));
     recoverTeamWork();
