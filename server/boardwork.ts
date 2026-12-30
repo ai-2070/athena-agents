@@ -28,6 +28,7 @@ import {
 import { ask, history, stopAsks } from './overseer.ts';
 import { tagLabel } from '../shared/boardtags.ts';
 import { taskFilePath, workerFiles } from './boardfiles.ts';
+import { currentCause, ledBy } from './automations/events.ts';
 import type { BoardTag, BoardTask, Project, ProjectTask, ServerEvent, TaskFile, TaskWork } from '../shared/types.ts';
 
 /** How the board signs what it sends (the chat and the team thread show it). */
@@ -142,7 +143,7 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
     if (!claimed.task) return saved;
     const task = claimed.task;
     launching.add(operationId);
-    const launch = async (): Promise<BoardTask> => {
+    const begin = async (): Promise<BoardTask> => {
       try {
         // (the card editBoardTask gave back has the task's tags: no other read of the board)
         const text = assignment(p, task, saved.tagList, target.kind === 'brain' ? brainReport(task) : REPORT);
@@ -176,11 +177,14 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
           endedAt: Date.now(),
           note: `It didn't start: ${e instanceof Error ? e.message : String(e)}`,
         });
-      } finally {
-        launching.delete(operationId);
-        void boardWork.wake();
       }
     };
+    // (the Brain thinks on after the automation that started it has ended: it is still part of it)
+    const launch = () =>
+      ledBy(currentCause(), begin).finally(() => {
+        launching.delete(operationId);
+        void boardWork.wake();
+      });
     // (an agent starts at once; a team first picks who takes it and the Brain thinks, which ask a model: the card says
     // Starting meanwhile)
     if (target.kind === 'agent') return launch();

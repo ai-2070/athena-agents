@@ -64,6 +64,7 @@ import { findAgent } from '../shared/agentref.ts';
 import * as voxel from './voxel/tools.ts';
 import { inSceneFolder, noteSceneWrite, sceneRoots, sceneTools } from './scene/tools.ts';
 import { taskTools } from './tasktools.ts';
+import { causeOf, currentCause, ledBy } from './automations/events.ts';
 import { goalTool } from './goaltool.ts';
 import { isBoardConversation, isGatewayConversation } from './private-conversations.ts';
 import { sessionSearchFor } from './sessionaccess.ts';
@@ -2642,7 +2643,8 @@ export async function callTool(
   const started = Date.now();
   let result: ToolResult;
   try {
-    const r = await tool.run(args, { ...ctx, agent });
+    // (what it does belongs to the automation that led to the agent's run, over the MCP bridge too)
+    const r = await ledBy(causeOf(ctx.runId) ?? currentCause(), async () => tool.run(args, { ...ctx, agent }));
     result = {
       text: String(r?.text ?? ''),
       images: r?.images || [],

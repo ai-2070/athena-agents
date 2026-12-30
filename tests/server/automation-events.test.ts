@@ -1,7 +1,20 @@
 // What tasks, posts and routines tell the automations: which event, who did it, and how long a chain it is part of.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { until } from './wait.ts';
-import { causedBy, depthOf, happened, onEvent, recentEvents, workingOn } from '../../server/automations/events.ts';
+import {
+  causedBy,
+  causeOf,
+  currentCause,
+  depthOf,
+  forget,
+  happened,
+  ledBy,
+  onEvent,
+  recentEvents,
+  remember,
+  workingOn,
+} from '../../server/automations/events.ts';
 import type { Cause } from '../../server/automations/events.ts';
 import { newAgent } from '../../server/library.ts';
 import { createProject } from '../../server/projects.ts';
@@ -134,6 +147,44 @@ describe('whose doing it is', () => {
     expect([depthOf('agent:a', 'bt1'), depthOf('agent:a', 'bt2'), depthOf('you', 'bt1')]).toEqual([3, 0, 0]);
     done();
     expect(depthOf('agent:a', 'bt1')).toBe(0);
+  });
+  it('forgets each run on the same thing as it ends, whichever ends first', () => {
+    const depth = () => depthOf('agent:a', 'bt3');
+    const first = workingOn('bt3', 1);
+    const second = workingOn('bt3', 2);
+    const third = workingOn('bt3', 1);
+    first();
+    expect(depth()).toBe(2);
+    second();
+    expect(depth()).toBe(1);
+    third();
+    expect(depth()).toBe(0);
+  });
+  it('goes on for work that outlives the run that started it, and only until that work is over', async () => {
+    const c = running(2);
+    let later!: () => void;
+    const wait = new Promise<void>((r) => (later = r));
+    let after: (() => number) | undefined;
+    const work = causedBy(c, () =>
+      ledBy(currentCause(), async () => {
+        after = AsyncLocalStorage.bind(() => depthOf('you', 'x'));
+        await wait;
+        return depthOf('you', 'x');
+      }),
+    );
+    c.going = false;
+    later();
+    expect(await work).toBe(2);
+    expect(after!()).toBe(0);
+    await causedBy(running(1), () => ledBy(undefined, async () => expect(currentCause()).toBeUndefined()));
+  });
+  it("is remembered for an agent's run and a team's messages: the longest chain of them", () => {
+    causedBy(running(1), () => remember('r1'));
+    causedBy(running(3), () => remember('m1'));
+    remember('r2');
+    expect([causeOf('r1')?.depth, causeOf('r2'), causeOf('r1', 'm1', null)?.depth]).toEqual([1, undefined, 3]);
+    forget('r1');
+    expect(causeOf('r1')).toBeUndefined();
   });
 });
 

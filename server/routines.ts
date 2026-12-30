@@ -11,7 +11,7 @@ import { pickMember } from './brain.ts';
 import { due } from './workflows.ts';
 import { cleanSchedule, findMentions, renameMentions } from '../shared/routines.ts';
 import { routineDeleted } from './webhooks/store.ts';
-import { depthOf, happened } from './automations/events.ts';
+import { currentCause, depthOf, happened, ledBy } from './automations/events.ts';
 import type { Agent, Autonomy, Routine, RoutineMention, RoutineRun, RoutineRunTarget, Team } from '../shared/types.ts';
 
 const MAX_TEXT = 20000;
@@ -218,50 +218,55 @@ export async function startRoutine(
   const label = (t: RoutineRunTarget) => `@${t.name}${t.kind === 'team' ? ' (team)' : ''}`;
   // the run stays in this project (its record and agents) if you open another one meanwhile
   const project = activeProject();
+  // (and stays part of the automation that started it, which may end long before)
+  const cause = currentCause();
   const jobs = withProject(project, () =>
-    targets.map(async (t) => {
-      const message = routineMessage(r, { skills, input, others: targets.filter((x) => x !== t).map(label) });
-      try {
-        if (t.kind === 'team') {
-          // (Stop reaches it while it still picks who answers: then nobody starts on it)
-          await postUserMessage(t.id, message, {
-            route: pickMember,
-            skills,
-            signal: ac.signal,
-            sender: `routine "${r.name}"`,
-            routine: r.id,
-          });
-          t.status = 'sent';
-          t.output = 'Posted in the team chat.';
-        } else {
-          const agent = agents.get(t.id);
-          if (!agent) throw new Error('This agent no longer exists.');
-          const title = `Routine: ${r.name}`;
-          // ask in a chat made here, so the run can link to it
-          const chat = chats.create(agent.id, title);
-          t.chatId = chat.id;
-          save();
-          const text = await askAgent(agent, message, {
-            depth: 1,
-            from: `routine "${r.name}"`,
-            chatId: chat.id,
-            parentRunId: run.id,
-            signal: ac.signal,
-            extra: { skills, ...(cap ? { autonomy: cap } : {}) },
-          });
-          t.status = ac.signal.aborted ? 'stopped' : 'done';
-          t.output = summary(text);
+    targets.map((t) =>
+      ledBy(cause, async () => {
+        const message = routineMessage(r, { skills, input, others: targets.filter((x) => x !== t).map(label) });
+        try {
+          if (t.kind === 'team') {
+            // (Stop reaches it while it still picks who answers: then nobody starts on it)
+            await postUserMessage(t.id, message, {
+              route: pickMember,
+              skills,
+              signal: ac.signal,
+              sender: `routine "${r.name}"`,
+              routine: r.id,
+            });
+            t.status = 'sent';
+            t.output = 'Posted in the team chat.';
+          } else {
+            const agent = agents.get(t.id);
+            if (!agent) throw new Error('This agent no longer exists.');
+            const title = `Routine: ${r.name}`;
+            // ask in a chat made here, so the run can link to it
+            const chat = chats.create(agent.id, title);
+            t.chatId = chat.id;
+            save();
+            const text = await askAgent(agent, message, {
+              depth: 1,
+              from: `routine "${r.name}"`,
+              chatId: chat.id,
+              parentRunId: run.id,
+              signal: ac.signal,
+              extra: { skills, ...(cap ? { autonomy: cap } : {}) },
+            });
+            t.status = ac.signal.aborted ? 'stopped' : 'done';
+            t.output = summary(text);
+          }
+        } catch (e) {
+          // stopped: the whole routine, or this agent's own run (its Stop button)
+          t.status = ac.signal.aborted || e instanceof RunStopped ? 'stopped' : 'failed';
+          t.output = (e as Error).message;
         }
-      } catch (e) {
-        // stopped: the whole routine, or this agent's own run (its Stop button)
-        t.status = ac.signal.aborted || e instanceof RunStopped ? 'stopped' : 'failed';
-        t.output = (e as Error).message;
-      }
-      save();
-    }),
+        save();
+      }),
+    ),
   );
   void withProject(project, () =>
-    Promise.all(jobs).then(() => {
+    ledBy(cause, async () => {
+      await Promise.all(jobs);
       active.delete(run.id);
       run.status = routineStatus(targets, ac.signal.aborted);
       const failed = targets.filter((t) => t.status === 'failed');

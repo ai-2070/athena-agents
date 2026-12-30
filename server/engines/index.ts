@@ -52,6 +52,7 @@ import { eveBillingItem, eveUsage } from '../eve/usage.ts';
 import { eveRuntime } from '../eve/runtime.ts';
 import { eveSessionKey, nextEveSession, readAdmission } from '../eve/admission.ts';
 import { missedSteers } from '../eve/steer.ts';
+import { causeOf, currentCause, forget, remember } from '../automations/events.ts';
 import { richFor, richSection } from '../richanswers.ts';
 import { clearWork, stopChatWork } from '../briefs.ts';
 import {
@@ -826,6 +827,8 @@ export function startRun(
     }
   }
   active.set(runId, entry);
+  // (a message from the queue is work of its own, whatever the run before it was part of)
+  if (!queueId) remember(runId, currentCause() ?? causeOf(parentRunId));
   if ((!from || userInitiated) && depth === 0 && !parentRunId)
     userWorkHook?.(agent, chat, text || `Work on the attached files: ${attachmentNames(attachments)}`);
   // Saving skips chats deleted while the run was going.
@@ -1190,6 +1193,7 @@ export function startRun(
       } else if (toolSave) persist();
       void eveRuntime.retireBindings().catch(() => {});
       active.delete(runId);
+      forget(runId);
       unreadAtEnd(runId, entry);
       if (!suspended) cancelForRun(runId, { keepOutcomeChecks: true });
       emit('runs');

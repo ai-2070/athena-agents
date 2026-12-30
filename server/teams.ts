@@ -50,6 +50,7 @@ import {
 } from './engines/index.ts';
 import { readRun as readEveRun } from './eve/state.ts';
 import { readExecution } from './execution.ts';
+import { causeOf, currentCause, ledBy, remember } from './automations/events.ts';
 import { activeTeamAssignment, readRelayWork, readTeamWork, saveRelayWork, saveTeamWork } from './teamwork.ts';
 import { isStepList, teamSteps, parseTeamRefs, teamFrom, fromTeam } from '../shared/teams.ts';
 import { attachmentNames, cleanAttachments } from './uploads.ts';
@@ -531,6 +532,7 @@ async function routeMessage(
   if (!team.members.length) throw new Error('This team has no agents yet. Add some first.');
   text = String(text || '').trim();
   if (!text && !attachments.length) throw new Error('Write something first.');
+  remember(messageId);
   const r = runtime(team.id);
   const input: SavedTeamInput = {
     id: messageId,
@@ -569,7 +571,7 @@ async function routeMessage(
   r.recovered = false;
   // you asked the Brain: it answers in the thread, and nobody else starts unless you named them
   const askBrain = from === 'user' && mentionsBrain(text);
-  if (askBrain) void brainTurn(team, msg);
+  if (askBrain) void ledBy(currentCause(), () => brainTurn(team, msg));
   // you named other teams (#Team Name): it goes to them, and here only to whoever you named
   const named = from === 'user' ? teamsNamed(team, text) : [];
   const asked = named.length ? askTeams(team, msg, named, from) : [];
@@ -1093,7 +1095,8 @@ function followTurn(team: Team, item: QueueItem, native?: Promise<string>) {
   const r = runtime(team.id);
   // The turn and what follows it stay in this project, even if you open another meanwhile.
   const end: Promise<void> = withProject(activeProject(), () =>
-    runTurn(team, item, native).finally(() => {
+    // (its work belongs to what led to the messages it answers, not to whoever let it start)
+    ledBy(causeOf(...item.msgIds), () => runTurn(team, item, native)).finally(() => {
       const saved = item.delivery && readEveRun(item.delivery.runId);
       const durable = isStopping() && saved && ['queued', 'running', 'waiting'].includes(saved.status);
       if (isStopping() && !durable && r.current?.get(item.agentId) === item) (r.interrupted ||= []).push(item);
@@ -1333,10 +1336,11 @@ async function runTurn(team: Team, item: QueueItem, native?: Promise<string>) {
   // your messages sent into its turn that it ended before reading: it takes them next, as an ordinary turn
   for (const m of missed) if (m.teamMessageId) enqueue(team, agent.id, m.teamMessageId, true, false, item.skills);
   if (stopped || quiet) return;
+  remember(msg.id);
   enqueueMany(team, mentions, msg.id, false, false, item.skills);
   // it asked the Brain: the Brain's answer comes back to it
   const askedBrain = mentionsBrain(text);
-  if (askedBrain) void brainTurn(team, msg);
+  if (askedBrain) void ledBy(currentCause(), () => brainTurn(team, msg));
   // it asked other teams (#Team Name): their answers come back to it
   const named = teamsNamed(team, text);
   const askedTeams =

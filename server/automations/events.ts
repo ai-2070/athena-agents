@@ -19,32 +19,63 @@ export interface Cause {
   /** false once the run ended: timers it started may outlive it, and what they do isn't its doing any more */
   going: boolean;
 }
-const cause = new AsyncLocalStorage<Cause>();
+const cause = new AsyncLocalStorage<Cause | undefined>();
 export const causedBy = <T>(c: Cause, fn: () => T): T => cause.run(c, fn);
 export const currentCause = (): Cause | undefined => {
   const c = cause.getStore();
   return c?.going ? c : undefined;
 };
 
-// What automations work on right now (project and id): an agent's change to it over the MCP bridge comes in as a
-// request of its own, outside causedBy, but still counts as part of that run.
-const busy = new Map<string, number>();
+/** Does work as part of what led to it (undefined: nothing did) until it is over, even when the automation's own run
+ *  ended before: a task's worker, a team or a routine goes on after the step that started it. */
+export async function ledBy<T>(c: Cause | undefined, fn: () => Promise<T>): Promise<T> {
+  const mine = c && { ...c, going: true };
+  try {
+    return await cause.run(mine, fn);
+  } finally {
+    if (mine) mine.going = false;
+  }
+}
+
+// What led to each agent run going now, and to the latest team messages. An agent's tool calls over the MCP bridge come
+// in as requests of their own, and a team member may start long after the message: neither is inside causedBy.
+const led = new Map<string, Cause>();
+const MAX_LED = 2000;
+/** Remembers what led to a run or a message (nothing, when nothing did). */
+export function remember(id: string, c = currentCause()): void {
+  if (!c) return;
+  led.set(id, { ...c, going: true });
+  // (a team's messages are never taken off: the oldest go)
+  if (led.size > MAX_LED) led.delete(led.keys().next().value!);
+}
+export const forget = (id: string): void => void led.delete(id);
+/** What led to these runs or messages: the longest chain of them. */
+export const causeOf = (...ids: (string | null | undefined)[]): Cause | undefined =>
+  ids
+    .flatMap((id) => (id && led.get(id)) || [])
+    .reduce<Cause | undefined>((most, c) => (most && most.depth >= c.depth ? most : c), undefined);
+
+// What automations work on right now (project and id), with how deep each run is: whoever changes it meanwhile, it
+// counts as part of the longest chain working on it.
+const busy = new Map<string, number[]>();
 const busyKey = (id: string) => `${activeProject().id}\n${id}`;
 /** Marks what a run is about while it goes; gives back how to unmark it. */
 export function workingOn(id: string, depth: number): () => void {
   const key = busyKey(id);
-  const before = busy.get(key);
-  busy.set(key, Math.max(before || 0, depth));
+  busy.set(key, [...(busy.get(key) || []), depth]);
   return () => {
-    if (before === undefined) busy.delete(key);
-    else busy.set(key, before);
+    // (runs end in any order: each takes off only its own)
+    const left = [...(busy.get(key) || [])];
+    left.splice(left.indexOf(depth), 1);
+    if (left.length) busy.set(key, left);
+    else busy.delete(key);
   };
 }
 
 /** How many automations in a row led to a change. Your own change starts from 0 again. */
 export function depthOf(by: string, subjectId: string, saved = 0): number {
   const c = currentCause()?.depth || 0;
-  return by === 'you' ? c : Math.max(c, saved, busy.get(busyKey(subjectId)) || 0);
+  return by === 'you' ? c : Math.max(c, saved, ...(busy.get(busyKey(subjectId)) || []));
 }
 
 // ---------- telling, and the log ----------
