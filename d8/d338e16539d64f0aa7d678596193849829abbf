@@ -1,0 +1,35 @@
+server/automations/events.ts
+  s_60e7ad2658fc27::t_c676b3e184c5ab 22,29-60,65,67-71,78
+server/tools.ts
+  s_60e7ad2658fc27::t_c676b3e184c5ab 67,2646-2647
+tests/server/automation-events.test.ts
+  s_60e7ad2658fc27::t_f3a5849152a58c 2,5-17,151-188
+server/engines/index.ts
+  s_60e7ad2658fc27::t_329aa8f081f8f9 830-831
+  s_60e7ad2658fc27::t_c676b3e184c5ab 55,1196
+server/routines.ts
+  s_60e7ad2658fc27::t_329aa8f081f8f9 14,221-222,224-261,263-265,268-269
+server/boardwork.ts
+  s_60e7ad2658fc27::t_329aa8f081f8f9 31,146,182-187
+server/teams.ts
+  s_60e7ad2658fc27::t_329aa8f081f8f9 53,535,574,1098-1099,1339,1343
+tests/server/social-posting.test.ts
+  s_60e7ad2658fc27::t_f3a5849152a58c 10-11,129-139
+  s_60e7ad2658fc27::t_1e3c7e79b5a6d3 140-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d8d338e16539d64f0aa7d678596193849829abbf",
+  "prompts": {},
+  "sessions": {
+    "s_60e7ad2658fc27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99f95ec7-d3e7-443e-9acf-7be399ef03d4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
