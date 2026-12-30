@@ -339,11 +339,12 @@ describe.runIf(process.platform === 'win32' || process.platform === 'darwin')('t
     const control = createKeepAwake({ mode: () => 'on', busy: () => false, command, failed: (w) => failures.push(w) });
     return { control, failures };
   };
-  const until = async (ok: () => boolean, ms = 30_000) => {
+  // (PowerShell first compiles a little code: 3 to 5 seconds in CI, but over 30 on a slow Windows runner)
+  const until = async (ok: () => boolean, ms = 90_000) => {
     for (const end = Date.now() + ms; Date.now() < end && !ok();) await new Promise((r) => setTimeout(r, 50));
   };
 
-  it('holds the lock', { timeout: 40_000 }, async () => {
+  it('holds the lock', { timeout: 100_000 }, async () => {
     const { control, failures } = run(awakeCommand());
     control.sync();
     await until(() => control.status().held || failures.length > 0);
@@ -355,7 +356,7 @@ describe.runIf(process.platform === 'win32' || process.platform === 'darwin')('t
 
   it.runIf(process.platform === 'win32')(
     'Windows: a step that fails ends the helper, and the setting says so',
-    { timeout: 40_000 },
+    { timeout: 100_000 },
     async () => {
       const broken = windowsScript(process.pid).replace('kernel32.dll', 'athena-no-such.dll');
       const helper = awakeCommand('win32')!;
