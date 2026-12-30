@@ -1,0 +1,51 @@
+shared/api/automations.ts
+  s_5f7904af36e0da::t_71afc506392016 9,181-196
+server/automations/engine.ts
+  s_5f7904af36e0da::t_71afc506392016 295,376-378
+  s_5f7904af36e0da::t_701f829bc96d5e 30-37,41
+tests/server/rpc-automations.test.ts
+  s_5f7904af36e0da::t_a065069d56ab4c 12,18-19,21,51-68,78-127
+  s_5f7904af36e0da::t_124b4b4f700259 128
+shared/automations/replay.ts
+  s_5f7904af36e0da::t_71afc506392016 1-105
+server/api/automations.ts
+  s_5f7904af36e0da::t_71afc506392016 8,21
+web/automations/runs.tsx
+  s_5f7904af36e0da::t_701f829bc96d5e 12,15,128,133-178
+  s_5f7904af36e0da::t_c5cb3017df5f1b 179-181
+server/automations/tryout.ts
+  s_5f7904af36e0da::t_71afc506392016 1-55
+web/views/automations.tsx
+  s_5f7904af36e0da::t_701f829bc96d5e 13,27,182,229-230,234,274-291,332,335-340,377,394,397-398,401-402,439-461
+web/automations/start.tsx
+  s_5f7904af36e0da::t_701f829bc96d5e 1-2,10,22-24,26,32-36,38-39,55,76,103-123,135-137
+web/automations/test.tsx
+  s_5f7904af36e0da::t_701f829bc96d5e 1-123
+shared/automations/run.ts
+  s_5f7904af36e0da::t_71afc506392016 3-5,7,11,23-25,92-107,120,122-123,155,162,184-185,199-200,203-221,227,229-230
+tests/server/automation-rules.test.ts
+  s_5f7904af36e0da::t_a065069d56ab4c 18,251,266-304,306-317
+  s_5f7904af36e0da::t_b668bb6f2f91d1 305
+tests/web/automations-page.test.tsx
+  s_5f7904af36e0da::t_701f829bc96d5e 238,240
+  s_5f7904af36e0da::t_a065069d56ab4c 8-9,58,97,109-118,250-281
+  s_5f7904af36e0da::t_a619e08373f203 282-283
+web/automations/look.ts
+  s_5f7904af36e0da::t_57bbdb83d9a188 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "25c07164d9c62af9f3e0b807f100cc3f648230cd",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
