@@ -114,10 +114,19 @@ export function forgetWebhook(webhookId: string): void {
   forgetSeen(webhookId);
 }
 
-/** The webhook's runs going right now. */
+/** The webhook's runs going right now. One that waits for your OK isn't at work, so it holds nothing back; nor does
+ *  one another automation started from what this one did. */
 const runningFor = (webhookId: string): number =>
   routineRuns.list().filter((r) => r.status === 'running' && r.source?.webhookId === webhookId).length +
-  automationRuns.list().filter((r) => r.status === 'running' && r.webhook?.webhookId === webhookId).length;
+  automationRuns
+    .list()
+    .filter(
+      (r) =>
+        r.status === 'running' &&
+        r.webhook?.webhookId === webhookId &&
+        r.trigger !== 'event' &&
+        !Object.values(r.steps).some((s) => s.status === 'needs-you'),
+    ).length;
 
 /** Why what it starts can't be started now: gone (for good) or paused. */
 function targetProblem(h: Webhook): { gone: boolean; why: string } | null {

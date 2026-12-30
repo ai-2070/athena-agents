@@ -19,7 +19,7 @@ import {
 } from './store.ts';
 import { getChat, getInstance, instances as gatewayInstances } from './gateways/store.ts';
 import * as reddit from './reddit.ts';
-import { depthOf, happened } from './automations/events.ts';
+import { currentCause, depthOf, happened, originOf } from './automations/events.ts';
 import { oneLine } from '../shared/automations/template.ts';
 import { xLength, X_MAX_LENGTH } from '../shared/xtext.ts';
 import type { FetchError } from './util.ts';
@@ -525,7 +525,11 @@ export async function draftPost({
   hold = false,
 }: DraftInput): Promise<OutboxItem & { autoPosted?: boolean }> {
   const team = agentId ? teamOf(agentId, chatId) : null;
-  const teamFields = team ? { teamId: team.id, teamName: team.name } : {};
+  const webhook = currentCause()?.webhook;
+  const origin = {
+    ...(team ? { teamId: team.id, teamName: team.name } : {}),
+    ...(webhook ? { webhook } : {}),
+  };
   // Reddit: a post (subreddit + title + text or link) or a comment (parent = post/comment id or URL)
   if (platform === 'reddit') {
     const acc = reddit.resolveRedditAccount(account);
@@ -567,7 +571,7 @@ export async function draftPost({
       },
       agentId,
       agentName,
-      ...teamFields,
+      ...origin,
       note,
       status: 'pending',
     });
@@ -585,7 +589,7 @@ export async function draftPost({
       parts,
       agentId,
       agentName,
-      ...teamFields,
+      ...origin,
       note,
       status: 'pending',
       accountLabel: GATEWAY_LABEL[platform],
@@ -614,7 +618,7 @@ export async function draftPost({
       parts: [body],
       agentId,
       agentName,
-      ...teamFields,
+      ...origin,
       note,
       status: 'pending',
     });
@@ -642,7 +646,7 @@ export async function draftPost({
     replyTo,
     agentId,
     agentName,
-    ...teamFields,
+    ...origin,
     note,
     status: 'pending',
   });
@@ -672,8 +676,10 @@ function postHappened(item: OutboxItem): void {
   ];
   if (!type) return;
   const text = item.parts.join('\n\n');
+  const webhook = originOf(item.webhook, currentCause()?.webhook);
   happened({
     type,
+    ...(webhook ? { webhook } : {}),
     by: 'you',
     depth: depthOf('you', item.id),
     subject: { kind: 'post', id: item.id, title: item.reddit?.title || oneLine(text, 80) },

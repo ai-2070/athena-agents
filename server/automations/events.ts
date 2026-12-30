@@ -4,18 +4,20 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { activeProject, emit, projectData, withProject } from '../store.ts';
 import { readJSON, uid, writeJSON } from '../util.ts';
-import type { AutomationEvent, AutomationValue } from '../../shared/types.ts';
+import type { AutomationEvent, AutomationValue, WebhookOrigin } from '../../shared/types.ts';
 
 const KEEP = 200;
 const KEEP_MS = 30 * 24 * 3_600_000;
 const LOGGED_TEXT = 2000;
 
 // ---------- which automation is behind a change ----------
-/** The automation run that work going on now belongs to. */
+/** The automation run that work going on now belongs to (or only a webhook, for a routine it started). */
 export interface Cause {
-  automationId: string;
-  runId: string;
+  automationId?: string;
+  runId?: string;
   depth: number;
+  /** what a webhook sent led to it */
+  webhook?: WebhookOrigin;
   /** false once the run ended: timers it started may outlive it, and what they do isn't its doing any more */
   going: boolean;
 }
@@ -49,11 +51,17 @@ export function remember(id: string, c = currentCause()): void {
   if (led.size > MAX_LED) led.delete(led.keys().next().value!);
 }
 export const forget = (id: string): void => void led.delete(id);
-/** What led to these runs or messages: the longest chain of them. */
-export const causeOf = (...ids: (string | null | undefined)[]): Cause | undefined =>
-  ids
-    .flatMap((id) => (id && led.get(id)) || [])
-    .reduce<Cause | undefined>((most, c) => (most && most.depth >= c.depth ? most : c), undefined);
+/** The webhook behind something, of several: one whose agents ask first counts before one whose agents don't. */
+export const originOf = (...from: (WebhookOrigin | undefined)[]): WebhookOrigin | undefined =>
+  from.find((w) => w?.askFirst) ?? from.find((w) => w !== undefined);
+/** What led to these runs or messages: the longest chain of them, and a webhook behind any of them. */
+export function causeOf(...ids: (string | null | undefined)[]): Cause | undefined {
+  const all = ids.flatMap((id) => (id && led.get(id)) || []);
+  if (!all.length) return undefined;
+  const longest = all.reduce((most, c) => (c.depth > most.depth ? c : most));
+  const webhook = originOf(...all.map((c) => c.webhook));
+  return { ...longest, ...(webhook ? { webhook } : {}) };
+}
 
 // What automations work on right now (project and id), with how deep each run is: whoever changes it meanwhile, it
 // counts as part of the longest chain working on it.

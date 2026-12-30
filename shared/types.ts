@@ -659,6 +659,14 @@ export type AutomationEventType =
   | 'routine_finished'
   | 'routine_failed';
 
+/** The webhook that led to something, directly or through automations, agents and tasks in between: texts that came
+ *  with it stay data, and its "ask before risky steps" goes on. */
+export interface WebhookOrigin {
+  webhookId: string;
+  deliveryId: string;
+  askFirst: boolean;
+}
+
 /** Something that happened in a project, as an automation reads it. */
 export interface AutomationEvent {
   id: string;
@@ -672,6 +680,8 @@ export interface AutomationEvent {
   subject: { kind: 'task' | 'post' | 'routine' | 'webhook'; id: string; title: string };
   /** Its fields by their full name ('task.title'). */
   fields: Record<string, AutomationValue>;
+  /** What a webhook sent led to this. */
+  webhook?: WebhookOrigin;
 }
 export type AutomationValue = string | number | boolean | string[] | null;
 
@@ -842,7 +852,7 @@ export interface AutomationRun {
   automationId: string;
   automationName: string;
   trigger: 'event' | 'schedule' | 'webhook' | 'manual';
-  /** What started it (its longer texts cut). */
+  /** What started it (its longer texts cut, and what a webhook sent left out: that stays with its delivery). */
   event: AutomationEvent | null;
   input: string;
   /** This run is the nth automation in a row that led to another. */
@@ -853,8 +863,8 @@ export interface AutomationRun {
   /** The steps as they were then. */
   graph: AutomationGraph;
   steps: Record<string, AutomationStepRun>;
-  /** A webhook run: which webhook and delivery, and whether its agents ask before risky steps. */
-  webhook?: { webhookId: string; deliveryId: string; askFirst: boolean };
+  /** What a webhook sent led to this run, directly or through others. */
+  webhook?: WebhookOrigin;
   createdAt?: number;
   updatedAt?: number;
   finishedAt?: number;
@@ -1460,6 +1470,8 @@ export interface OutboxPost {
   imageAlt?: Record<string, string>;
   status: 'pending' | 'posting' | 'posted' | 'failed' | 'rejected' | 'returned' | string;
   agentId?: string | null;
+  /** What a webhook sent led to this post. */
+  webhook?: WebhookOrigin;
   /** The team the draft was written for (named at the time); where Send back to the team goes. */
   teamId?: string | null;
   teamName?: string;
@@ -2484,6 +2496,8 @@ export interface ProjectTask {
   createdBy: string;
   /** The automation that made it, or last changed it. */
   automation?: TaskAutomation;
+  /** What a webhook sent led to this task: its title and text may be the sender's. */
+  webhook?: WebhookOrigin;
   createdAt: number;
   updatedAt: number;
   /** when it went to Done */
@@ -2507,6 +2521,8 @@ export interface TaskAutomation {
   runId?: string;
   /** how many automations in a row led to this one */
   depth?: number;
+  /** what a webhook sent led to its last change (until you change the task yourself) */
+  webhook?: WebhookOrigin;
 }
 
 /** A tag on a project's Tasks board (kept in its board.json): a name with an emoji if it has one. */

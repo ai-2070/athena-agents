@@ -12,6 +12,7 @@ import { due } from './workflows.ts';
 import { cleanSchedule, findMentions, renameMentions } from '../shared/routines.ts';
 import { routineDeleted } from './webhooks/store.ts';
 import { currentCause, depthOf, happened, ledBy } from './automations/events.ts';
+import type { Cause } from './automations/events.ts';
 import type { Agent, Autonomy, Routine, RoutineMention, RoutineRun, RoutineRunTarget, Team } from '../shared/types.ts';
 
 const MAX_TEXT = 20000;
@@ -218,8 +219,9 @@ export async function startRoutine(
   const label = (t: RoutineRunTarget) => `@${t.name}${t.kind === 'team' ? ' (team)' : ''}`;
   // the run stays in this project (its record and agents) if you open another one meanwhile
   const project = activeProject();
-  // (and stays part of the automation that started it, which may end long before)
-  const cause = currentCause();
+  // (and stays part of what started it: an automation, which may end long before, or a webhook)
+  const cause: Cause | undefined =
+    currentCause() ?? (source && { depth: 0, going: true, webhook: { ...source, askFirst: cap === 'ask' } });
   const jobs = withProject(project, () =>
     targets.map((t) =>
       ledBy(cause, async () => {
@@ -280,6 +282,7 @@ export async function startRoutine(
         happened({
           type: run.status === 'done' ? 'routine_finished' : 'routine_failed',
           by: `routine:${r.id}`,
+          ...(cause?.webhook ? { webhook: cause.webhook } : {}),
           depth: depthOf(`routine:${r.id}`, r.id, run.automation?.depth),
           subject: { kind: 'routine', id: r.id, title: r.name },
           fields: {

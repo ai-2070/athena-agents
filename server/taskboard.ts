@@ -3,7 +3,7 @@
 // the task belongs to (withProject), whichever project is open.
 import { agents, automations, workflows, listProjects, withProject, activeProject, emit } from './store.ts';
 import { dataPath, readJSON, writeJSON, uid } from './util.ts';
-import { currentCause, depthOf, happened } from './automations/events.ts';
+import { currentCause, depthOf, happened, originOf } from './automations/events.ts';
 import {
   TAGS_PER_PROJECT,
   TAGS_PER_TASK,
@@ -28,6 +28,7 @@ import type {
   Project,
   ProjectTask,
   TaskAutomation,
+  WebhookOrigin,
   TaskBoardData,
   TaskComment,
   TaskFile,
@@ -96,10 +97,12 @@ function taskHappened(
   const settled = t.status === 'in_review' || t.status === 'blocked' || t.status === 'done';
   const by = actor ?? (t.work && settled ? workerOf(t.work) : 'you');
   const cause = currentCause();
+  const webhook = originOf(t.webhook, t.automation?.webhook, cause?.webhook);
   for (const type of types)
     happened({
       type,
-      by: cause && by === 'you' ? `automation:${cause.automationId}` : by,
+      ...(webhook ? { webhook } : {}),
+      by: cause?.automationId && by === 'you' ? `automation:${cause.automationId}` : by,
       depth: depthOf(by, t.id, t.automation?.depth),
       subject: { kind: 'task', id: t.id, title: `#${t.number} ${t.title}` },
       fields: {
@@ -296,6 +299,7 @@ export function addBoardTask(
     const s = input.status === undefined ? 'todo' : status(input.status);
     const top = f.tasks.filter((t) => t.status === s).sort(order)[0];
     const now = Date.now();
+    const webhook = currentCause()?.webhook;
     const t: ProjectTask = {
       id: uid('bt'),
       number: f.next,
@@ -314,6 +318,7 @@ export function addBoardTask(
       ...(s === 'done' ? { doneAt: now } : {}),
       ...(files.length ? { files } : {}),
       ...(automation ? { automation } : {}),
+      ...(webhook ? { webhook } : {}),
     };
     putTags(f, t, input, by);
     write({ ...f, tasks: [...f.tasks, t], next: f.next + 1 }, [t.id], by);
@@ -360,8 +365,14 @@ export function changeBoardTask(
       else delete t.blockedReason;
     }
     // (a task keeps which step made it; a later change only says how far a chain of automations has got)
-    if (automation) t.automation = t.automation?.stepId ? { ...t.automation, depth: automation.depth } : automation;
-    else if (by === 'you' && t.automation) delete t.automation.depth;
+    if (automation)
+      t.automation = t.automation?.stepId
+        ? { ...t.automation, depth: automation.depth, webhook: automation.webhook }
+        : automation;
+    else if (by === 'you' && t.automation) {
+      delete t.automation.depth;
+      delete t.automation.webhook;
+    }
     t.updatedAt = Math.max(Date.now(), t.updatedAt + 1);
     write(f, [t.id], by);
     return card(p, t, f.tags, true);
@@ -811,6 +822,7 @@ export function restoredBoard(raw: unknown): BoardFile {
         : {}),
       createdBy: maker(v.createdBy),
       ...restoredAutomation(v.automation),
+      ...restoredOrigin(v.webhook),
       createdAt: num(v.createdAt, Date.now()),
       updatedAt: num(v.updatedAt, Date.now()),
       ...(s === 'done' ? { doneAt: num(v.doneAt, num(v.updatedAt, Date.now())) } : {}),
@@ -858,6 +870,15 @@ function restoredAutomation(raw: unknown): { automation?: TaskAutomation } {
   const safe = (v: unknown): v is string => typeof v === 'string' && /^[\w.-]{1,100}$/.test(v);
   if (!object(raw) || !safe(raw.id) || !safe(raw.stepId)) return {};
   return { automation: { id: raw.id, stepId: raw.stepId, ...(safe(raw.about) ? { about: raw.about } : {}) } };
+}
+
+/** That a webhook led to a task on a saved copy: its text is still the sender's. */
+function restoredOrigin(raw: unknown): { webhook?: WebhookOrigin } {
+  if (!object(raw)) return {};
+  const id = (v: unknown) => (typeof v === 'string' && /^[\w.-]{1,100}$/.test(v) ? v : '');
+  return {
+    webhook: { webhookId: id(raw.webhookId), deliveryId: id(raw.deliveryId), askFirst: raw.askFirst !== false },
+  };
 }
 
 /** Tags on a saved copy: a safe id, a name that can be used, one emoji or none; no two with one name. same: the id

@@ -3,7 +3,7 @@
 import { header, readable } from '../webhooks/verify.ts';
 import { deliveries, webhooks } from '../webhooks/store.ts';
 import { recentEvents } from './events.ts';
-import type { AutomationEvent, AutomationRun, Webhook, WebhookDelivery } from '../../shared/types.ts';
+import type { AutomationEvent, Webhook, WebhookDelivery, WebhookOrigin } from '../../shared/types.ts';
 
 const PREFIX = 'delivery:';
 
@@ -23,7 +23,7 @@ export function webhookEvent(h: Webhook, d: WebhookDelivery, body: Buffer | stri
     },
   };
 }
-export const webhookSource = (h: Webhook, d: WebhookDelivery): NonNullable<AutomationRun['webhook']> => ({
+export const webhookSource = (h: Webhook, d: WebhookDelivery): WebhookOrigin => ({
   webhookId: h.id,
   deliveryId: d.id,
   askFirst: h.askFirst,
@@ -46,8 +46,9 @@ export function eventsFor(automationId?: string): AutomationEvent[] {
   return [...recentEvents(), ...sent].sort((a, b) => a.at - b.at);
 }
 
-/** Which webhook sent it, for a run started by hand on what it sent: its "ask first" still counts. */
-export function sourceOfEvent(e: AutomationEvent): AutomationRun['webhook'] {
+/** Which webhook sent it or led to it, for a run started by hand on it: its "ask first" still counts. */
+export function sourceOfEvent(e: AutomationEvent): WebhookOrigin | undefined {
+  if (e.webhook) return e.webhook;
   const d = e.type === 'webhook' ? deliveries.get(e.id.slice(PREFIX.length)) : null;
   const h = d && webhooks.get(d.webhookId);
   return h ? webhookSource(h, d) : undefined;
