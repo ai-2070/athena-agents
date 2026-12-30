@@ -644,6 +644,162 @@ export interface RoutineListing extends Routine {
   lastRun?: RoutineRun | null;
 }
 
+// ---------- automations ----------
+/** What can start an automation by itself (shared/automations/events.ts says it in words). */
+export type AutomationEventType =
+  | 'task_added'
+  | 'task_moved'
+  | 'task_tagged'
+  | 'task_assigned'
+  | 'post_posted'
+  | 'post_failed'
+  | 'post_rejected'
+  | 'routine_finished'
+  | 'routine_failed';
+
+/** Something that happened in a project, as an automation reads it. */
+export interface AutomationEvent {
+  id: string;
+  type: AutomationEventType | 'webhook';
+  at: number;
+  /** 'you', 'brain', 'agent:<id>', 'team:<id>', 'automation:<id>', 'routine:<id>' or 'webhook:<id>' */
+  by: string;
+  /** How many automations led to this one after another (0: none did). */
+  depth: number;
+  /** What it is about: a task, a post, a routine or a webhook. */
+  subject: { kind: 'task' | 'post' | 'routine' | 'webhook'; id: string; title: string };
+  /** Its fields by their full name ('task.title'). */
+  fields: Record<string, AutomationValue>;
+}
+export type AutomationValue = string | number | boolean | string[] | null;
+
+export type AutomationOp = 'is' | 'is_not' | 'contains' | 'not_contains' | 'over' | 'under' | 'exists' | 'empty';
+/** One check: a field ('task.title', 'webhook.body.action', or a step's 'ask.output') against a value. */
+export interface AutomationClause {
+  field: string;
+  op: AutomationOp;
+  value?: string;
+}
+export interface AutomationChecks {
+  join: 'all' | 'any';
+  clauses: AutomationClause[];
+}
+
+interface AutomationStepBase {
+  id: string;
+  /** Shown on the card; written from the settings when empty. */
+  label?: string;
+}
+export interface EventTriggerStep extends AutomationStepBase {
+  kind: 'trigger.event';
+  config: { events: AutomationEventType[]; only: AutomationChecks };
+}
+export interface ScheduleTriggerStep extends AutomationStepBase {
+  kind: 'trigger.schedule';
+  config: { schedule: Schedule };
+}
+export interface WebhookTriggerStep extends AutomationStepBase {
+  kind: 'trigger.webhook';
+  config: { only: AutomationChecks };
+}
+/** Only Run now starts it. */
+export interface ManualTriggerStep extends AutomationStepBase {
+  kind: 'trigger.manual';
+  config: Record<string, never>;
+}
+export type AutomationTrigger = EventTriggerStep | ScheduleTriggerStep | WebhookTriggerStep | ManualTriggerStep;
+
+export interface ValuesConditionStep extends AutomationStepBase {
+  kind: 'condition.values';
+  config: AutomationChecks;
+}
+/** Whether the board has (or hasn't) at least `atLeast` tasks like these. */
+export interface TasksConditionStep extends AutomationStepBase {
+  kind: 'condition.tasks';
+  config: {
+    has: boolean;
+    atLeast: number;
+    /** none chosen: every task that isn't done */
+    statuses: BoardStatus[];
+    /** '' for anyone's */
+    assignee: string;
+    /** a tag's name; '' for any */
+    tag: string;
+    from: 'anywhere' | 'this_automation';
+  };
+}
+/** An agent answers a yes/no question. */
+export interface AskConditionStep extends AutomationStepBase {
+  kind: 'condition.ask';
+  config: { agentId: string; question: string };
+}
+export type AutomationCondition = ValuesConditionStep | TasksConditionStep | AskConditionStep;
+
+export interface CreateTaskStep extends AutomationStepBase {
+  kind: 'action.create_task';
+  config: {
+    title: string;
+    description: string;
+    /** In progress starts whoever has it. */
+    status: BoardStatus;
+    priority: BoardPriority;
+    assignee: string;
+    tags: string[];
+    /** No second task while the one this step made for the same thing is still open. */
+    onlyOneOpen: boolean;
+  };
+}
+export interface ChangeTaskStep extends AutomationStepBase {
+  kind: 'action.change_task';
+  config: {
+    /** 'trigger' for the task the event is about, or the id of an earlier Create task step */
+    task: string;
+    /** left out: as it is */
+    status?: BoardStatus;
+    priority?: BoardPriority;
+    assignee?: string;
+    addTags: string[];
+    removeTags: string[];
+    comment: string;
+  };
+}
+export interface AskStep extends AutomationStepBase {
+  kind: 'action.ask';
+  /** who: 'agent:<id>' or 'team:<id>' */
+  config: { who: string; instruction: string };
+}
+export interface RunRoutineStep extends AutomationStepBase {
+  kind: 'action.routine';
+  config: { routineId: string; input: string };
+}
+export interface ApprovalStep extends AutomationStepBase {
+  kind: 'action.approval';
+  config: { message: string };
+}
+export interface DraftStep extends AutomationStepBase {
+  kind: 'action.draft';
+  config: { platform: 'x' | GatewayPlatform; text: string };
+}
+export interface NotifyStep extends AutomationStepBase {
+  kind: 'action.notify';
+  config: { text: string };
+}
+export type AutomationAction =
+  CreateTaskStep | ChangeTaskStep | AskStep | RunRoutineStep | ApprovalStep | DraftStep | NotifyStep;
+export type AutomationStep = AutomationTrigger | AutomationCondition | AutomationAction;
+
+export interface AutomationEdge {
+  from: string;
+  to: string;
+  branch?: 'yes' | 'no';
+}
+/** An automation's steps: a tree from one trigger, through yes/no conditions, to actions. */
+export interface AutomationGraph {
+  schema: 1;
+  steps: AutomationStep[];
+  edges: AutomationEdge[];
+}
+
 // ---------- projects ----------
 export interface Project {
   id: string;

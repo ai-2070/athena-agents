@@ -1,0 +1,196 @@
+// How an automation decides: whether an event starts it, and what each question answers. Pure, so a real run, a test
+// and a replay all agree; the server gives it the event and the board's tasks and does what the actions say.
+import { FIELDS, fieldInfo, isWebhookPath } from './events.ts';
+import { isCondition, isTrigger, stepsFrom, triggerOf } from './graph.ts';
+import { valueText } from './template.ts';
+import type { TextValues } from './template.ts';
+import type {
+  AutomationAction,
+  AutomationChecks,
+  AutomationClause,
+  AutomationEvent,
+  AutomationGraph,
+  AutomationTrigger,
+  AutomationValue,
+  BoardStatus,
+  TasksConditionStep,
+} from '../types.ts';
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export function clauseHolds(c: AutomationClause, value: AutomationValue | undefined): boolean {
+  const want = c.value || '';
+  const text = valueText(value);
+  switch (c.op) {
+    case 'exists':
+      return text.trim() !== '';
+    case 'empty':
+      return text.trim() === '';
+    case 'is':
+      return same(text, want);
+    case 'is_not':
+      return !same(text, want);
+    case 'contains':
+    case 'not_contains': {
+      // (a list has a whole word of it: the tag "bug" isn't in "debugging")
+      const has = Array.isArray(value)
+        ? value.some((v) => same(v, want))
+        : text.toLowerCase().includes(want.trim().toLowerCase());
+      return c.op === 'contains' ? has : !has;
+    }
+    case 'over':
+    case 'under': {
+      const n = Number(text);
+      if (!text.trim() || !Number.isFinite(n)) return false;
+      return c.op === 'over' ? n > Number(want) : n < Number(want);
+    }
+  }
+}
+
+/** Whether the checks hold (none: yes). */
+export function checksHold(c: AutomationChecks, values: TextValues): boolean {
+  if (!c.clauses.length) return true;
+  return c.join === 'all'
+    ? c.clauses.every((x) => clauseHolds(x, values[x.field]))
+    : c.clauses.some((x) => clauseHolds(x, values[x.field]));
+}
+
+/** One field out of what a webhook sent: 'webhook.body.issue.title'. Lists count from 0. */
+export function webhookField(body: unknown, name: string): AutomationValue | undefined {
+  if (!isWebhookPath(name)) return undefined;
+  let at: unknown = body;
+  for (const key of name.split('.').slice(2)) {
+    if (!at || typeof at !== 'object' || !Object.hasOwn(at, key)) return undefined;
+    at = (at as Record<string, unknown>)[key];
+  }
+  if (at === null || typeof at === 'string' || typeof at === 'number' || typeof at === 'boolean') return at;
+  return JSON.stringify(at);
+}
+
+/** Whether this event starts it (a schedule and Run now have none). */
+export function triggerMatches(t: AutomationTrigger, e: AutomationEvent, values: TextValues = e.fields): boolean {
+  if (t.kind === 'trigger.event')
+    return e.type !== 'webhook' && t.config.events.includes(e.type) && checksHold(t.config.only, values);
+  return t.kind === 'trigger.webhook' && e.type === 'webhook' && checksHold(t.config.only, values);
+}
+
+/** A board task as the board question reads it. */
+export interface BoardFact {
+  status: BoardStatus;
+  assignee: string;
+  tags: string[];
+  /** the automation that made it */
+  automationId?: string;
+}
+export function boardAnswer(
+  c: TasksConditionStep['config'],
+  tasks: readonly BoardFact[],
+  automationId: string | undefined,
+): { answer: boolean; count: number } {
+  const count = tasks.filter(
+    (t) =>
+      (c.statuses.length ? c.statuses.includes(t.status) : t.status !== 'done') &&
+      (!c.assignee || t.assignee === c.assignee) &&
+      (!c.tag || t.tags.some((x) => same(x, c.tag))) &&
+      (c.from === 'anywhere' || (!!automationId && t.automationId === automationId)),
+  ).length;
+  return { count, answer: count >= Math.max(1, c.atLeast) === c.has };
+}
+
+/** What the checks read, for the run's record: "Task column: In review". */
+export function readWords(c: AutomationChecks, values: TextValues): string {
+  return c.clauses
+    .map(({ field }) => {
+      const info = fieldInfo(field);
+      const raw = valueText(values[field]);
+      const text = info.options?.[raw] ?? raw;
+      const short = text.length > 80 ? `${text.slice(0, 79)}…` : text;
+      return `${FIELDS[field] ? info.label : field}: ${short || '(empty)'}`;
+    })
+    .join(' · ');
+}
+
+// ---------- a test: what would happen ----------
+/**
+ * - matched: it would start
+ * - yes / no: what a question answers
+ * - depends: it can't be known before it runs (an agent's answer, or a check of one)
+ * - would: an action it would do
+ * - maybe: an action it would do, depending on an answer before it
+ * - skipped: on the branch not taken, or it wouldn't start
+ */
+export type PreviewStatus = 'matched' | 'yes' | 'no' | 'depends' | 'would' | 'maybe' | 'skipped';
+export interface PreviewStep {
+  status: PreviewStatus;
+  /** what it read, or why */
+  note?: string;
+}
+export interface Preview {
+  starts: boolean;
+  steps: Record<string, PreviewStep>;
+  /** the actions it would do, or might */
+  actions: { stepId: string; kind: AutomationAction['kind']; maybe: boolean }[];
+}
+
+/** Walks an automation without doing anything: no agent is asked and nothing changes. event null: Run now, or its
+ *  schedule. */
+export function previewRun(
+  g: AutomationGraph,
+  event: AutomationEvent | null,
+  {
+    values = {},
+    tasks = [],
+    automationId,
+  }: { values?: TextValues; tasks?: readonly BoardFact[]; automationId?: string },
+): Preview {
+  const steps: Preview['steps'] = {};
+  const actions: Preview['actions'] = [];
+  const root = triggerOf(g);
+  const byId = new Map(g.steps.map((s) => [s.id, s]));
+  const all: TextValues = { ...event?.fields, ...values };
+  const skip = (id: string) => {
+    for (const x of stepsFrom(g, id)) steps[x] = { status: 'skipped' };
+  };
+  if (!root) return { starts: false, steps, actions };
+  const starts = !event || triggerMatches(root, event, all);
+  if (!starts) {
+    skip(root.id);
+    steps[root.id] = { status: 'skipped', note: "This wouldn't start it." };
+    return { starts, steps, actions };
+  }
+  // (known: the results earlier steps would give aren't, so a check of one depends on them)
+  const visit = (id: string, maybe: boolean) => {
+    const s = byId.get(id);
+    if (!s || steps[id]) return;
+    const next = g.edges.filter((e) => e.from === id);
+    if (isTrigger(s)) steps[id] = { status: 'matched', ...(event ? { note: event.subject.title } : {}) };
+    else if (!isCondition(s)) {
+      steps[id] = { status: maybe ? 'maybe' : 'would' };
+      actions.push({ stepId: id, kind: s.kind, maybe });
+    } else {
+      let answer: boolean | null = null;
+      let note: string | undefined;
+      if (s.kind === 'condition.ask') note = 'The agent would decide.';
+      else if (s.kind === 'condition.tasks') {
+        const r = boardAnswer(s.config, tasks, automationId);
+        answer = r.answer;
+        note = `${r.count} on the board now`;
+      } else if (s.config.clauses.some((c) => c.field.endsWith('.output') && !Object.hasOwn(all, c.field)))
+        note = "It checks an earlier step's result.";
+      else {
+        answer = checksHold(s.config, all);
+        note = readWords(s.config, all);
+      }
+      steps[id] = { status: answer === null ? 'depends' : answer ? 'yes' : 'no', ...(note ? { note } : {}) };
+      for (const e of next) {
+        if (answer === null) visit(e.to, true);
+        else if ((e.branch === 'yes') === answer) visit(e.to, maybe);
+        else skip(e.to);
+      }
+      return;
+    }
+    for (const e of next) visit(e.to, maybe);
+  };
+  visit(root.id, false);
+  return { starts, steps, actions };
+}
