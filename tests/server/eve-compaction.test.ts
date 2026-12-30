@@ -16,7 +16,7 @@ const estimate = (messages: readonly EveModelMessage[]) => Math.ceil(JSON.string
 // (only what compaction reads of Eve's context)
 function context(call: HarnessCompactContext['call'], messages = history): HarnessCompactContext {
   return {
-    history: messages,
+    getHistory: async () => messages,
     requested: true,
     overflow: false,
     tokens: estimate(messages) + 500,

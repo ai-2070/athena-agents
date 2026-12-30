@@ -103,7 +103,7 @@ async function run(chat: CompactionChat, side: 'eve' | 'voice'): Promise<void> {
   const estimate = (messages: readonly EveModelMessage[]) => Math.ceil(JSON.stringify(messages).length / 4);
   // (only what compaction reads of Eve's context)
   const context = {
-    history: chat.history,
+    getHistory: async () => chat.history,
     requested: true,
     overflow: false,
     tokens: estimate(chat.history) + FIXED_TOKENS,
