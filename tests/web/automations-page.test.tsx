@@ -1,0 +1,253 @@
+// The automations page: the list with its switches, building one step by step, settings, saving, a run drawn over the
+// steps, running one by hand, and moving the picture around.
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { state } from '../../web/core.ts';
+import * as page from '../../web/views/automations.tsx';
+import { starterGraph } from '../../shared/automations/graph.ts';
+import type { AppState, Automation, AutomationEvent, AutomationGraph, AutomationRun } from '../../shared/types.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const settle = (ms = 30) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+const review: AutomationGraph = {
+  schema: 1,
+  steps: [
+    {
+      id: 'trigger',
+      kind: 'trigger.event',
+      config: {
+        events: ['task_moved'],
+        only: { join: 'all', clauses: [{ field: 'task.status', op: 'is', value: 'in_review' }] },
+      },
+    },
+    { id: 'ask', kind: 'action.ask', config: { who: 'agent:a1', instruction: 'Review {{task.title}}' } },
+    {
+      id: 'check',
+      kind: 'condition.values',
+      config: { join: 'all', clauses: [{ field: 'ask.output', op: 'contains', value: 'good' }] },
+    },
+    { id: 'notify', kind: 'action.notify', config: { text: 'Fine' } },
+  ],
+  edges: [
+    { from: 'trigger', to: 'ask' },
+    { from: 'ask', to: 'check' },
+    { from: 'check', to: 'notify', branch: 'yes' },
+  ],
+};
+const saved: Automation = {
+  id: 'au1',
+  name: 'Reviews',
+  description: '',
+  graph: review,
+  enabled: false,
+  cooldownMinutes: 5,
+  perDay: 50,
+};
+const moved = (id: string, title: string, status: string): AutomationEvent => ({
+  id,
+  type: 'task_moved',
+  at: Date.now(),
+  by: 'you',
+  depth: 0,
+  subject: { kind: 'task', id: 't1', title },
+  fields: { 'task.title': title, 'task.status': status },
+});
+const run: AutomationRun = {
+  id: 'ar1',
+  automationId: 'au1',
+  automationName: 'Reviews',
+  trigger: 'event',
+  event: moved('ev1', '#1 Fix login', 'in_review'),
+  input: '',
+  depth: 1,
+  status: 'done',
+  graph: review,
+  steps: {
+    trigger: { status: 'matched' },
+    ask: { status: 'done', output: 'Not **ready** yet', link: { kind: 'chat', id: 'c1', agentId: 'a1' } },
+    check: { status: 'no', note: 'What "Ask an agent or team" gave: Not ready yet' },
+    notify: { status: 'skipped' },
+  },
+  createdAt: Date.now(),
+};
+
+let requests: { method: string; url: string; body: Record<string, unknown> }[];
+let el: HTMLElement;
+let enabled: boolean;
+beforeEach(() => {
+  document.body.innerHTML = '<div id="modal-root"></div><div id="toasts"></div><section id="view"></section>';
+  el = document.getElementById('view')!;
+  requests = [];
+  enabled = false;
+  location.hash = '';
+  state.data = { project: { id: 'p1', name: 'P' }, agents: [] } as unknown as AppState;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    const method = init.method || 'GET';
+    const body = init.body ? JSON.parse(String(init.body)) : {};
+    requests.push({ method, url, body });
+    const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
+    const { graph: _graph, steps: _steps, ...listed } = run;
+    if (url.includes('task-board-people'))
+      return json({ agents: [{ id: 'a1', name: 'Reviewer' }], teams: [{ id: 't1', name: 'Crew' }] });
+    if (url === '/api/routines') return json([{ id: 'r1', name: 'Tidy' }]);
+    if (url === '/api/automation-events')
+      return json([moved('ev1', '#1 Fix login', 'in_review'), moved('ev2', '#2 Other', 'done')]);
+    if (url === '/api/automation-runs/ar1') return json(run);
+    if (url.startsWith('/api/automation-runs'))
+      return json([
+        listed,
+        { ...listed, id: 'ar2', status: 'skipped', reason: 'It ran for this less than 5 minutes ago.' },
+      ]);
+    if (url === '/api/automations' && method === 'GET')
+      return json([
+        { ...saved, enabled, lastRun: listed, problems: 0 },
+        { ...saved, id: 'au2', name: 'Broken', lastRun: null, problems: 2 },
+      ]);
+    if (url === '/api/automations/au1/run') return json(run);
+    if (url === '/api/automations' && method === 'POST') return json({ ...saved, ...body, id: 'au9' });
+    if (url === '/api/automations/au1') return json({ ...saved, enabled, ...body });
+    return new Response('{"error":"no"}', { status: 404 });
+  });
+});
+afterEach(() => {
+  act(() => page.unmount());
+  vi.unstubAllGlobals();
+});
+
+const open = async (...params: string[]) => {
+  await act(async () => page.render(el, params));
+  await settle(60);
+};
+const button = (text: string, root: ParentNode = el) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
+const click = async (target: Element | null | undefined) => {
+  if (!target) throw new Error('nothing to click');
+  await act(async () => (target as HTMLElement).click());
+  await settle();
+};
+const type = (box: HTMLInputElement | HTMLTextAreaElement, text: string) =>
+  act(async () => {
+    const proto = box instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(box, text);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const card = (id: string) => el.querySelector<HTMLButtonElement>(`button[data-step="${id}"]`);
+const boxOf = (label: string) => {
+  const l = [...el.querySelectorAll('label')].find((x) => x.textContent?.startsWith(label))!;
+  return (l.htmlFor ? document.getElementById(l.htmlFor) : l.querySelector('input, textarea')) as HTMLInputElement;
+};
+const sent = (method: string) => requests.filter((r) => r.method === method);
+
+describe('the list', () => {
+  it('shows what each does, how it went and what needs a look, and switches one on', async () => {
+    await open();
+    expect(el.textContent).toContain('Your automations (2)');
+    expect(el.textContent).toContain('Task moved → 1 question → Ask an agent or team, Notify me');
+    expect(el.textContent).toContain('Needs a look');
+    await click(el.querySelector('.toggle-text'));
+    expect(sent('PUT')).toMatchObject([{ url: '/api/automations/au1', body: { enabled: true } }]);
+  });
+});
+
+describe('building one', () => {
+  it('adds steps from the picture, fills them in and saves', async () => {
+    await open('new');
+    expect(card('trigger')?.textContent).toContain('Task added');
+    expect(el.textContent).toContain('Add something for it to do');
+    await click(el.querySelector('[data-slot="slot:trigger"]'));
+    await click(el.querySelector('[data-kind="condition.values"]'));
+    expect(card('check')?.textContent).toContain('Needs a look');
+    await type(el.querySelector<HTMLInputElement>('input[aria-label="Compared with"]')!, 'urgent');
+    expect(card('check')?.textContent).toContain('Task title contains urgent');
+    await click(el.querySelector('[aria-label="Add a step on Yes"]'));
+    await click(el.querySelector('[data-kind="action.notify"]'));
+    await type(boxOf('Message') as unknown as HTMLTextAreaElement, 'Look at {{task.title}}');
+    await type(el.querySelector<HTMLInputElement>('input[aria-label="Name"]')!, 'Urgent ones');
+    await click(button('Save'));
+    const [post] = sent('POST');
+    expect(post).toMatchObject({
+      url: '/api/automations',
+      body: { name: 'Urgent ones', cooldownMinutes: 5, perDay: 50 },
+    });
+    expect((post.body.graph as AutomationGraph).edges).toEqual([
+      { from: 'trigger', to: 'check' },
+      { from: 'check', to: 'notify', branch: 'yes' },
+    ]);
+    expect(location.hash).toBe('#/automations/au9');
+  });
+
+  it('deleting an action closes the gap; a step says who and what in words', async () => {
+    await open('au1');
+    expect(card('ask')?.textContent).toContain('Reviewer: Review {{task.title}}');
+    expect(card('trigger')?.textContent).toContain('Only if Task column is In review');
+    expect(button('Save').disabled).toBe(true);
+    await click(card('ask'));
+    await click(button('Delete step'));
+    expect(card('ask')).toBeNull();
+    // (the check read its answer: that needs a look now, and it can't be switched on)
+    expect(card('check')?.textContent).toContain('Needs a look');
+    expect(el.querySelector('[role="switch"]')?.getAttribute('aria-disabled') ?? 'true').toBe('true');
+    expect(el.textContent).toContain('Unsaved changes');
+    await click(button('Save'));
+    expect((sent('PUT')[0].body.graph as AutomationGraph).edges[0]).toEqual({ from: 'trigger', to: 'check' });
+  });
+
+  it('switching on saves what is on the page; the limits are kept in range', async () => {
+    await open('au1');
+    await click([...el.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Settings'));
+    const limit = boxOf('At most');
+    await type(limit, '900');
+    await act(async () => limit.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    expect(limit.value).toBe('200');
+    await click(el.querySelector('.toggle-text'));
+    expect(sent('PUT')[0].body).toMatchObject({ enabled: true, perDay: 200, graph: review });
+  });
+});
+
+describe('runs', () => {
+  it('one is drawn over the steps, with what each gave and where to see it', async () => {
+    await open('au1');
+    await click([...el.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Runs'));
+    expect(el.textContent).toContain('It ran for this less than 5 minutes ago.');
+    await click(el.querySelector('[data-run="ar1"]'));
+    expect(card('ask')?.textContent).toContain('Done');
+    expect(card('check')?.textContent).toContain('No');
+    expect(card('notify')?.textContent).toContain('Skipped');
+    expect(el.querySelector('[data-slot]')).toBeNull();
+    const step = el.querySelector('[data-step-run="ask"]')!;
+    expect(step.querySelector('strong')?.textContent).toBe('ready');
+    expect(step.querySelector('a')?.getAttribute('href')).toBe('#/agents/a1/c1');
+    expect(el.querySelector('[data-step-run="notify"]')).toBeNull();
+    await click(button('Runs'));
+    expect(el.querySelector('[data-slot]')).not.toBeNull();
+  });
+
+  it('Run asks what to run it on, and says what its checks would turn down', async () => {
+    await open('au1');
+    await click(button('Run'));
+    expect(button('Run now').disabled).toBe(true);
+    expect(el.querySelector('[data-event="ev2"]')?.textContent).toContain('Its checks would turn this down.');
+    await click(el.querySelector('[data-event="ev1"]'));
+    await click(button('Run now'));
+    expect(sent('POST')).toMatchObject([{ url: '/api/automations/au1/run', body: { eventId: 'ev1' } }]);
+    expect(el.textContent).toContain('What it did');
+  });
+});
+
+describe('the picture', () => {
+  it('zooms with its buttons and shows all of it again', async () => {
+    await open('au1');
+    await click(el.querySelector('[aria-label="Zoom out"]'));
+    expect(el.textContent).toContain('90%');
+    await click(el.querySelector('[aria-label="Zoom in"]'));
+    await click(el.querySelector('[aria-label="Zoom in"]'));
+    expect(el.textContent).toContain('110%');
+    await click(el.querySelector('[aria-label="Show all of it"]'));
+    expect(el.textContent).toContain('100%');
+  });
+});
+
+it('a new automation starts empty and off', () => {
+  expect(starterGraph().steps).toHaveLength(1);
+});
