@@ -23,7 +23,8 @@ import { postUserMessage } from '../teams.ts';
 import { pickMember } from '../brain.ts';
 import { due } from '../workflows.ts';
 import { uid } from '../util.ts';
-import { causedBy, onEvent, recentEvents, shortened, workingOn } from './events.ts';
+import { causedBy, onEvent, shortened, workingOn } from './events.ts';
+import { eventsFor, sourceOfEvent } from './webhook.ts';
 import type { Cause } from './events.ts';
 import { forgetAutomation, problemsOf, refusal } from './store.ts';
 import { isAction, isCondition, scheduleOf, stepsFrom, triggerOf } from '../../shared/automations/graph.ts';
@@ -180,7 +181,7 @@ export function runNow(id: string, { input = '', eventId }: { input?: string; ev
   const wrong = problemsOf(a.graph);
   if (wrong.length) throw refusal(`It isn't ready to run: ${wrong.map((p) => p.message).join('. ')}.`);
   const kind = triggerOf(a.graph)!.kind;
-  const found = eventId ? recentEvents().find((e) => e.id === eventId) : undefined;
+  const found = eventId ? eventsFor(id).find((e) => e.id === eventId) : undefined;
   if (eventId && !found) throw refusal('That is no longer in the list of what happened.', 404);
   if (!found && (kind === 'trigger.event' || kind === 'trigger.webhook'))
     throw refusal('Choose something that happened to run it on.');
@@ -189,6 +190,7 @@ export function runNow(id: string, { input = '', eventId }: { input?: string; ev
     trigger: 'manual',
     input: input.slice(0, MAX_OUTPUT),
     event: found ? { ...found, depth: 0 } : null,
+    webhook: found && sourceOfEvent(found),
   });
 }
 

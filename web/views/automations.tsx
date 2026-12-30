@@ -13,6 +13,7 @@ import type { StartWith } from '../automations/start.tsx';
 import { TestResult } from '../automations/test.tsx';
 import { StepForm } from '../automations/stepform.tsx';
 import { rpc } from '../client/rpc.ts';
+import { Webhooks } from './webhook-list.tsx';
 import { ago, attempt, confirmBox, navigate, toast } from '../core.ts';
 import { EmptyState } from '../emptystate.tsx';
 import { deletedButton, openHistory } from '../history.tsx';
@@ -416,6 +417,17 @@ function Editor({
                 problems={problems.filter((p) => p.stepId === step.id)}
                 onChange={edit}
                 onDelete={() => void removeOne(step.id)}
+                extra={
+                  step.kind !== 'trigger.webhook' ? null : isNew ? (
+                    <p className="hint m-0">Save the automation, then add its webhooks here.</p>
+                  ) : (
+                    <Webhooks target={{ automationId: id }} name={saved.name}>
+                      {saved.enabled ? null : (
+                        <p className="hint m-0">While it is off, what arrives is only kept, to test it with.</p>
+                      )}
+                    </Webhooks>
+                  )
+                }
               />,
             )
           ) : slot ? (
@@ -438,6 +450,7 @@ function Editor({
               'steps',
               'Test or run it',
               <StartPanel
+                automationId={id}
                 graph={graph}
                 busy={busy}
                 why={cantRun}

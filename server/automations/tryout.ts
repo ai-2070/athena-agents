@@ -3,8 +3,8 @@
 import { automations } from '../store.ts';
 import { cooldown, perDay } from './clean.ts';
 import { boardFacts } from './engine.ts';
-import { recentEvents } from './events.ts';
 import { automationNames, graphCode, markTested, problemsOf, refusal } from './store.ts';
+import { eventsFor } from './webhook.ts';
 import { triggerOf } from '../../shared/automations/graph.ts';
 import { replay } from '../../shared/automations/replay.ts';
 import type { AutomationTest } from '../../shared/automations/replay.ts';
@@ -37,7 +37,7 @@ export function testAutomation(t: TestRequest): AutomationTest {
     cooldownMinutes: cooldown(t.cooldownMinutes, saved?.cooldownMinutes),
     perDay: perDay(t.perDay, saved?.perDay),
   };
-  const events = recentEvents();
+  const events = eventsFor(saved?.id);
   const event = (t.eventId && events.find((e) => e.id === t.eventId)) || null;
   if (t.eventId && !event) throw refusal('That is no longer in the list of what happened.', 404);
   const kind = triggerOf(graph)!.kind;

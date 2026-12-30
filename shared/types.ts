@@ -1629,16 +1629,19 @@ export interface WebhookVerify {
   idHeader?: string;
 }
 
-/** Another service starts a routine by sending to this webhook's secret address. Kept per project, on this PC only. */
+/** Another service starts a routine or an automation by sending to this webhook's secret address. Kept per project, on
+ *  this PC only. */
 export interface Webhook {
   id: string;
   name: string;
+  /** The routine it starts ('': it starts an automation). */
   routineId: string;
+  automationId?: string;
   enabled: boolean;
   verify: WebhookVerify;
   /** Only these events start a run (empty: every event). */
   events: string[];
-  /** The agents the routine reaches directly work at most at "Ask first" for these runs. */
+  /** The agents the routine or automation reaches directly work at most at "Ask first" for these runs. */
   askFirst: boolean;
   /** At most this many runs start in a minute, and this many go at once. */
   perMinute: number;
@@ -1647,7 +1650,7 @@ export interface Webhook {
   keepBodies: boolean;
   /** The secret address's last characters, to tell addresses apart. */
   addressHint: string;
-  /** Why it was turned off by itself (its routine was deleted). */
+  /** Why it was turned off by itself (what it starts was deleted). */
   offReason?: string;
   createdAt?: number;
   updatedAt?: number;
@@ -1691,6 +1694,7 @@ export interface WebhookDelivery {
   /** What was sent (cut to 64 KB), when the webhook keeps it. */
   body?: string;
   routineRunId: string | null;
+  automationRunId?: string;
   createdAt?: number;
   updatedAt?: number;
 }

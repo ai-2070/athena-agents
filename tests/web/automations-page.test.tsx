@@ -94,7 +94,9 @@ beforeEach(() => {
     if (url.includes('task-board-people'))
       return json({ agents: [{ id: 'a1', name: 'Reviewer' }], teams: [{ id: 't1', name: 'Crew' }] });
     if (url === '/api/routines') return json([{ id: 'r1', name: 'Tidy' }]);
-    if (url === '/api/automation-events') return json(events);
+    if (url.startsWith('/api/automation-events')) return json(events);
+    if (url.startsWith('/api/webhooks-setup')) return json({ listening: true });
+    if (url.startsWith('/api/webhooks')) return json([]);
     if (url === '/api/automation-runs/ar1') return json(run);
     if (url.startsWith('/api/automation-runs'))
       return json([
@@ -187,6 +189,17 @@ describe('building one', () => {
       { from: 'check', to: 'notify', branch: 'yes' },
     ]);
     expect(location.hash).toBe('#/automations/au9');
+  });
+
+  it('one that starts on a webhook has its webhooks beside it once it is saved', async () => {
+    await open('au1');
+    await click(card('trigger'));
+    await click(el.querySelector('[aria-label="What starts it"]'));
+    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.includes('webhook')));
+    expect(card('trigger')?.textContent).toContain('A webhook arrives');
+    expect(requests.some((r) => r.url === '/api/webhooks?automationId=au1')).toBe(true);
+    expect(el.textContent).toContain('While it is off, what arrives is only kept, to test it with.');
+    expect(button('Add webhook')).toBeDefined();
   });
 
   it('deleting an action closes the gap; a step says who and what in words', async () => {

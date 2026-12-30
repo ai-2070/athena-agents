@@ -194,8 +194,12 @@ export const automations = {
       }),
     )
     .output(type<AutomationTest>()),
-  /** What happened lately in the project, newest first: to run or test one on. */
-  events: oc.meta(openapi({ method: 'GET', path: '/automation-events' })).output(type<AutomationEvent[]>()),
+  /** What happened lately in the project, newest first: to run or test one on. automationId: also what its webhooks
+   *  sent, while they keep it. */
+  events: oc
+    .meta(openapi({ method: 'GET', path: '/automation-events' }))
+    .input(z.object({ automationId: z.string().optional() }))
+    .output(type<AutomationEvent[]>()),
   runs: {
     /** The latest runs, without their steps; automationId: only that one's. */
     list: oc

@@ -265,3 +265,16 @@ export function signFor(v: WebhookVerify, secret: string | null, body: string, n
       return {};
   }
 }
+
+/** What was sent, readable: JSON pretty-printed, a form as JSON, anything else as text. */
+export function readable(body: Buffer | string, contentType: string): string {
+  const raw = typeof body === 'string' ? body : body.toString('utf8');
+  try {
+    if (/json/i.test(contentType) || /^\s*[[{]/.test(raw)) return JSON.stringify(JSON.parse(raw), null, 2);
+    if (/x-www-form-urlencoded/i.test(contentType))
+      return JSON.stringify(formFields(Buffer.from(raw, 'utf8')), null, 2);
+  } catch {
+    /* not what it said: shown as text */
+  }
+  return raw;
+}

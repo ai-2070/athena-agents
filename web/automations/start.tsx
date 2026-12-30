@@ -16,6 +16,7 @@ export interface StartWith {
 }
 
 export function StartPanel({
+  automationId,
   graph,
   busy,
   why,
@@ -25,6 +26,8 @@ export function StartPanel({
   onRun,
   onTest,
 }: {
+  /** '' while it isn't saved */
+  automationId: string;
   graph: AutomationGraph;
   busy: boolean;
   /** Why it can't run now. */
@@ -45,12 +48,12 @@ export function StartPanel({
   useEffect(() => {
     if (!byEvent) return;
     let live = true;
-    void rpc.automations.events().then(
+    void rpc.automations.events(automationId ? { automationId } : {}).then(
       (list) => live && setEvents(list),
       () => live && setEvents([]),
     );
     return () => void (live = false);
-  }, [byEvent]);
+  }, [byEvent, automationId]);
   // (what could start it; what only its checks turn down stays in the list, to see that they do)
   const fitting = (events || []).filter((e) => listensFor(graph, e));
   const event = fitting.find((e) => e.id === picked) || null;
@@ -90,7 +93,7 @@ export function StartPanel({
         ) : (
           <p className="hint m-0">
             {t?.kind === 'trigger.webhook'
-              ? 'No webhook has arrived yet. Send one, then come back.'
+              ? 'Nothing its webhooks sent is kept. Add a webhook under what starts it, have it send something (this also works while the automation is off), then come back.'
               : 'Nothing like that has happened here yet. Do it once (add a task, move one), then come back.'}
           </p>
         )

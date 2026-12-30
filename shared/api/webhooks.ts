@@ -1,9 +1,16 @@
-// Webhooks (server/api/webhooks.ts): another service starts a routine by sending to a webhook's secret address, which
-// a Cloudflare or Tailscale tunnel makes reachable. server/webhooks/ cleans what comes in and refuses with a status.
+// Webhooks (server/api/webhooks.ts): another service starts a routine or an automation by sending to a webhook's
+// secret address, which a Cloudflare or Tailscale tunnel makes reachable. server/webhooks/ cleans what comes in and refuses with a status.
 import { oc, type } from '@orpc/contract';
 import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
-import type { RoutineRun, WebhookCreated, WebhookDelivery, WebhookListing, WebhookStatus } from '../types.ts';
+import type {
+  AutomationRun,
+  RoutineRun,
+  WebhookCreated,
+  WebhookDelivery,
+  WebhookListing,
+  WebhookStatus,
+} from '../types.ts';
 
 const oneWebhook = z.object({ id: z.string() });
 const headerName = z
@@ -27,7 +34,9 @@ const verify = z.object(
 
 const fields = {
   name: z.string({ error: 'Give the webhook a name.' }).max(120, { error: 'The name is too long.' }).optional(),
+  /** What it starts: one of the two. */
   routineId: z.string({ error: 'Choose the routine this webhook starts.' }).optional(),
+  automationId: z.string({ error: 'Choose the automation this webhook starts.' }).optional(),
   enabled: z.boolean({ error: 'enabled must be true or false.' }).optional(),
   verify: verify.optional(),
   secret: z.string({ error: 'The secret must be text.' }).max(500, { error: 'The secret is too long.' }).optional(),
@@ -62,15 +71,15 @@ const setup = z.object({
 });
 
 export const webhooks = {
-  /** Every webhook of the open project; routineId: only that routine's. */
+  /** Every webhook of the open project; routineId, automationId: only that one's. */
   list: oc
     .meta(openapi({ method: 'GET', path: '/webhooks' }))
-    .input(z.object({ routineId: z.string().optional() }))
+    .input(z.object({ routineId: z.string().optional(), automationId: z.string().optional() }))
     .output(type<WebhookListing[]>()),
   /** A new webhook. The answer has its address (and a secret Athena made): the only time they are shown. */
   create: oc
     .meta(openapi({ method: 'POST', path: '/webhooks' }))
-    .input(z.object({ ...fields, routineId: z.string({ error: 'Choose the routine this webhook starts.' }) }))
+    .input(z.object(fields))
     .output(type<WebhookCreated>()),
   /** Another sender needs its own secret: one Athena makes for it is in the answer, shown this once. */
   change: oc
@@ -100,11 +109,11 @@ export const webhooks = {
     .meta(openapi({ method: 'DELETE', path: '/webhooks/{id}/bodies' }))
     .input(oneWebhook)
     .output(type<{ ok: true }>()),
-  /** Starts the routine again from what a delivery sent. */
+  /** Starts its routine or automation again from what a delivery sent. */
   runAgain: oc
     .meta(openapi({ method: 'POST', path: '/webhook-deliveries/{id}/run' }))
     .input(oneWebhook)
-    .output(type<RoutineRun>()),
+    .output(type<RoutineRun | AutomationRun>()),
   /** A signed sample through every check, without running anything. */
   test: oc
     .meta(openapi({ method: 'POST', path: '/webhooks/{id}/test' }))

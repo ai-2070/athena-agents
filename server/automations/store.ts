@@ -4,6 +4,7 @@ import { agents, automationRuns, automations, log, routines } from '../store.ts'
 import { cooldown, perDay } from './clean.ts';
 import { getTeam, isStepList, listTeams } from '../teams.ts';
 import { uid } from '../util.ts';
+import { automationDeleted } from '../webhooks/store.ts';
 import { canonical } from '../../shared/canonical.ts';
 import { cleanSchedule } from '../../shared/routines.ts';
 import { starterGraph, triggerOf } from '../../shared/automations/graph.ts';
@@ -122,11 +123,13 @@ export function markTested(a: Automation): void {
   if (a.tested !== code) automations.save({ ...a, tested: code });
 }
 
-/** Deletes one and its past runs (its going runs are stopped first: engine.ts). The tasks it made stay. */
+/** Deletes one and its past runs (its going runs are stopped first: engine.ts). The tasks it made stay; its webhooks
+ *  are turned off. */
 export function forgetAutomation(id: string): void {
   const a = automations.get(id);
   if (!a) return;
   automations.remove(id);
+  automationDeleted(id);
   for (const r of automationRuns.list()) if (r.automationId === id) automationRuns.remove(r.id);
   log('automation', `Deleted automation "${a.name}"`);
 }

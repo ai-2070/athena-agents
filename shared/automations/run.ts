@@ -89,6 +89,17 @@ export function webhookValues(g: AutomationGraph, sent: string): TextValues {
   return Object.fromEntries(named.filter(isWebhookPath).map((name) => [name, webhookField(body, name)]));
 }
 
+/** (whole where its parts are read, cut where a text or a check names all of it) */
+const MAX_SENT = 16_000;
+const sentValues = (g: AutomationGraph, sent: string): TextValues => {
+  const cut = (v: AutomationValue | undefined) =>
+    typeof v === 'string' && v.length > MAX_SENT
+      ? `${v.slice(0, MAX_SENT)}\n… (cut: ${v.length - MAX_SENT} more characters)`
+      : v;
+  const parts = Object.entries(webhookValues(g, sent)).map(([k, v]) => [k, cut(v)]);
+  return { ...Object.fromEntries(parts), 'webhook.body': cut(sent) };
+};
+
 /** Everything a run's texts and checks can name when it starts. */
 export const valuesFor = (
   a: Pick<Automation, 'name' | 'graph'>,
@@ -96,7 +107,7 @@ export const valuesFor = (
   input = '',
 ): TextValues => ({
   ...event?.fields,
-  ...(event?.type === 'webhook' ? webhookValues(a.graph, valueText(event.fields['webhook.body'])) : {}),
+  ...(event?.type === 'webhook' ? sentValues(a.graph, valueText(event.fields['webhook.body'])) : {}),
   input,
   date: new Date().toLocaleDateString(),
   'automation.name': a.name,
