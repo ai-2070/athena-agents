@@ -1,0 +1,35 @@
+server/automations/brain.ts
+  s_5f7904af36e0da::t_a102888c8bd70b 1-102,104-244
+  s_5f7904af36e0da::t_f5bddc9785366b 103
+shared/types.ts
+  s_5f7904af36e0da::t_a102888c8bd70b 2351,2366
+web/dock.tsx
+  s_5f7904af36e0da::t_a102888c8bd70b 641-652
+server/braintools.ts
+  s_5f7904af36e0da::t_a102888c8bd70b 2,20,81-88,109-110,130,151-152,165,223
+docs/internal/plans/WEBHOOKS_2026-11-19.md
+  s_5f7904af36e0da::t_9afbcf00ee2394 296
+tests/server/automation-brain.test.ts
+  s_5f7904af36e0da::t_f5bddc9785366b 1-156
+server/automations/engine.ts
+  s_5f7904af36e0da::t_a102888c8bd70b 26,107-108,163,171,190-192,196-197
+server/overseer.ts
+  s_5f7904af36e0da::t_a102888c8bd70b 127-133,694,713,738,1120,1127,1166-1171,1212,3206-3214,3230-3241
+  s_5f7904af36e0da::t_3d0db3c79c2d10 3242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5aef373f7ec7370a7445a0c6242b316ce7736e6f",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
