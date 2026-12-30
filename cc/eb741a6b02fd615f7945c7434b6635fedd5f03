@@ -1,0 +1,43 @@
+server/webhooks/intake.ts
+  s_60e7ad2658fc27::t_209ea11833bf4c 117-118,121-129
+server/boardwork.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 80-83
+server/automations/events.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 7,14,16-17,19-20,54-64
+shared/types.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 662-669,683-684,855,866-867,1473-1474,2499-2500,2524-2525
+tests/server/automation-engine.test.ts
+  s_60e7ad2658fc27::t_209ea11833bf4c 37-38,49,460-504,506-564
+  s_60e7ad2658fc27::t_912d442b1bcb0f 505
+server/automations/webhook.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 6,26,49-51
+server/automations/engine.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 26,42-43,50,53,109,166-172,174-175,181,187,299-300,310-320,323-329,339-348,393,441,466-472,474,477,479-482,484-489,491-499,501-502,506,513,541,549,561-568,570,576,583,591,595,611
+server/routines.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 15,222-224,285
+server/social.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 22,528-532,574,592,621,649,679,682
+server/taskboard.ts
+  s_60e7ad2658fc27::t_1803740629f2c4 6,31,100,104-105,302,321,368-375,825,875-881
+  s_60e7ad2658fc27::t_8e2b7c7474d2b6 882-883
+docs/guide.md
+  s_60e7ad2658fc27::t_1c78f164499e11 372
+docs/internal/plans/AUTOMATIONS_2026-12-30.md
+  s_60e7ad2658fc27::t_bb9c80fad86f5a 46-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cceb741a6b02fd615f7945c7434b6635fedd5f03",
+  "prompts": {},
+  "sessions": {
+    "s_60e7ad2658fc27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99f95ec7-d3e7-443e-9acf-7be399ef03d4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
