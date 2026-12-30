@@ -1,7 +1,7 @@
 # Release steps
 
-How to release Athena Agents, written for an AI agent doing it from start to finish. Last followed for 1.5.2
-(2026-12-21). `docs/desktop.md` explains how the builds, updates and signing work; this is what to do.
+How to release Athena Agents, written for an AI agent doing it from start to finish. Last followed for 1.6.0
+(2026-12-30). `docs/desktop.md` explains how the builds, updates and signing work; this is what to do.
 
 **In short:** green checks on `main` → set the version → CI green on that exact commit → push the tag → wait for the
 draft → check its files → write the notes → publish.
@@ -130,7 +130,9 @@ gh run watch <id> --exit-status --interval 60          # in the background
 
 If one build fails there is no draft, and nothing has reached anyone:
 
-- **A hiccup** (a download, a runner): `gh run rerun <id> --failed`.
+- **A hiccup** (a download, a runner): `gh run rerun <id> --failed`, once the other builds are done (they are kept). A
+  build that is `cancelled` without a single step never got a computer: its annotation says "not acquired by Runner".
+  At 1.6.0 that took three tries for macOS Intel; https://www.githubstatus.com says when GitHub is short of them.
 - **Something in the code**: fix it on `main` and wait for CI again. Then ask the user whether to move the unpublished
   tag to the fix, or to leave it and release the next patch version. Don't delete or move a pushed tag on your own,
   and never one that was published.
@@ -161,7 +163,8 @@ gh release download "v$NEW" -p latest.json -O -
 
 - **`latest.json`** names the new version, and every platform in it has a link to this tag and a `signature`.
 - **Sizes** are near the last release's. If they jumped, find out what grew before publishing, and say so in the notes.
-  (1.5.0 grew by 10 to 35%: the Bun inside it went from 107 to 159 MB.)
+  (1.5.0 grew by 10 to 35%: the Bun inside it went from 107 to 159 MB. 1.6.0
+  grew by 5 to 12%: Eve 1.31 brings TypeScript, which nothing here uses, and Python for its sandbox.)
 
 ## 8. Write the notes
 
