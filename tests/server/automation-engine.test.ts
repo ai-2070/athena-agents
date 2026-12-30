@@ -587,6 +587,30 @@ describe('schedules and projects', () => {
     expect(projectCards(here())).toEqual([]);
     expect(automationRuns.list()).toEqual([]);
   });
+  it("don't pile up while the last run waits for you or is still going, and say so once", async () => {
+    const minutes = (n: number) => Date.now() + n * 60_000;
+    const trigger: AutomationTrigger = {
+      id: 'trigger',
+      kind: 'trigger.schedule',
+      config: { schedule: { type: 'interval', minutes: 5 } },
+    };
+    const a = make(graph(trigger, ['action.approval', { message: 'OK?' }]));
+    checkAutomationSchedules(minutes(6));
+    await until(() => listApprovals().length === 1);
+    checkAutomationSchedules(minutes(12));
+    checkAutomationSchedules(minutes(18));
+    await settled();
+    expect(listApprovals()).toHaveLength(1);
+    expect(runsOf(a).map((r) => [r.status, r.reason])).toEqual([
+      ['skipped', 'Its last scheduled run still waits for your OK.'],
+      ['running', undefined],
+    ]);
+    decide(listApprovals()[0].id, { approved: true });
+    await until(() => runsOf(a).every((r) => r.status !== 'running'));
+    checkAutomationSchedules(minutes(24));
+    await until(() => listApprovals().length === 1);
+    stopAutomationRun(runsOf(a).find((r) => r.status === 'running')!.id);
+  });
   it('tell open tabs as each step ends', async () => {
     const seen: string[] = [];
     const listen = (ev: { type: string; projectId?: unknown }) =>

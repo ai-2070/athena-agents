@@ -19,7 +19,7 @@ import {
 } from './store.ts';
 import { triggerOf } from '../../shared/automations/graph.ts';
 import { triggerMatches, valuesFor } from '../../shared/automations/run.ts';
-import { header, PRESET_NAMES, readable, verify } from './verify.ts';
+import { header, matchesEvent, PRESET_NAMES, readable, verify } from './verify.ts';
 import type { Headers } from './verify.ts';
 import type { AutomationRun, RoutineRun, Webhook, WebhookDelivery } from '../../shared/types.ts';
 
@@ -185,6 +185,7 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
   const senderId = verdict.senderId ? oneLine(verdict.senderId, 200) : null;
   delivery.event = event;
   delivery.senderId = senderId;
+  if (verdict.reply || verdict.ping || req.test) delivery.check = true;
   if (h.keepBodies) delivery.body = req.body.toString('utf8').slice(0, MAX_BODY_KEPT);
 
   if (verdict.reply) {
@@ -268,20 +269,6 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
     log('error', `Webhook "${h.name}" couldn't start its routine: ${message}`);
     return { status: 409, body: { error: 'The routine could not start.' } };
   }
-}
-
-/** An event matches by its name, or "name.action" when the body has an action (GitHub's issues.opened). */
-function matchesEvent(events: readonly string[], event: string | null, body: Buffer): boolean {
-  if (!event) return false;
-  let action: string | null = null;
-  try {
-    const j: unknown = JSON.parse(body.toString('utf8'));
-    if (j && typeof j === 'object' && 'action' in j && typeof j.action === 'string') action = j.action;
-  } catch {
-    /* no action */
-  }
-  const names = [event, ...(action ? [`${event}.${action}`] : [])].map((n) => n.toLowerCase());
-  return events.some((e) => names.includes(e.trim().toLowerCase()));
 }
 
 /** Runs a delivery's routine or automation again from what was kept of it. */

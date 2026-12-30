@@ -438,6 +438,64 @@ describe('a webhook', () => {
     await expect(hooks.changeWebhook(made.webhook.id, { enabled: true })).rejects.toThrow(/unavailable/);
   });
 
+  const askGraph = (...steps: AutomationGraph['steps']): AutomationGraph => ({
+    schema: 1,
+    steps: [{ id: 'trigger', kind: 'trigger.webhook', config: { only: { join: 'all', clauses: [] } } }, ...steps],
+    edges: steps.map((s, i) => ({ from: i ? steps[i - 1].id : 'trigger', to: s.id })),
+  });
+
+  it('takes more while runs wait for your OK: those are not at work', async () => {
+    const graph = askGraph({ id: 'approval', kind: 'action.approval', config: { message: 'OK?' } });
+    const a = saveAutomation({ name: 'Waits', graph, enabled: true });
+    const made = await hooks.createWebhook({ automationId: a.id, verify: { preset: 'none' }, atOnce: 1 });
+    const go = () => send(tokenOf(made.address), { preset: 'none' }, null, '{}');
+    for (let n = 1; n <= 3; n++) {
+      expect((await go()).status).toBe(202);
+      await until(() => listAutomationRuns(a.id).filter((r) => r.steps.approval?.status === 'needs-you').length === n);
+    }
+    const runs = listAutomationRuns(a.id);
+    deleteAutomation(a.id);
+    await Promise.all(runs.map((r) => automationRunDone(r.id)));
+  });
+
+  it('tests an automation only on what could have started it', async () => {
+    const graph = askGraph({ id: 'notify', kind: 'action.notify', config: { text: '{{webhook.body.issue.title}}' } });
+    const a = saveAutomation({ name: 'Issues', graph });
+    const made = await hooks.createWebhook({
+      automationId: a.id,
+      verify: { preset: 'github' },
+      events: ['issues.opened'],
+    });
+    const go = (event: string, id: string, body: object = {}) =>
+      send(tokenOf(made.address), { preset: 'github' }, made.secret, JSON.stringify(body), {
+        'x-github-event': event,
+        'x-github-delivery': id,
+      });
+    // (while it is off, everything is refused before it is told apart)
+    const opened = { action: 'opened', issue: { title: 'Crash' } };
+    await go('ping', '1');
+    await go('push', '2');
+    await go('issues', '3', { action: 'closed' });
+    await go('issues', '4', opened);
+    await go('issues', '4', opened);
+    await hooks.testWebhook(made.webhook.id);
+    expect(deliveriesOf(made.webhook.id)).toHaveLength(6);
+    expect(testAutomation({ id: a.id }).replay).toMatchObject({ events: 1, turnedDown: 0, starts: [{ would: 1 }] });
+
+    // too long to keep whole: its parts can't be read any more, so it isn't run on nothing
+    await go('issues', '5', { ...opened, padding: 'x'.repeat(70_000) });
+    const [long] = deliveriesOf(made.webhook.id);
+    expect(testAutomation({ id: a.id }).replay).toMatchObject({ events: 1 });
+    expect(() => testAutomation({ id: a.id, eventId: `delivery:${long.id}` })).toThrow(/too long to keep whole/);
+    await expect(runAgain(long.id)).rejects.toThrow(/too long to keep whole/);
+    expect(listAutomationRuns(a.id)).toEqual([]);
+    // one you pick yourself still runs, whatever the list leaves out
+    const ping = deliveriesOf(made.webhook.id).find((d) => d.event === 'ping')!;
+    const run = (await runAgain(ping.id)) as AutomationRun;
+    await automationRunDone(run.id);
+    expect(listAutomationRuns(a.id)[0].status).toBe('done');
+  });
+
   it('Send a test signs a sample as the sender would and passes every check, without running', async () => {
     agent('Tester');
     const r = saveRoutine({ name: 'Tested', text: '@Tester runs.' });

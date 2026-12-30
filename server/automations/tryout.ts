@@ -4,7 +4,7 @@ import { automations } from '../store.ts';
 import { cooldown, perDay } from './clean.ts';
 import { boardFacts } from './engine.ts';
 import { automationNames, graphCode, markTested, problemsOf, refusal } from './store.ts';
-import { eventsFor } from './webhook.ts';
+import { eventsFor, findEvent } from './webhook.ts';
 import { triggerOf } from '../../shared/automations/graph.ts';
 import { replay } from '../../shared/automations/replay.ts';
 import type { AutomationTest } from '../../shared/automations/replay.ts';
@@ -37,8 +37,7 @@ export function testAutomation(t: TestRequest): AutomationTest {
     cooldownMinutes: cooldown(t.cooldownMinutes, saved?.cooldownMinutes),
     perDay: perDay(t.perDay, saved?.perDay),
   };
-  const events = eventsFor(saved?.id);
-  const event = (t.eventId && events.find((e) => e.id === t.eventId)) || null;
+  const event = (t.eventId && findEvent(saved?.id, t.eventId)) || null;
   if (t.eventId && !event) throw refusal('That is no longer in the list of what happened.', 404);
   const kind = triggerOf(graph)!.kind;
   const all = !event && (kind === 'trigger.event' || kind === 'trigger.webhook');
@@ -48,7 +47,7 @@ export function testAutomation(t: TestRequest): AutomationTest {
     preview: all
       ? null
       : previewRun(graph, event, { ...facts, values: valuesFor(a, event, t.input), automationId: a.id }),
-    replay: all ? replay(a, events, facts) : null,
+    replay: all ? replay(a, eventsFor(saved?.id), facts) : null,
   };
   if (saved && graphCode(saved.graph) === graphCode(graph)) markTested(saved);
   return out;

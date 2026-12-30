@@ -1705,6 +1705,8 @@ export interface WebhookDelivery {
   headers: Record<string, string>;
   /** What was sent (cut to 64 KB), when the webhook keeps it. */
   body?: string;
+  /** Only a check of the address: the sender's ping, or Send a test. */
+  check?: true;
   routineRunId: string | null;
   automationRunId?: string;
   createdAt?: number;

@@ -437,12 +437,14 @@ function settle(projectId: string, t: ProjectTask, result: Outcome): void {
     return;
   }
   // (a worker that already commented since it started has said its piece; the answer isn't repeated. The Brain's
-  // completion notes don't count, unless the Brain is the one answering)
+  // completion notes don't count, unless the Brain is the one answering; nor does what an automation said)
   const by = workerRef(w);
   const commented =
     by === 'brain'
       ? brainCommented(t)
-      : (t.comments || []).some((c) => c.by !== 'you' && c.by !== 'brain' && c.at >= w.startedAt);
+      : (t.comments || []).some(
+          (c) => c.by !== 'you' && c.by !== 'brain' && !c.by.startsWith('automation:') && c.at >= w.startedAt,
+        );
   if (result.state === 'blocked') {
     const reason = result.summary;
     // (the reason comes from the completion check, so the Brain signs it)

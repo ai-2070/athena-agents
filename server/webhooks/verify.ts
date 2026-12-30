@@ -278,3 +278,17 @@ export function readable(body: Buffer | string, contentType: string): string {
   }
   return raw;
 }
+
+/** An event matches by its name, or "name.action" when the body has an action (GitHub's issues.opened). */
+export function matchesEvent(events: readonly string[], event: string | null, body: Buffer | string): boolean {
+  if (!event) return false;
+  let action: string | null = null;
+  try {
+    const j: unknown = JSON.parse(body.toString('utf8'));
+    if (j && typeof j === 'object' && 'action' in j && typeof j.action === 'string') action = j.action;
+  } catch {
+    /* no action */
+  }
+  const names = [event, ...(action ? [`${event}.${action}`] : [])].map((n) => n.toLowerCase());
+  return events.some((e) => names.includes(e.trim().toLowerCase()));
+}

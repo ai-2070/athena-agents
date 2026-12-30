@@ -24,7 +24,7 @@ import { pickMember } from '../brain.ts';
 import { due } from '../workflows.ts';
 import { uid } from '../util.ts';
 import { causedBy, currentCause, onEvent, originOf, shortened, workingOn } from './events.ts';
-import { eventsFor, sourceOfEvent } from './webhook.ts';
+import { findEvent, sourceOfEvent } from './webhook.ts';
 import type { Cause } from './events.ts';
 import { forgetAutomation, problemsOf, refusal } from './store.ts';
 import { isAction, isCondition, scheduleOf, stepsFrom, triggerOf } from '../../shared/automations/graph.ts';
@@ -195,7 +195,7 @@ export function runNow(id: string, { input = '', eventId }: { input?: string; ev
   const wrong = problemsOf(a.graph);
   if (wrong.length) throw refusal(`It isn't ready to run: ${wrong.map((p) => p.message).join('. ')}.`);
   const kind = triggerOf(a.graph)!.kind;
-  const found = eventId ? eventsFor(id).find((e) => e.id === eventId) : undefined;
+  const found = eventId ? findEvent(id, eventId) : undefined;
   if (eventId && !found) throw refusal('That is no longer in the list of what happened.', 404);
   if (!found && (kind === 'trigger.event' || kind === 'trigger.webhook'))
     throw refusal('Choose something that happened to run it on.');
@@ -664,6 +664,20 @@ async function act(ctx: Run, s: AutomationAction, st: AutomationStepRun): Promis
 }
 
 // ---------- schedules ----------
+/** Why its scheduled run doesn't start this time, or null. (One that takes longer than the time between two, or waits
+ *  for your OK all night, would pile up.) */
+function notNow(a: Automation): string | null {
+  const wrong = problemsOf(a.graph);
+  if (wrong.length) return `Its steps need a look: ${wrong.map((x) => x.message).join('. ')}.`;
+  const last = automationRuns
+    .list()
+    .find((r) => r.automationId === a.id && r.trigger === 'schedule' && r.status === 'running');
+  if (!last) return null;
+  return Object.values(last.steps).some((s) => s.status === 'needs-you')
+    ? 'Its last scheduled run still waits for your OK.'
+    : 'Its last scheduled run was still going.';
+}
+
 /** Every project's schedules, not only the open one's: each runs in its own project. */
 export function checkAutomationSchedules(now = Date.now()): void {
   for (const p of listProjects())
@@ -672,14 +686,18 @@ export function checkAutomationSchedules(now = Date.now()): void {
         const s = scheduleOf(a);
         if (!due(s, now)) continue;
         automations.save({ ...a, lastScheduledAt: now });
-        const wrong = problemsOf(a.graph);
+        const why = notNow(a);
         const opts: StartOptions = { trigger: 'schedule', input: s.schedule?.input || '' };
-        if (!wrong.length) start(a, opts);
-        else {
-          const why = `Its steps need a look: ${wrong.map((x) => x.message).join('. ')}.`;
-          saveRun({ ...newRun(a, opts), status: 'skipped', reason: why, finishedAt: Date.now() });
-          log('error', `Automation "${a.name}" didn't run. ${why}`);
+        if (!why) {
+          start(a, opts);
+          continue;
         }
+        // (said once, not every few minutes for as long as it lasts)
+        const before = listAutomationRuns(a.id)[0];
+        if (before?.status === 'skipped' && before.reason === why) continue;
+        saveRun({ ...newRun(a, opts), status: 'skipped', reason: why, finishedAt: Date.now() });
+        prune(a.id);
+        log('error', `Automation "${a.name}" didn't run. ${why}`);
       }
     });
 }
