@@ -139,7 +139,11 @@ const OPS_BY_TYPE: Record<FieldType, readonly AutomationOp[]> = {
 export const fieldInfo = (name: string): FieldInfo =>
   FIELDS[name] ||
   WEBHOOK_FIELDS[name] || {
-    label: isWebhookPath(name) ? name.slice('webhook.body.'.length) : name,
+    label: isWebhookPath(name)
+      ? name.slice('webhook.body.'.length)
+      : name.endsWith('.output')
+        ? "An earlier step's answer"
+        : name,
     type: 'text',
   };
 /** How a field can be compared. A part of what a webhook sent may be a number, so it can be over or under one. */

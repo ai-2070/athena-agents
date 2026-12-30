@@ -164,6 +164,23 @@ describe('the list', () => {
   });
 });
 
+describe('a recipe', () => {
+  it('opens in the builder unsaved, with who does it left to choose', async () => {
+    await open();
+    expect(el.querySelector('[data-recipe="review"]')?.textContent).toContain('Choose who reviews.');
+    expect(el.querySelector('[aria-label="Use Review finished tasks"]')?.getAttribute('href')).toBe(
+      '#/automations/new/review',
+    );
+    await open('new', 'review');
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Name"]')!.value).toBe('Review finished tasks');
+    expect(card('ask')?.textContent).toContain('Needs a look');
+    expect(card('change')?.textContent).toContain('Send it back');
+    expect(sent('POST')).toEqual([]);
+    await click(button('Save'));
+    expect(sent('POST')[0].body).toMatchObject({ name: 'Review finished tasks' });
+  });
+});
+
 describe('building one', () => {
   it('adds steps from the picture, fills them in and saves', async () => {
     await open('new');

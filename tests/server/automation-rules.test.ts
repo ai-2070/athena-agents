@@ -15,6 +15,7 @@ import {
 } from '../../shared/automations/graph.ts';
 import { graphSummary, stepSubtitle, stepTitle } from '../../shared/automations/describe.ts';
 import { layoutGraph } from '../../shared/automations/layout.ts';
+import { RECIPES } from '../../shared/automations/recipes.ts';
 import { replay } from '../../shared/automations/replay.ts';
 import { boardAnswer, clauseHolds, previewRun, triggerMatches, webhookField } from '../../shared/automations/run.ts';
 import { fillText, namesIn, oneLine } from '../../shared/automations/template.ts';
@@ -318,6 +319,21 @@ describe('replay()', () => {
   });
 });
 
+describe('recipes', () => {
+  it('are complete but for who does the work, which the card says to choose', () => {
+    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(RECIPES.length);
+    for (const r of RECIPES) {
+      expect(automationGraph.parse(r.graph), r.id).toEqual(r.graph);
+      const left = validateGraph(r.graph).map((p) => p.message);
+      expect(
+        left.filter((m) => !/^Choose/.test(m)),
+        r.id,
+      ).toEqual([]);
+      if (left.length) expect(r.setup, r.id).toMatch(/^Choose/);
+    }
+  });
+});
+
 describe('texts', () => {
   it('fill in names and tidy only around an empty one', () => {
     const v = { 'task.title': 'Fix login', 'task.tags': ['a', 'b'], 'post.url': '' };
@@ -335,6 +351,7 @@ describe('texts', () => {
     expect(stepTitle(g.steps[0])).toBe('Task moved');
     expect(stepSubtitle(g.steps[0])).toBe('Only if Task column is In review');
     expect(stepSubtitle(g.steps[2], names)).toBe('Reviewer: Review {{task.title}}');
+    expect(stepSubtitle(g.steps[3])).toBe("An earlier step's answer contains approved");
     expect(stepTitle({ ...g.steps[2], label: ' Review it ' })).toBe('Review it');
     expect(graphSummary(g)).toBe('Task moved → 2 questions → Ask an agent or team and 2 more');
   });

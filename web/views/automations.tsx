@@ -27,15 +27,18 @@ import { addStep, removeStep, starterGraph, stepsFrom, triggerOf } from '../../s
 import type { AddableKind } from '../../shared/automations/graph.ts';
 import type { AutomationTest } from '../../shared/automations/replay.ts';
 import type { LayoutSlot } from '../../shared/automations/layout.ts';
+import { RECIPES, recipeById } from '../../shared/automations/recipes.ts';
+import type { Recipe } from '../../shared/automations/recipes.ts';
 import { validateGraph } from '../../shared/automations/validate.ts';
 import type { Automation, AutomationGraph, AutomationListing } from '../../shared/types.ts';
 
 const NEW = 'new';
-const BLANK = (): Automation => ({
+/** One not saved yet: a trigger, or a recipe's steps. */
+const blank = (recipe?: Recipe): Automation => ({
   id: '',
-  name: 'New automation',
-  description: '',
-  graph: starterGraph(),
+  name: recipe?.name || 'New automation',
+  description: recipe?.description || '',
+  graph: recipe ? structuredClone(recipe.graph) : starterGraph(),
   enabled: false,
   cooldownMinutes: 5,
   perDay: 50,
@@ -93,7 +96,46 @@ function AutomationsList() {
           if not, move it back with their comments.
         </EmptyState>
       )}
+      <h2 className="section mt-8 mb-4">Start from a recipe</h2>
+      <ul
+        aria-label="Recipes"
+        className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3 p-0"
+      >
+        {RECIPES.map((r) => (
+          <RecipeCard key={r.id} r={r} />
+        ))}
+      </ul>
     </>
+  );
+}
+
+function RecipeCard({ r }: { r: Recipe }) {
+  const trigger = triggerOf(r.graph)!;
+  return (
+    <li data-recipe={r.id} className="flex flex-col gap-3 rounded-box border border-line p-4">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="grid size-9 flex-none place-items-center rounded-[8px] border border-line bg-panel-2 text-dim"
+        >
+          <Icon name={STEP_ICON[trigger.kind]} size={16} />
+        </span>
+        <h3 className="m-0 min-w-0 flex-1 text-[14px] font-semibold text-ink">{r.name}</h3>
+      </div>
+      <p className="m-0 text-[13px] leading-[1.45] text-dim">{r.description}</p>
+      <div className="mt-auto flex items-end justify-between gap-3">
+        <span className="hint">{r.setup || 'Ready to use'}</span>
+        <ButtonLink
+          variant="ghost"
+          size="small"
+          className="flex-none"
+          aria-label={`Use ${r.name}`}
+          href={`#/automations/${NEW}/${r.id}`}
+        >
+          Use
+        </ButtonLink>
+      </div>
+    </li>
   );
 }
 
@@ -154,9 +196,9 @@ function AutomationCard({ a }: { a: AutomationListing }) {
 }
 
 // ---------- one automation ----------
-function AutomationEditor({ id }: { id: string }) {
+function AutomationEditor({ id, recipe }: { id: string; recipe?: string }) {
   const project = useAutomationProject();
-  const [saved, setSaved] = useState<Automation | null | 'gone'>(id === NEW ? BLANK : null);
+  const [saved, setSaved] = useState<Automation | null | 'gone'>(() => (id === NEW ? blank(recipeById(recipe)) : null));
   const load = useCallback(() => {
     if (id !== NEW)
       void rpc.automations.get({ id }).then(setSaved, (e: unknown) => {
@@ -588,7 +630,7 @@ export const title = (p: string[]) => (p[0] ? 'Automation' : 'Automations');
 export const { render, unmount } = reactPage((p) =>
   p[0] ? (
     <ProjectScoped>
-      <AutomationEditor id={p[0]} />
+      <AutomationEditor id={p[0]} recipe={p[1]} />
     </ProjectScoped>
   ) : (
     <AutomationsList />

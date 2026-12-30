@@ -1,6 +1,6 @@
 # Automations for Athena: "when this happens, check that, then do this"
 
-_Plan, 2026-12-30. Nothing here is built yet._
+_Plan, 2026-12-30. Built the same day: see Built, at the end._
 
 **Goal:** automations like those in our other dashboard (one trigger, yes/no conditions, actions, on a canvas), about Athena's own work instead of customers.
 
@@ -37,4 +37,15 @@ _Plan, 2026-12-30. Nothing here is built yet._
 
 - **Code:** both projects have the same owner, so files are ported where they fit, not rewritten.
 - **The Brain** may switch automations on and off.
-- **Releases:** steps 1–6 first, then 7–8 (webhook triggers, Brain tools, recipes). Not answered yet, so this is the default.
+- **Releases:** all 8 steps in one pull request.
+
+## Built
+
+- **Shared rules** (`shared/automations/`): `graph.ts` (steps and builder edits), `validate.ts`, `layout.ts`, `template.ts` (`{{names}}`), `run.ts` (what starts it, what each question answers, and a test's walk), `replay.ts` (the log gone over), `recipes.ts`. No zod here: the page uses them. The shape is checked in `shared/api/automations.ts`.
+- **Events** (`server/automations/events.ts`): tasks, posts and routine runs call `happened()` where they are saved. The log keeps 200 per project, for 30 days, with long texts cut.
+- **Chains:** a run remembers how many automations led to it (`depth`), and what it changes carries that on. An event 3 deep starts nothing.
+- **Engine** (`server/automations/engine.ts`): one step at a time, each saved as it goes. At most 3 runs of one automation at once; a run that waits for your OK gives its place to the next. 50 runs are kept, and 20 that were held back.
+- **Testing** (`server/automations/tryout.ts`): `POST /automation-test`, on the steps as they are on the page. Testing the saved steps notes their code (`tested`), which is what lets the Brain switch them on.
+- **Webhooks:** a webhook has a `routineId` or an `automationId`. What was sent stays with its delivery, never in the log of events, so removing it there removes it from tests too. Its values reach agents fenced as data.
+- **The Brain** (`server/automations/brain.ts`): one tool, `automation`. How a graph is written is a look-up, not part of every prompt. Out of reach in private conversations, like the board.
+- **Not done:** moving steps by drag and drop, several triggers in one automation, and a loop over a list.
