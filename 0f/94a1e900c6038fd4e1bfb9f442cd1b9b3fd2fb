@@ -1,0 +1,41 @@
+shared/automations/run.ts
+  s_5f7904af36e0da::t_d7f562c8be50dd 1-196
+shared/automations/events.ts
+  s_5f7904af36e0da::t_52527eb5d67f2d 1-148
+shared/automations/graph.ts
+  s_5f7904af36e0da::t_d7f562c8be50dd 187,236-238
+  s_5f7904af36e0da::t_52527eb5d67f2d 1-186,188-235,239-245
+shared/types.ts
+  s_5f7904af36e0da::t_52527eb5d67f2d 647-787,789-802
+  s_5f7904af36e0da::t_d7f562c8be50dd 788
+shared/automations/validate.ts
+  s_5f7904af36e0da::t_d7f562c8be50dd 1-255
+shared/automations/template.ts
+  s_5f7904af36e0da::t_52527eb5d67f2d 1-40
+shared/api/automations.ts
+  s_5f7904af36e0da::t_3e0a945a601ce5 1-128
+tests/server/automation-rules.test.ts
+  s_5f7904af36e0da::t_3e0a945a601ce5 1-315
+shared/automations/describe.ts
+  s_5f7904af36e0da::t_0f049178bb4a35 122
+  s_5f7904af36e0da::t_d7f562c8be50dd 1-58,60-69,71-91,93-121,123-146
+  s_5f7904af36e0da::t_3e0a945a601ce5 59,70,92
+shared/automations/layout.ts
+  s_5f7904af36e0da::t_d7f562c8be50dd 1-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0f94a1e900c6038fd4e1bfb9f442cd1b9b3fd2fb",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
