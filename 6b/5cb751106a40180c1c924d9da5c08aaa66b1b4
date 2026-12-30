@@ -1,0 +1,49 @@
+web/automations/start.tsx
+  s_5f7904af36e0da::t_dd388b82ea4ea0 1-122
+tests/web/automations-page.test.tsx
+  s_5f7904af36e0da::t_344d9dfbaf7978 148,203
+  s_5f7904af36e0da::t_3c93f4dc1ea495 1-90,92-145,147,149-202,204-253
+  s_5f7904af36e0da::t_a02156fd5050b8 91,146
+web/automations/look.ts
+  s_5f7904af36e0da::t_9b3f813c2818b6 1-48
+web/app.ts
+  s_5f7904af36e0da::t_dd388b82ea4ea0 40,107
+web/automations/canvas.tsx
+  s_5f7904af36e0da::t_dd388b82ea4ea0 81-83,321-323
+  s_5f7904af36e0da::t_9b3f813c2818b6 1-18,22-60,63-80,84-91,93-101,103-140,159-313,315-320,324-343
+  s_5f7904af36e0da::t_bea1c70b70e5f8 21,141-158,314
+  s_5f7904af36e0da::t_ddcfe781952d62 19-20,61-62,92,102
+web/automations/stepform.tsx
+  s_5f7904af36e0da::t_dd388b82ea4ea0 11-19,28,45,106-108,142-147,167-169,190-196,255-260,269-280,316-322,379-383,388-394,413-419,422-426,441-449
+  s_5f7904af36e0da::t_9b3f813c2818b6 1-10,20-24,26-27,29-44,46-105,109-141,148-166,170-189,197-216,218-254,261-268,281-315,323-378,384-387,395-412,420-421,427-440,450-451
+  s_5f7904af36e0da::t_3c93f4dc1ea495 25,217
+web/automations/fields.tsx
+  s_5f7904af36e0da::t_9b3f813c2818b6 1-30,34-141,151,161-218,223-255,260-262,266-277,282-310,314-323
+  s_5f7904af36e0da::t_dd388b82ea4ea0 31-33,142-150,152-160,219-222,256-259,263-265,278-281,311-313
+web/automations/outline.tsx
+  s_5f7904af36e0da::t_9b3f813c2818b6 1-78
+web/automations/project.ts
+  s_5f7904af36e0da::t_9b3f813c2818b6 1-49
+web/automations/runs.tsx
+  s_5f7904af36e0da::t_dd388b82ea4ea0 1-188
+web/schedule.tsx
+  s_5f7904af36e0da::t_dd388b82ea4ea0 1,28,33,39-46,57,64,111
+web/views/automations.tsx
+  s_5f7904af36e0da::t_dd388b82ea4ea0 1-534
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6b5cb751106a40180c1c924d9da5c08aaa66b1b4",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
