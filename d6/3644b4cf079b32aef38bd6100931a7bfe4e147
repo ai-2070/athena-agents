@@ -1,0 +1,36 @@
+tests/server/social-posting.test.ts
+  s_60e7ad2658fc27::t_030fc4ca1fd412 132
+server/engines/index.ts
+  s_60e7ad2658fc27::t_e193e588f37f28 55,407,510,801-802,819,835
+tests/server/teamwork.test.ts
+  s_60e7ad2658fc27::t_4a881e298814ef 144
+  s_60e7ad2658fc27::t_38ae01421016a2 37,39,113-140,143,145-193,437,464,495-496
+  s_60e7ad2658fc27::t_caf990ba82d442 38,141-142
+server/automations/events.ts
+  s_60e7ad2658fc27::t_e193e588f37f28 7,15,42,48-54
+shared/types.ts
+  s_60e7ad2658fc27::t_e193e588f37f28 385,467-468,673-679
+  s_60e7ad2658fc27::t_94f89959e8fb58 680-681
+server/teams.ts
+  s_60e7ad2658fc27::t_3e38c1db626167 312-316
+  s_60e7ad2658fc27::t_e193e588f37f28 53,149-150,286,296-301,304-311,317-323,333,337,601,746-753,947-951,979-983,1022,1053-1057,1141,1385,1679-1681
+  s_60e7ad2658fc27::t_38ae01421016a2 68
+docs/internal/plans/AUTOMATIONS_2026-12-30.md
+  s_60e7ad2658fc27::t_83d40ee69af2ac 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d63644b4cf079b32aef38bd6100931a7bfe4e147",
+  "prompts": {},
+  "sessions": {
+    "s_60e7ad2658fc27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99f95ec7-d3e7-443e-9acf-7be399ef03d4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
