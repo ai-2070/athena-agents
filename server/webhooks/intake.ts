@@ -152,6 +152,14 @@ export async function receive(req: Incoming): Promise<Reply> {
   return withProject(found.project, () => receiveIn(found.webhookId, req));
 }
 
+// Several can come in the same millisecond, and their time is all that orders them: each is a little after the last.
+let latest = 0;
+function arrivedAt(now: number): number {
+  // (not when the clock was set back: then it is simply what the clock says)
+  latest = now <= latest && now > latest - 1000 ? latest + 1 : now;
+  return latest;
+}
+
 /** Answers a request for one webhook (its address already matched, or a test from the page). */
 export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply> {
   const h = webhooks.get(webhookId);
@@ -160,7 +168,7 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
   const delivery: WebhookDelivery = {
     id: uid('wd'),
     webhookId: h.id,
-    receivedAt: now,
+    receivedAt: arrivedAt(now),
     status: 'refused',
     reason: null,
     event: null,

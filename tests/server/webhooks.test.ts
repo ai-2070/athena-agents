@@ -444,6 +444,15 @@ describe('a webhook', () => {
     edges: steps.map((s, i) => ({ from: i ? steps[i - 1].id : 'trigger', to: s.id })),
   });
 
+  it('keeps deliveries in the order they came, also in the same millisecond', async () => {
+    const r = saveRoutine({ name: 'Ordered', text: `@${agent('Orderly').name} go`, enabled: false });
+    const made = await hooks.createWebhook({ routineId: r.id, verify: { preset: 'none' } });
+    const now = Date.now();
+    const sent = Array.from({ length: 12 }, (_, i) => String(i));
+    for (const n of sent) await receive({ token: tokenOf(made.address), body: Buffer.from(n), headers: {}, now });
+    expect(deliveriesOf(made.webhook.id).map((d) => d.body)).toEqual(sent.toReversed());
+  });
+
   it('takes more while runs wait for your OK: those are not at work', async () => {
     const graph = askGraph({ id: 'approval', kind: 'action.approval', config: { message: 'OK?' } });
     const a = saveAutomation({ name: 'Waits', graph, enabled: true });
