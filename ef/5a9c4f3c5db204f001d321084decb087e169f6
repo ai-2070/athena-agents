@@ -1,0 +1,40 @@
+web/automations/stepform.tsx
+  s_60e7ad2658fc27::t_b996bcb7a9933b 2,116-140,177
+shared/types.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 688-689
+tests/web/automations-page.test.tsx
+  s_60e7ad2658fc27::t_b996bcb7a9933b 211-225
+shared/automations/events.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 125,132
+shared/automations/describe.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 72
+server/automations/brain.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 75
+shared/api/automations.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 36
+shared/automations/recipes.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 64
+shared/automations/run.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 6,43,45,49-53,151,154-155
+shared/automations/validate.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 19,167-172,215,237
+tests/server/automation-rules.test.ts
+  s_60e7ad2658fc27::t_b996bcb7a9933b 20-27,221-225,257-260,353-388
+  s_60e7ad2658fc27::t_e8315f88252a44 389
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ef5a9c4f3c5db204f001d321084decb087e169f6",
+  "prompts": {},
+  "sessions": {
+    "s_60e7ad2658fc27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99f95ec7-d3e7-443e-9acf-7be399ef03d4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
