@@ -61,7 +61,7 @@ export const RECIPES: readonly Recipe[] = [
           id: 'check',
           kind: 'condition.values',
           label: 'Approved?',
-          config: checks({ field: 'ask.output', op: 'contains', value: 'APPROVED' }),
+          config: checks({ field: 'ask.output', op: 'starts_with', value: 'APPROVED' }),
         },
         { id: 'notify', kind: 'action.notify', config: { text: '{{task.title}} passed its review.' } },
         {

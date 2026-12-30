@@ -208,6 +208,21 @@ describe('building one', () => {
     expect(location.hash).toBe('#/automations/au9');
   });
 
+  it('keeps the name of a schedule when its times change after', async () => {
+    await open('new');
+    await click(card('trigger'));
+    await click(el.querySelector('[aria-label="What starts it"]'));
+    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.includes('schedule')));
+    await type(boxOf('Name on its card'), 'Morning check');
+    await type(boxOf('Words for this run'), 'hello');
+    expect(card('trigger')?.textContent).toContain('Morning check');
+    await click(button('Save'));
+    expect((sent('POST')[0].body.graph as AutomationGraph).steps[0]).toMatchObject({
+      label: 'Morning check',
+      config: { schedule: { input: 'hello' } },
+    });
+  });
+
   it('one that starts on a webhook has its webhooks beside it once it is saved', async () => {
     await open('au1');
     await click(card('trigger'));

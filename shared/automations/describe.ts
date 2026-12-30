@@ -69,7 +69,7 @@ export function stepSubtitle(s: AutomationStep, names: Names = new Map()): strin
         c.statuses.length ? list(c.statuses.map((x) => STATUS_NAMES[x])) : 'Not done yet',
         ...(c.assignee ? [`for ${whoName(c.assignee, names)}`] : []),
         ...(c.tag ? [`tagged ${c.tag}`] : []),
-        ...(c.atLeast > 1 ? [`${c.atLeast} or more`] : []),
+        ...(c.has && c.atLeast > 1 ? [`${c.atLeast} or more`] : []),
         c.from === 'this_automation' ? 'made by this automation' : 'from anyone',
       ].join(' · ');
     }

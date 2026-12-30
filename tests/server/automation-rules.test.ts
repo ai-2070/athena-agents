@@ -17,7 +17,14 @@ import { graphSummary, stepSubtitle, stepTitle } from '../../shared/automations/
 import { layoutGraph } from '../../shared/automations/layout.ts';
 import { RECIPES } from '../../shared/automations/recipes.ts';
 import { replay } from '../../shared/automations/replay.ts';
-import { boardAnswer, clauseHolds, previewRun, triggerMatches, webhookField } from '../../shared/automations/run.ts';
+import {
+  boardAnswer,
+  checksHold,
+  clauseHolds,
+  previewRun,
+  triggerMatches,
+  webhookField,
+} from '../../shared/automations/run.ts';
 import { fillText, namesIn, oneLine } from '../../shared/automations/template.ts';
 import { validateGraph } from '../../shared/automations/validate.ts';
 import type {
@@ -211,6 +218,11 @@ describe('checks', () => {
     expect(holds('contains', ['debugging'], 'bug')).toBe(false);
     expect(holds('contains', ['Bug'], 'bug')).toBe(true);
     expect(holds('not_contains', [], 'bug')).toBe(true);
+    // a tag as the board shows it, with its emoji, is the same tag
+    expect([holds('contains', ['Bug'], '🐛 Bug'), holds('not_contains', ['Bug'], '🐛 bug')]).toEqual([true, false]);
+    expect(holds('starts_with', '**Approved**: well done', 'APPROVED')).toBe(true);
+    expect(holds('starts_with', "CHANGES: this can't be approved yet", 'APPROVED')).toBe(false);
+    expect([holds('starts_with', '#12 Fix', '#12'), holds('starts_with', '', 'x')]).toEqual([true, false]);
     expect(holds('over', '120.5', '100')).toBe(true);
     expect(holds('over', null, '-5')).toBe(false);
     expect(holds('under', 'abc', '5')).toBe(false);
@@ -242,6 +254,10 @@ describe('checks', () => {
       answer: true,
     });
     expect(boardAnswer({ ...c, statuses: ['done'] }, tasks, 'au1')).toEqual({ count: 1, answer: false });
+    // the number set before "there aren't any" doesn't count, and a tag is found with its emoji
+    const any = { ...c, from: 'anywhere' as const, tag: '🐛 Bug' };
+    expect(boardAnswer({ ...any, atLeast: 5 }, tasks, 'au1')).toEqual({ count: 1, answer: false });
+    expect(boardAnswer({ ...any, atLeast: 5, has: true }, tasks, 'au1')).toEqual({ count: 1, answer: false });
   });
 });
 
@@ -331,6 +347,43 @@ describe('recipes', () => {
       ).toEqual([]);
       if (left.length) expect(r.setup, r.id).toMatch(/^Choose/);
     }
+  });
+});
+
+describe('the review recipe', () => {
+  it('sends a task back when the reviewer only mentions approving it', () => {
+    const g = RECIPES.find((r) => r.id === 'review')!.graph;
+    const check = g.steps.find((s) => s.id === 'check')!;
+    const passes = (answer: string) =>
+      check.kind === 'condition.values' && checksHold(check.config, { 'ask.output': answer });
+    expect(passes('APPROVED\nNo changes needed.')).toBe(true);
+    expect(passes("CHANGES: this can't be approved until the tests pass.")).toBe(false);
+  });
+});
+
+describe('tags', () => {
+  it('the board would refuse are said before it runs', () => {
+    const wrong = (tags: string[], addTags: string[] = ['ok']) => {
+      const make = { title: 'T', description: '', status: 'todo', priority: 'normal', assignee: '', tags };
+      return validateGraph({
+        schema: 1,
+        steps: [
+          { id: 'trigger', kind: 'trigger.manual', config: {} },
+          { id: 'make', kind: 'action.create_task', config: { ...make, onlyOneOpen: false } },
+          { id: 'tag', kind: 'action.change_task', config: { task: 'make', addTags, removeTags: [], comment: '' } },
+        ] as AutomationStep[],
+        edges: [
+          { from: 'trigger', to: 'make' },
+          { from: 'make', to: 'tag' },
+        ],
+      }).map((p) => [p.stepId, p.message]);
+    };
+    expect(wrong(['🐛 Bug', 'x'.repeat(32)])).toEqual([]);
+    expect(wrong(['x'.repeat(33)], ['a, b'])).toEqual([
+      ['make', "A tag's name can be up to 32 characters"],
+      ['tag', "A tag's name can't have a comma"],
+    ]);
+    expect(wrong(Array.from({ length: 11 }, (_, n) => `t${n}`))).toEqual([['make', 'A task can have up to 10 tags']]);
   });
 });
 

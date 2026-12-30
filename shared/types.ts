@@ -685,7 +685,8 @@ export interface AutomationEvent {
 }
 export type AutomationValue = string | number | boolean | string[] | null;
 
-export type AutomationOp = 'is' | 'is_not' | 'contains' | 'not_contains' | 'over' | 'under' | 'exists' | 'empty';
+export type AutomationOp =
+  'is' | 'is_not' | 'contains' | 'not_contains' | 'starts_with' | 'over' | 'under' | 'exists' | 'empty';
 /** One check: a field ('task.title', 'webhook.body.action', or a step's 'ask.output') against a value. */
 export interface AutomationClause {
   field: string;

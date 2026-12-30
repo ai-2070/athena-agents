@@ -1,4 +1,5 @@
 // One step's settings. Every change shows on the picture at once; Save on the page keeps it.
+import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { assigneeChoices, priorityChoices, statusChoices, STATUSES } from '../taskboard.tsx';
 import type { Choice } from '../taskboard.tsx';
@@ -112,6 +113,31 @@ export function StepForm({
   );
 }
 
+type ScheduleStep = Extract<AutomationStep, { kind: 'trigger.schedule' }>;
+/** When it runs. The editor is made once for the step, so it reads the step and how to change it as they are now: its
+ *  name may have changed since. */
+function ScheduleBox({ step, set }: { step: ScheduleStep; set: (s: AutomationStep) => void }) {
+  const now = useRef({ step, set });
+  now.current = { step, set };
+  return (
+    <DomNode
+      make={() => {
+        // (the editor changes its own copy in place)
+        const item = { schedule: structuredClone(step.config.schedule) };
+        const changed = () =>
+          now.current.set({ ...now.current.step, config: { schedule: structuredClone(item.schedule) } });
+        return scheduleEditor(item, changed, {
+          inputLabel: 'Words for this run (optional)',
+          inputHint: 'Steps can use them as {{input}}.',
+          showToggle: false,
+          manual: false,
+        });
+      }}
+      deps={[step.id]}
+    />
+  );
+}
+
 function Settings({
   graph,
   step: s,
@@ -148,21 +174,7 @@ function Settings({
         </>
       );
     case 'trigger.schedule':
-      return (
-        <DomNode
-          make={() => {
-            // (the editor changes its own copy in place)
-            const item = { schedule: structuredClone(s.config.schedule) };
-            return scheduleEditor(item, () => set({ ...s, config: { schedule: structuredClone(item.schedule) } }), {
-              inputLabel: 'Words for this run (optional)',
-              inputHint: 'Steps can use them as {{input}}.',
-              showToggle: false,
-              manual: false,
-            });
-          }}
-          deps={[s.id]}
-        />
-      );
+      return <ScheduleBox step={s} set={set} />;
     case 'trigger.webhook':
       return (
         <ChecksEditor optional value={s.config.only} onChange={(only) => set({ ...s, config: { only } })} {...checks} />

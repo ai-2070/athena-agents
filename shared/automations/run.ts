@@ -3,6 +3,7 @@
 import { stepSubtitle } from './describe.ts';
 import type { Names } from './describe.ts';
 import { EVENTS, FIELDS, fieldInfo, isWebhookPath } from './events.ts';
+import { tagKey } from '../boardtags.ts';
 import { isCondition, isTrigger, stepsFrom, triggerOf } from './graph.ts';
 import { fillText, namesIn, oneLine, valueText } from './template.ts';
 import { textsOf } from './validate.ts';
@@ -39,11 +40,16 @@ export function clauseHolds(c: AutomationClause, value: AutomationValue | undefi
       return !same(text, want);
     case 'contains':
     case 'not_contains': {
-      // (a list has a whole word of it: the tag "bug" isn't in "debugging")
+      // (a list is of tags, and has a whole one: "bug" isn't in "debugging", but it is "🐛 Bug" as the board shows it)
       const has = Array.isArray(value)
-        ? value.some((v) => same(v, want))
+        ? value.some((v) => tagKey(v) === tagKey(want))
         : text.toLowerCase().includes(want.trim().toLowerCase());
       return c.op === 'contains' ? has : !has;
+    }
+    case 'starts_with': {
+      // (an answer may open with a mark or bold: "**APPROVED**: …")
+      const [has, start] = [text, want].map((x) => x.trim().toLowerCase());
+      return has.startsWith(start) || has.replace(/^[^\p{L}\p{N}]+/u, '').startsWith(start);
     }
     case 'over':
     case 'under': {
@@ -142,10 +148,11 @@ export function boardAnswer(
     (t) =>
       (c.statuses.length ? c.statuses.includes(t.status) : t.status !== 'done') &&
       (!c.assignee || t.assignee === c.assignee) &&
-      (!c.tag || t.tags.some((x) => same(x, c.tag))) &&
+      (!c.tag.trim() || t.tags.some((x) => tagKey(x) === tagKey(c.tag))) &&
       (c.from === 'anywhere' || (!!automationId && t.automationId === automationId)),
   ).length;
-  return { count, answer: count >= Math.max(1, c.atLeast) === c.has };
+  // ("there aren't any" is about none at all, whatever number was set before)
+  return { count, answer: c.has ? count >= Math.max(1, c.atLeast) : count === 0 };
 }
 
 /** What the checks read, for the run's record: "Task column: In review". */

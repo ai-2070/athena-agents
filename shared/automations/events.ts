@@ -122,13 +122,14 @@ export const OP_NAMES: Record<AutomationOp, string> = {
   is_not: "isn't",
   contains: 'contains',
   not_contains: "doesn't contain",
+  starts_with: 'starts with',
   over: 'is over',
   under: 'is under',
   exists: 'has a value',
   empty: 'is empty',
 };
 const OPS_BY_TYPE: Record<FieldType, readonly AutomationOp[]> = {
-  text: ['contains', 'not_contains', 'is', 'is_not', 'exists', 'empty'],
+  text: ['contains', 'not_contains', 'starts_with', 'is', 'is_not', 'exists', 'empty'],
   list: ['contains', 'not_contains', 'exists', 'empty'],
   choice: ['is', 'is_not'],
   who: ['is', 'is_not', 'exists', 'empty'],

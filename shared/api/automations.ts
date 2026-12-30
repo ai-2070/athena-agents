@@ -33,7 +33,7 @@ const checks = z.strictObject({
     .array(
       z.strictObject({
         field: text(600),
-        op: z.enum(['is', 'is_not', 'contains', 'not_contains', 'over', 'under', 'exists', 'empty']),
+        op: z.enum(['is', 'is_not', 'contains', 'not_contains', 'starts_with', 'over', 'under', 'exists', 'empty']),
         value: text(2000).optional(),
       }),
     )

@@ -16,6 +16,7 @@ import {
 } from './events.ts';
 import { MAX_STEPS, isAction, isCondition, isTrigger, stepsBefore, triggerOf } from './graph.ts';
 import { namesIn } from './template.ts';
+import { TAGS_PER_TASK, splitTag, tagKey, tagNameProblem } from '../boardtags.ts';
 import type { AutomationChecks, AutomationClause, AutomationEdge, AutomationGraph, AutomationStep } from '../types.ts';
 
 export interface AutomationProblem {
@@ -163,6 +164,12 @@ export function validateGraph(g: AutomationGraph, context: AutomationContext = {
         add(s.id, "That routine isn't here any more");
     }
   };
+  // (the board's own rules, so a tag it would refuse is said here and not when it runs)
+  const tags = (s: AutomationStep, given: readonly string[]) => {
+    for (const wrong of new Set(given.map((t) => tagNameProblem(splitTag(t).name)).filter(Boolean)))
+      add(s.id, wrong.replace(/\.$/, ''));
+    if (new Set(given.map(tagKey)).size > TAGS_PER_TASK) add(s.id, `A task can have up to ${TAGS_PER_TASK} tags`);
+  };
   for (const s of g.steps) {
     const names = namesFor(g, s.id);
     const fields = new Set(names.fields);
@@ -205,6 +212,7 @@ export function validateGraph(g: AutomationGraph, context: AutomationContext = {
         break;
       case 'action.create_task': {
         if (!s.config.title.trim()) add(s.id, 'Give the task a title');
+        tags(s, s.config.tags);
         const gone = worker(s.config.assignee);
         if (gone) add(s.id, gone);
         break;
@@ -226,6 +234,7 @@ export function validateGraph(g: AutomationGraph, context: AutomationContext = {
           !c.comment.trim()
         )
           add(s.id, 'Choose what changes');
+        tags(s, c.addTags);
         const gone = worker(c.assignee || '');
         if (gone) add(s.id, gone);
         break;
