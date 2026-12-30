@@ -1,0 +1,37 @@
+docs/guide.md
+  s_5f7904af36e0da::t_87f98a995cb063 15,331,333,335-358,372,374,387,401,420,615,623,633,639,641
+README.md
+  s_5f7904af36e0da::t_87f98a995cb063 155,160
+tests/web/automations-page.test.tsx
+  s_5f7904af36e0da::t_2214025daef510 167-183
+tests/server/automation-rules.test.ts
+  s_5f7904af36e0da::t_2214025daef510 18,322-333
+  s_5f7904af36e0da::t_8429459d3761e0 334-336,354
+AGENTS.md
+  s_5f7904af36e0da::t_87f98a995cb063 54-55
+web/views/automations.tsx
+  s_5f7904af36e0da::t_2214025daef510 30-31,36-37,39-41,99-107,112-141,199,201,633
+shared/automations/recipes.ts
+  s_5f7904af36e0da::t_2214025daef510 1-217,219-221,223-287
+  s_5f7904af36e0da::t_87f98a995cb063 218,222
+docs/internal/plans/AUTOMATIONS_2026-12-30.md
+  s_5f7904af36e0da::t_87f98a995cb063 3,40-51
+shared/automations/events.ts
+  s_5f7904af36e0da::t_bdae4273f61572 142-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f07909861d11aa85cca11539ab3ced6bc6a9f10d",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "unknown"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
