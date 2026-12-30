@@ -1,0 +1,36 @@
+server/taskboard.ts
+  s_5f7904af36e0da::t_cb888a3138913f 66-73,78-86,97,812-814
+  s_5f7904af36e0da::t_d9c4ae20db7549 4,6,30,58-60,64-65,74-77,87-96,98-120,161,285-291,316,319,331,362-364,366,811,815,858-863
+  s_5f7904af36e0da::t_bad797e9267165 864
+server/store.ts
+  s_5f7904af36e0da::t_d9c4ae20db7549 26-27,458-463
+server/routines.ts
+  s_5f7904af36e0da::t_cb888a3138913f 14,176-177,185,204,273-289
+server/automations/events.ts
+  s_5f7904af36e0da::t_d9c4ae20db7549 1-88
+server/social.ts
+  s_5f7904af36e0da::t_cb888a3138913f 22-23,888-890
+  s_5f7904af36e0da::t_d9c4ae20db7549 665-688,698,701-702,813-815
+tests/server/automation-events.test.ts
+  s_5f7904af36e0da::t_cb888a3138913f 1-21,23,26-153,155-187
+  s_5f7904af36e0da::t_6b6099ee49d10c 22,24-25,154
+shared/types.ts
+  s_5f7904af36e0da::t_d9c4ae20db7549 633-634,805-861,2463,2465-2466,2481-2490
+  s_5f7904af36e0da::t_04b7cfe9d60570 2491
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d4d37c2885945bd1f8ae75a4a3ae268f5eb68e81",
+  "prompts": {},
+  "sessions": {
+    "s_5f7904af36e0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e144fa79-9925-4f8e-885b-db485fb30c26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
