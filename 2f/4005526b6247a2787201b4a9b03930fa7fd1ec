@@ -1,0 +1,21 @@
+tests/server/webhooks.test.ts
+  s_60e7ad2658fc27::t_501a339c82a5f3 447-455
+server/webhooks/intake.ts
+  s_60e7ad2658fc27::t_ded9e748b8d210 155-162,171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2f4005526b6247a2787201b4a9b03930fa7fd1ec",
+  "prompts": {},
+  "sessions": {
+    "s_60e7ad2658fc27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99f95ec7-d3e7-443e-9acf-7be399ef03d4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LZL0 <12474488+LZL0@users.noreply.github.com>"
+    }
+  }
+}
