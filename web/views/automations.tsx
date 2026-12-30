@@ -10,6 +10,7 @@ import type { AutomationProject } from '../automations/project.ts';
 import { RunList, RunSteps, useRun, useRuns } from '../automations/runs.tsx';
 import { StartPanel } from '../automations/start.tsx';
 import type { StartWith } from '../automations/start.tsx';
+import { TestResult } from '../automations/test.tsx';
 import { StepForm } from '../automations/stepform.tsx';
 import { rpc } from '../client/rpc.ts';
 import { ago, attempt, confirmBox, navigate, toast } from '../core.ts';
@@ -23,6 +24,7 @@ import { Plate } from '../ui/surface.tsx';
 import { STEP_ICON, graphSummary, stepTitle } from '../../shared/automations/describe.ts';
 import { addStep, removeStep, starterGraph, stepsFrom, triggerOf } from '../../shared/automations/graph.ts';
 import type { AddableKind } from '../../shared/automations/graph.ts';
+import type { AutomationTest } from '../../shared/automations/replay.ts';
 import type { LayoutSlot } from '../../shared/automations/layout.ts';
 import { validateGraph } from '../../shared/automations/validate.ts';
 import type { Automation, AutomationGraph, AutomationListing } from '../../shared/types.ts';
@@ -177,7 +179,7 @@ function AutomationEditor({ id }: { id: string }) {
 
 type Panel = 'steps' | 'runs' | 'settings';
 /** What is open in the side panel, over its tabs. */
-type Open = { step: string } | { slot: LayoutSlot } | { run: string } | 'start' | null;
+type Open = { step: string } | { slot: LayoutSlot } | { run: string } | { test: AutomationTest } | 'start' | null;
 
 interface Draft {
   name: string;
@@ -224,9 +226,12 @@ function Editor({
   const [panel, setPanel] = useState<Panel>('steps');
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
+  // what happened that you test or run it on: kept while you go back and forth
+  const [picked, setPicked] = useState('');
   const runs = useRuns(id);
   const runId = open && typeof open === 'object' && 'run' in open ? open.run : null;
   const run = useRun(runId);
+  const test = open && typeof open === 'object' && 'test' in open ? open.test : null;
   const problems = useMemo(() => validateGraph(graph, project.context), [graph, project.context]);
   const wrong = new Set(problems.flatMap((p) => (p.stepId ? [p.stepId] : [])));
   const edit = (g: AutomationGraph) => setDraft((d) => ({ ...d, graph: g }));
@@ -265,6 +270,24 @@ function Editor({
     );
     setBusy(false);
     if (r) (setPanel('runs'), setOpen({ run: r.id }));
+  };
+  // (the steps as they are on the page, saved or not)
+  const tryOut = async (eventId: string, input = '') => {
+    setBusy(true);
+    const { name, cooldownMinutes, perDay } = draft;
+    const found = await attempt(() =>
+      rpc.automations.test({
+        ...(isNew ? {} : { id }),
+        name,
+        graph,
+        cooldownMinutes,
+        perDay,
+        input,
+        ...(eventId ? { eventId } : {}),
+      }),
+    );
+    setBusy(false);
+    if (found) setOpen({ test: found });
   };
   const remove = async () => {
     const ok = await confirmBox(`Delete the automation "${saved.name}"? The tasks and posts it made stay.`, {
@@ -306,10 +329,15 @@ function Editor({
   const cantSwitchOn = problems.length ? 'Fix what needs a look first' : undefined;
   // a run is drawn with the steps it had then
   const shown = run?.graph || graph;
-  const back = (label: string, to: Panel, title: ReactNode, body: ReactNode) => (
+  const back = (label: string, to: Panel | 'start', title: ReactNode, body: ReactNode) => (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
-        <Button type="button" variant="ghost" size="tiny" onClick={() => (setPanel(to), setOpen(null))}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="tiny"
+          onClick={() => (to === 'start' ? setOpen(to) : (setPanel(to), setOpen(null)))}
+        >
           <Icon name="arrow-left" size={12} />
           {label}
         </Button>
@@ -346,7 +374,7 @@ function Editor({
           {dirty && !isNew ? <span className="text-[12.5px] text-faint">Unsaved changes</span> : null}
           <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen('start')}>
             <Icon name="play" size={14} />
-            Run
+            Test or run
           </Button>
           <Button
             type="button"
@@ -363,15 +391,15 @@ function Editor({
       <div className="grid h-[max(540px,calc(100dvh-210px))] grid-cols-[minmax(0,1fr)_360px] gap-4 max-lg:h-auto max-lg:grid-cols-1">
         <div className="h-full min-h-0 max-lg:h-[440px]">
           <AutomationCanvas
-            key={run ? run.id : 'draft'}
+            key={run ? run.id : test?.preview ? 'test' : 'draft'}
             graph={shown}
             names={project.names}
-            marks={run?.steps ?? null}
-            problems={run ? undefined : wrong}
+            marks={run?.steps ?? test?.preview?.steps ?? null}
+            problems={run || test ? undefined : wrong}
             selected={step?.id}
             adding={slot}
-            readOnly={!!run}
-            onSelect={(s) => !run && setOpen({ step: s })}
+            readOnly={!!run || !!test?.preview}
+            onSelect={(s) => !run && !test?.preview && setOpen({ step: s })}
             onAdd={(s) => setOpen({ slot: s })}
           />
         </div>
@@ -408,8 +436,29 @@ function Editor({
             back(
               'Steps',
               'steps',
-              'Run it by hand',
-              <StartPanel graph={graph} busy={busy} why={cantRun} onRun={(w) => void start(w)} />,
+              'Test or run it',
+              <StartPanel
+                graph={graph}
+                busy={busy}
+                why={cantRun}
+                cantTest={problems.length ? 'Fix what needs a look first.' : undefined}
+                picked={picked}
+                onPick={setPicked}
+                onRun={(w) => void start(w)}
+                onTest={(w) => void tryOut(w.event?.id || '', w.input)}
+              />,
+            )
+          ) : test ? (
+            back(
+              'Test or run',
+              'start',
+              'What it would do',
+              <TestResult
+                test={test}
+                graph={graph}
+                projectId={project.projectId}
+                onOpen={(e) => (setPicked(e), void tryOut(e))}
+              />,
             )
           ) : (
             <Tabs<Panel>

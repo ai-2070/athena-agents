@@ -9,13 +9,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { automationRunDone } from '../../server/automations/engine.ts';
 import { cleanAutomation } from '../../server/automations/clean.ts';
 import * as backup from '../../server/backup.ts';
+import { graphCode } from '../../server/automations/store.ts';
 import { asText } from '../../server/history.ts';
 import { newAgent } from '../../server/library.ts';
 import { createProject } from '../../server/projects.ts';
 import * as sync from '../../server/projectsync.ts';
 import { handleRpc } from '../../server/rpc.ts';
-import { activeProject, automations, setActiveProject } from '../../server/store.ts';
+import { activeProject, agents, automationRuns, automations, chats, setActiveProject } from '../../server/store.ts';
+import { happened } from '../../server/automations/events.ts';
 import { addStep, starterGraph } from '../../shared/automations/graph.ts';
+import type { AutomationTest } from '../../shared/automations/replay.ts';
 import type {
   Automation,
   AutomationGraph,
@@ -45,6 +48,24 @@ async function send<T = { error?: string }>(method: string, p: string, body?: un
   return { status: r.status, json: (await r.json()) as T };
 }
 
+/** Asks an agent about each task that moves to In review. */
+function asks(agentId: string, instruction: string): AutomationGraph {
+  return {
+    schema: 1,
+    steps: [
+      {
+        id: 'trigger',
+        kind: 'trigger.event',
+        config: {
+          events: ['task_moved'],
+          only: { join: 'all', clauses: [{ field: 'task.status', op: 'is', value: 'in_review' }] },
+        },
+      },
+      { id: 'ask', kind: 'action.ask', config: { who: `agent:${agentId}`, instruction } },
+    ],
+    edges: [{ from: 'trigger', to: 'ask' }],
+  };
+}
 /** Run by hand: says hello. */
 function hello(text = 'Hello'): AutomationGraph {
   const g: AutomationGraph = { ...starterGraph(), steps: [{ id: 'trigger', kind: 'trigger.manual', config: {} }] };
@@ -53,6 +74,57 @@ function hello(text = 'Hello'): AutomationGraph {
   return r.graph;
 }
 const folder = (name: string) => path.join(os.tmpdir(), `athena-automations-${process.pid}-${name}`);
+
+describe('testing one', () => {
+  it('shows what it would do without doing it, on one thing or on the log, and notes which steps were tested', async () => {
+    const agent = newAgent({ name: 'Reviewer' });
+    const move = (id: string, status: string) =>
+      happened({
+        type: 'task_moved',
+        by: 'you',
+        depth: 0,
+        subject: { kind: 'task', id, title: `#1 ${id}` },
+        fields: { 'task.title': id, 'task.status': status },
+      });
+    const event = move('login', 'in_review');
+    move('logout', 'todo');
+    const made = automations.save({
+      name: 'Reviews',
+      description: '',
+      graph: asks(agent.id, 'Review {{task.title}}'),
+      enabled: false,
+      cooldownMinutes: 5,
+      perDay: 50,
+    });
+    const test = (body: object) => send<AutomationTest>('POST', '/automation-test', body);
+    // other steps than the saved ones: the saved ones aren't tested by that
+    const draft = await test({
+      id: made.id,
+      graph: asks(agent.id, 'Look at {{task.title}}'),
+      eventId: event.id,
+    });
+    expect(draft.json.preview).toMatchObject({ starts: true, steps: { ask: { note: 'Reviewer: Look at login' } } });
+    expect(automations.get(made.id)?.tested).toBeUndefined();
+    const all = await test({ id: made.id });
+    expect(all.json).toMatchObject({
+      event: null,
+      preview: null,
+      replay: { events: 2, turnedDown: 1, starts: [{ eventId: event.id, title: '#1 login', would: 1 }] },
+    });
+    expect(automations.get(made.id)?.tested).toBe(graphCode(made.graph));
+    expect((await test({ graph: hello() })).json.preview?.steps.notify).toEqual({ status: 'would', note: 'Hello' });
+    expect((await test({ graph: asks('nobody', 'Hi') })).json).toEqual({
+      error: expect.stringMatching(/^It isn't ready to test: /),
+    });
+    expect((await test({ id: made.id, eventId: 'gone' })).status).toBe(404);
+    expect((await test({ id: 'gone' })).status).toBe(404);
+    // nothing ran, and nobody was asked
+    expect(automationRuns.list().filter((r) => r.automationId === made.id)).toEqual([]);
+    expect(chats.list(agent.id)).toEqual([]);
+    automations.remove(made.id);
+    agents.remove(agent.id);
+  });
+});
 
 describe('automations over oRPC', () => {
   it('are made off, refuse to go on half done, run, and are deleted with their runs', async () => {

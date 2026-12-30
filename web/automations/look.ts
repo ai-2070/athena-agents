@@ -16,6 +16,7 @@ export interface StepMark {
 
 const STEP_LOOK: Record<StepMark['status'], Look> = {
   matched: { label: 'Started it', tone: 'ok', icon: 'circle-check' },
+  starts: { label: 'Would start', tone: 'ok', icon: 'circle-check' },
   yes: { label: 'Yes', tone: 'ok', icon: 'circle-check' },
   no: { label: 'No', tone: 'dim', icon: 'minus' },
   running: { label: 'Working', tone: 'info', icon: 'circle-half' },

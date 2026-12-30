@@ -5,6 +5,7 @@ import { automationRuns, automations as store } from '../store.ts';
 import { deleteAutomation, listAutomationRuns, runNow, stopAutomationRun } from '../automations/engine.ts';
 import { recentEvents } from '../automations/events.ts';
 import { listAutomations, saveAutomation } from '../automations/store.ts';
+import { testAutomation } from '../automations/tryout.ts';
 import { refuse } from './refuse.ts';
 
 const os = implement(contract);
@@ -17,6 +18,7 @@ export const automationsRouter = os.router({
   change: os.change.handler(({ input: { id, ...patch } }) => saveAutomation(patch, id)),
   remove: os.remove.handler(({ input }) => (deleteAutomation(input.id), { ok: true as const })),
   run: os.run.handler(({ input: { id, ...how } }) => runNow(id, how)),
+  test: os.test.handler(({ input }) => testAutomation(input)),
   events: os.events.handler(() => recentEvents().reverse()),
   runs: {
     list: os.runs.list.handler(({ input }) =>

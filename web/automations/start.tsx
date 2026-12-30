@@ -1,15 +1,13 @@
-// Runs an automation by hand: on something that happened lately, for one that starts when something happens, or with
-// a few words of your own.
+// Tests an automation or runs it by hand: on something that happened lately, for one that starts when something
+// happens, or with a few words of your own.
 import { useEffect, useState } from 'react';
 import { ago } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { Button } from '../ui/button.tsx';
 import { Field } from '../ui/controls.tsx';
 import { Icon } from '../ui/react.tsx';
-import { EVENTS } from '../../shared/automations/events.ts';
 import { triggerOf } from '../../shared/automations/graph.ts';
-import { triggerMatches, webhookValues } from '../../shared/automations/run.ts';
-import { valueText } from '../../shared/automations/template.ts';
+import { eventLabel, listensFor, wouldStart } from '../../shared/automations/replay.ts';
 import type { AutomationEvent, AutomationGraph } from '../../shared/types.ts';
 
 export interface StartWith {
@@ -17,31 +15,32 @@ export interface StartWith {
   input: string;
 }
 
-export const eventLabel = (e: AutomationEvent): string => (e.type === 'webhook' ? 'Webhook' : EVENTS[e.type].label);
-
-/** Whether this event would start it. */
-export function wouldStart(g: AutomationGraph, e: AutomationEvent): boolean {
-  const t = triggerOf(g);
-  const sent = e.type === 'webhook' ? webhookValues(g, valueText(e.fields['webhook.body'])) : {};
-  return !!t && triggerMatches(t, e, { ...e.fields, ...sent });
-}
-
 export function StartPanel({
   graph,
   busy,
   why,
+  cantTest,
+  picked,
+  onPick,
   onRun,
+  onTest,
 }: {
   graph: AutomationGraph;
   busy: boolean;
   /** Why it can't run now. */
   why?: string;
+  /** Why it can't even be tested. */
+  cantTest?: string;
+  /** What happened that it is tested or run on, by id. */
+  picked: string;
+  onPick: (eventId: string) => void;
   onRun: (w: StartWith) => void;
+  /** event null: on nothing in particular, or on all that happened. */
+  onTest: (w: StartWith) => void;
 }) {
   const t = triggerOf(graph);
   const byEvent = t?.kind === 'trigger.event' || t?.kind === 'trigger.webhook';
   const [events, setEvents] = useState<AutomationEvent[] | null>(null);
-  const [picked, setPicked] = useState('');
   const [input, setInput] = useState('');
   useEffect(() => {
     if (!byEvent) return;
@@ -53,11 +52,7 @@ export function StartPanel({
     return () => void (live = false);
   }, [byEvent]);
   // (what could start it; what only its checks turn down stays in the list, to see that they do)
-  const fitting = (events || []).filter((e) =>
-    t?.kind === 'trigger.webhook'
-      ? e.type === 'webhook'
-      : t?.kind === 'trigger.event' && e.type !== 'webhook' && t.config.events.includes(e.type),
-  );
+  const fitting = (events || []).filter((e) => listensFor(graph, e));
   const event = fitting.find((e) => e.id === picked) || null;
   const ready = !byEvent || !!event;
   return (
@@ -78,7 +73,7 @@ export function StartPanel({
                 role="radio"
                 aria-checked={e.id === picked}
                 data-event={e.id}
-                onClick={() => setPicked(e.id)}
+                onClick={() => onPick(e.id)}
                 className={`flex w-full cursor-pointer flex-col gap-0.5 rounded-ctl border px-2.5 py-2 text-left transition-colors focus-visible:border-accent focus-visible:outline-none ${e.id === picked ? 'border-accent bg-accent/6' : 'border-transparent bg-transparent hover:bg-panel-2'}`}
               >
                 <span className="flex w-full items-center gap-2 text-[12px] text-dim">
@@ -107,6 +102,27 @@ export function StartPanel({
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
+          disabled={busy || !ready || !!cantTest}
+          title={cantTest}
+          onClick={() => onTest({ event, input: input.trim() })}
+        >
+          <Icon name="test-tube" size={14} />
+          Test
+        </Button>
+        {byEvent ? (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy || !fitting.length || !!cantTest}
+            title={cantTest}
+            onClick={() => onTest({ event: null, input: '' })}
+          >
+            <Icon name="history" size={14} />
+            Test on all of them
+          </Button>
+        ) : null}
+        <Button
+          type="button"
           variant="ghost"
           disabled={busy || !ready || !!why}
           title={why}
@@ -116,7 +132,9 @@ export function StartPanel({
           Run now
         </Button>
       </div>
-      <p className="hint m-0">{why || 'Run now does everything for real, also while it is switched off.'}</p>
+      <p className="hint m-0">
+        A test only shows what it would do. {why || 'Run now does everything for real, also while it is switched off.'}
+      </p>
     </div>
   );
 }

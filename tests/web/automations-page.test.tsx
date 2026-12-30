@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { state } from '../../web/core.ts';
 import * as page from '../../web/views/automations.tsx';
 import { starterGraph } from '../../shared/automations/graph.ts';
+import { replay } from '../../shared/automations/replay.ts';
+import { previewRun } from '../../shared/automations/run.ts';
 import type { AppState, Automation, AutomationEvent, AutomationGraph, AutomationRun } from '../../shared/types.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,6 +55,7 @@ const moved = (id: string, title: string, status: string): AutomationEvent => ({
   subject: { kind: 'task', id: 't1', title },
   fields: { 'task.title': title, 'task.status': status },
 });
+const events = [moved('ev1', '#1 Fix login', 'in_review'), moved('ev2', '#2 Other', 'done')];
 const run: AutomationRun = {
   id: 'ar1',
   automationId: 'au1',
@@ -91,8 +94,7 @@ beforeEach(() => {
     if (url.includes('task-board-people'))
       return json({ agents: [{ id: 'a1', name: 'Reviewer' }], teams: [{ id: 't1', name: 'Crew' }] });
     if (url === '/api/routines') return json([{ id: 'r1', name: 'Tidy' }]);
-    if (url === '/api/automation-events')
-      return json([moved('ev1', '#1 Fix login', 'in_review'), moved('ev2', '#2 Other', 'done')]);
+    if (url === '/api/automation-events') return json(events);
     if (url === '/api/automation-runs/ar1') return json(run);
     if (url.startsWith('/api/automation-runs'))
       return json([
@@ -104,6 +106,16 @@ beforeEach(() => {
         { ...saved, enabled, lastRun: listed, problems: 0 },
         { ...saved, id: 'au2', name: 'Broken', lastRun: null, problems: 2 },
       ]);
+    if (url === '/api/automation-test') {
+      const event = events.find((e) => e.id === body.eventId) || null;
+      const a = { ...saved, ...body, id: 'au1' } as Automation;
+      const names = new Map([['agent:a1', 'Reviewer']]);
+      return json({
+        event,
+        preview: event && previewRun(a.graph, event, { names }),
+        replay: event ? null : replay(a, events, { names }),
+      });
+    }
     if (url === '/api/automations/au1/run') return json(run);
     if (url === '/api/automations' && method === 'POST') return json({ ...saved, ...body, id: 'au9' });
     if (url === '/api/automations/au1') return json({ ...saved, enabled, ...body });
@@ -223,15 +235,49 @@ describe('runs', () => {
     expect(el.querySelector('[data-slot]')).not.toBeNull();
   });
 
-  it('Run asks what to run it on, and says what its checks would turn down', async () => {
+  it('Test or run asks what to run it on, and says what its checks would turn down', async () => {
     await open('au1');
-    await click(button('Run'));
+    await click(button('Test or run'));
     expect(button('Run now').disabled).toBe(true);
     expect(el.querySelector('[data-event="ev2"]')?.textContent).toContain('Its checks would turn this down.');
     await click(el.querySelector('[data-event="ev1"]'));
     await click(button('Run now'));
     expect(sent('POST')).toMatchObject([{ url: '/api/automations/au1/run', body: { eventId: 'ev1' } }]);
     expect(el.textContent).toContain('What it did');
+  });
+});
+
+describe('a test', () => {
+  it('shows what it would do on the steps as they are on the page, and changes nothing', async () => {
+    await open('au1');
+    await click(button('Test or run'));
+    await click(el.querySelector('[data-event="ev1"]'));
+    await click(button('Test'));
+    expect(sent('POST')).toMatchObject([
+      { url: '/api/automation-test', body: { id: 'au1', eventId: 'ev1', graph: review } },
+    ]);
+    expect(el.textContent).toContain('It would start');
+    expect(el.querySelector('[data-step-run="ask"]')?.textContent).toContain('Reviewer: Review #1 Fix login');
+    expect(card('ask')?.textContent).toContain('Would run');
+    expect(card('notify')?.textContent).toContain('Might run');
+    expect(el.querySelector('[data-slot]')).toBeNull();
+    await click(button('Test or run', el.querySelector('h2')!.parentElement!));
+    expect(el.querySelector('[data-event="ev1"]')?.getAttribute('aria-checked')).toBe('true');
+    await click(el.querySelector('[data-event="ev2"]'));
+    await click(button('Test'));
+    expect(el.textContent).toContain("It wouldn't start");
+    expect(el.textContent).toContain('Task column: Done');
+  });
+
+  it('goes over all that happened, and opens one of the starts', async () => {
+    await open('au1');
+    await click(button('Test or run'));
+    await click(button('Test on all of them'));
+    expect(el.textContent).toContain('It would have started once.');
+    expect(el.textContent).toContain('its checks turned down 1');
+    expect(el.querySelector('[data-step-count="notify"]')?.textContent).toContain('maybe once');
+    await click(el.querySelector('[data-replay="ev1"]'));
+    expect(card('trigger')?.textContent).toContain('Would start');
   });
 });
 

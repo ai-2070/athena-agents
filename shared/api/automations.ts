@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { schedule } from './schedule.ts';
 import { BOARD_PRIORITIES, BOARD_STATUSES } from './taskboard.ts';
 import { EVENT_TYPES } from '../automations/events.ts';
+import type { AutomationTest } from '../automations/replay.ts';
 import type {
   Automation,
   AutomationEvent,
@@ -177,6 +178,22 @@ export const automations = {
     .meta(openapi({ method: 'POST', path: '/automations/{id}/run' }))
     .input(one.extend({ input: text().optional(), eventId: z.string().optional() }))
     .output(type<AutomationRun>()),
+  /** What it would do, without doing it. id: the saved one; graph: these steps instead of the saved ones. On one thing
+   *  that happened (eventId), or on all of the log. */
+  test: oc
+    .meta(openapi({ method: 'POST', path: '/automation-test' }))
+    .input(
+      z.object({
+        id: z.string().optional(),
+        name: fields.name,
+        graph: fields.graph,
+        cooldownMinutes: fields.cooldownMinutes,
+        perDay: fields.perDay,
+        eventId: z.string().optional(),
+        input: text().optional(),
+      }),
+    )
+    .output(type<AutomationTest>()),
   /** What happened lately in the project, newest first: to run or test one on. */
   events: oc.meta(openapi({ method: 'GET', path: '/automation-events' })).output(type<AutomationEvent[]>()),
   runs: {

@@ -15,6 +15,7 @@ import {
 } from '../../shared/automations/graph.ts';
 import { graphSummary, stepSubtitle, stepTitle } from '../../shared/automations/describe.ts';
 import { layoutGraph } from '../../shared/automations/layout.ts';
+import { replay } from '../../shared/automations/replay.ts';
 import { boardAnswer, clauseHolds, previewRun, triggerMatches, webhookField } from '../../shared/automations/run.ts';
 import { fillText, namesIn, oneLine } from '../../shared/automations/template.ts';
 import { validateGraph } from '../../shared/automations/validate.ts';
@@ -247,7 +248,7 @@ describe('previewRun()', () => {
   it('follows what it can know, and says what depends on an answer', () => {
     const p = previewRun(review(), moved(), {});
     expect(Object.fromEntries(Object.entries(p.steps).map(([id, s]) => [id, s.status]))).toEqual({
-      trigger: 'matched',
+      trigger: 'starts',
       check: 'yes',
       ask: 'would',
       verdict: 'depends',
@@ -262,6 +263,58 @@ describe('previewRun()', () => {
   it('does nothing for an event that would not start it', () => {
     const p = previewRun(review(), moved({ 'task.status': 'todo' }), {});
     expect([p.starts, p.actions, p.steps.ask.status]).toEqual([false, [], 'skipped']);
+    expect(p.steps.trigger.note).toBe("This wouldn't start it. Task column: To do");
+  });
+  it('writes the texts out, with a place for answers nobody gave yet', () => {
+    const g = review();
+    for (const s of g.steps) if (s.kind === 'action.change_task') s.config.comment = '';
+    const { graph, id } = addStep(g, 'change', 'action.notify');
+    for (const s of graph.steps)
+      if (s.id === id && s.kind === 'action.notify') s.config.text = '{{task.title}}: {{ask.output}}';
+    const p = previewRun(graph, moved(), { names: new Map([['agent:rev', 'Reviewer']]) });
+    expect(p.steps.ask.note).toBe('Reviewer: Review Fix login');
+    expect(p.steps[id].note).toBe('Fix login: [its answer]');
+  });
+  it('says when the task it made before is still open', () => {
+    const { graph, id } = addStep(starterGraph('trigger.manual'), 'trigger', 'action.create_task');
+    const mine = { status: 'todo' as const, assignee: '', tags: [], automationId: 'au1', stepId: id };
+    const note = (tasks: object[]) =>
+      previewRun(graph, null, { automationId: 'au1', tasks: tasks as (typeof mine)[] }).steps[id].note;
+    expect(note([mine])).toMatch(/still open/);
+    expect(note([{ ...mine, status: 'done' }])).not.toMatch(/still open/);
+    expect(note([{ ...mine, about: 't9' }])).not.toMatch(/still open/);
+  });
+});
+
+describe('replay()', () => {
+  const a = { id: 'au1', name: 'Reviews', graph: review(), cooldownMinutes: 5, perDay: 50 };
+  const at = (minutes: number, id: string, fields = {}, more: Partial<AutomationEvent> = {}): AutomationEvent => ({
+    ...moved(fields),
+    id: `e${minutes}-${id}`,
+    at: 1_800_000_000_000 + minutes * 60_000,
+    subject: { kind: 'task', id, title: id },
+    ...more,
+  });
+  it('counts what would have started, what the checks turned down and what its limits held back', () => {
+    const r = replay(a, [
+      at(0, 't1'),
+      at(2, 't1'), // too soon
+      at(3, 't2', { 'task.status': 'todo' }),
+      at(6, 't1'),
+      at(7, 't3', {}, { depth: 3 }), // three automations led to it
+      at(8, 't4', {}, { type: 'task_added' }), // it doesn't listen for this
+    ]);
+    expect(r).toMatchObject({ since: 1_800_000_000_000, events: 5, turnedDown: 1, heldBack: 2 });
+    expect(r.starts.map((s) => [s.eventId, s.would, s.maybe])).toEqual([
+      ['e6-t1', 1, 1],
+      ['e0-t1', 1, 1],
+    ]);
+    expect(r.actions).toEqual({ ask: { would: 2, maybe: 0 }, change: { would: 0, maybe: 2 } });
+  });
+  it('keeps to its limit a day', () => {
+    const r = replay({ ...a, perDay: 1 }, [at(0, 't1'), at(60, 't2'), at(25 * 60, 't3')]);
+    expect([r.starts.length, r.heldBack]).toEqual([2, 1]);
+    expect(replay(a, [])).toMatchObject({ since: null, events: 0, starts: [] });
   });
 });
 

@@ -27,11 +27,18 @@ import { causedBy, onEvent, recentEvents, shortened, workingOn } from './events.
 import type { Cause } from './events.ts';
 import { forgetAutomation, problemsOf, refusal } from './store.ts';
 import { isAction, isCondition, scheduleOf, stepsFrom, triggerOf } from '../../shared/automations/graph.ts';
-import { boardAnswer, checksHold, readWords, triggerMatches, webhookValues } from '../../shared/automations/run.ts';
+import {
+  MAX_CHAIN,
+  boardAnswer,
+  checksHold,
+  readWords,
+  triggerMatches,
+  valuesFor,
+} from '../../shared/automations/run.ts';
 import type { BoardFact } from '../../shared/automations/run.ts';
 import { fillText, namesIn, oneLine, valueText } from '../../shared/automations/template.ts';
 import type { TextValues } from '../../shared/automations/template.ts';
-import { EVENTS, isWebhookName } from '../../shared/automations/events.ts';
+import { isWebhookName } from '../../shared/automations/events.ts';
 import type {
   Automation,
   AutomationCondition,
@@ -42,8 +49,6 @@ import type {
   Autonomy,
 } from '../../shared/types.ts';
 
-/** Automations that set each other off stop here. */
-export const MAX_CHAIN = 3;
 /** Runs of one automation that work at the same time; more wait their turn. */
 const AT_ONCE = 3;
 const KEEP_RUNS = 50;
@@ -287,16 +292,7 @@ async function execute(a: Automation, run: AutomationRun, opts: StartOptions, si
   const free = event ? workingOn(event.subject.id, run.depth) : () => {};
   const key = `${activeProject().id}\n${a.id}`;
   let mine = false;
-  const values: TextValues = {
-    ...event?.fields,
-    ...(event?.type === 'webhook' ? webhookValues(a.graph, valueText(event.fields['webhook.body'])) : {}),
-    input: run.input,
-    date: new Date().toLocaleDateString(),
-    'automation.name': a.name,
-    'event.summary': event
-      ? `${event.type === 'webhook' ? 'Webhook' : EVENTS[event.type].label}: ${oneLine(event.subject.title)}`
-      : '',
-  };
+  const values: TextValues = valuesFor(a, event, run.input);
   const ctx: Run = {
     a,
     run,
@@ -377,7 +373,9 @@ export const boardFacts = (): BoardFact[] =>
     status: t.status,
     assignee: t.assignee,
     tags: t.tagList.map((g) => g.name),
-    ...(t.automation?.stepId ? { automationId: t.automation.id } : {}),
+    ...(t.automation?.stepId
+      ? { automationId: t.automation.id, stepId: t.automation.stepId, about: t.automation.about }
+      : {}),
   }));
 
 const YES_NO = /^\W*(yes|no)\b/i;

@@ -9,9 +9,10 @@ import { Pill } from '../ui/marks.tsx';
 import { DomNode, Icon, useServerEvents } from '../ui/react.tsx';
 import { stepTitle } from '../../shared/automations/describe.ts';
 import { outline } from '../../shared/automations/graph.ts';
-import type { AutomationRun, AutomationRunListing, AutomationStepRun } from '../../shared/types.ts';
+import type { AutomationGraph, AutomationRun, AutomationRunListing, AutomationStepRun } from '../../shared/types.ts';
 import { StepIcon } from './canvas.tsx';
 import { runLook, startedBy, stepLook } from './look.ts';
+import type { StepMark } from './look.ts';
 
 const LIST = 'm-0 flex list-none flex-col gap-1 p-0';
 
@@ -124,37 +125,57 @@ export function RunSteps({ run, projectId }: { run: AutomationRun; projectId: st
           {run.reason}
         </p>
       ) : null}
-      <ol aria-label="What it did" className={LIST}>
-        {outline(run.graph)
-          .filter(({ step }) => run.steps[step.id] && run.steps[step.id].status !== 'skipped')
-          .map(({ step }) => {
-            const s = run.steps[step.id];
-            const at = stepLook(s);
-            return (
-              <li key={step.id} data-step-run={step.id} className="flex gap-2.5 py-1.5">
-                <StepIcon kind={step.kind} small />
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <div className="flex min-h-7 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{stepTitle(step)}</span>
-                    <Pill tone={at.tone} className="flex-none py-0!">
-                      {at.label}
-                    </Pill>
-                  </div>
-                  {s.note && s.note !== run.reason ? (
-                    <p className="m-0 text-[12.5px] leading-normal wrap-anywhere text-dim">{s.note}</p>
-                  ) : null}
-                  {s.output ? (
-                    <div className="max-h-60 overflow-y-auto rounded-ctl border border-line bg-panel-2/50 px-3 py-2 text-[13px] leading-relaxed text-ink [&_.md>:first-child]:mt-0 [&_.md>:last-child]:mb-0">
-                      <DomNode make={() => md(s.output)} deps={[s.output]} />
-                    </div>
-                  ) : null}
-                  <StepLink link={s.link} projectId={projectId} />
-                </div>
-              </li>
-            );
-          })}
-      </ol>
+      <StepRows label="What it did" graph={run.graph} steps={run.steps} said={run.reason} projectId={projectId} />
     </div>
+  );
+}
+
+/** The steps a run or a test went through, each with what it read, decided or did. */
+export function StepRows({
+  label,
+  graph,
+  steps,
+  said,
+  projectId,
+}: {
+  label: string;
+  graph: AutomationGraph;
+  steps: Record<string, StepMark & Partial<Pick<AutomationStepRun, 'output' | 'link'>>>;
+  /** already shown above: not said again */
+  said?: string;
+  projectId: string;
+}) {
+  return (
+    <ol aria-label={label} className={LIST}>
+      {outline(graph)
+        .filter(({ step }) => steps[step.id] && steps[step.id].status !== 'skipped')
+        .map(({ step }) => {
+          const s = steps[step.id];
+          const at = stepLook(s);
+          return (
+            <li key={step.id} data-step-run={step.id} className="flex gap-2.5 py-1.5">
+              <StepIcon kind={step.kind} small />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex min-h-7 items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{stepTitle(step)}</span>
+                  <Pill tone={at.tone} className="flex-none py-0!">
+                    {at.label}
+                  </Pill>
+                </div>
+                {s.note && s.note !== said ? (
+                  <p className="m-0 text-[12.5px] leading-normal wrap-anywhere text-dim">{s.note}</p>
+                ) : null}
+                {s.output ? (
+                  <div className="max-h-60 overflow-y-auto rounded-ctl border border-line bg-panel-2/50 px-3 py-2 text-[13px] leading-relaxed text-ink [&_.md>:first-child]:mt-0 [&_.md>:last-child]:mb-0">
+                    <DomNode make={() => md(s.output || '')} deps={[s.output]} />
+                  </div>
+                ) : null}
+                <StepLink link={s.link} projectId={projectId} />
+              </div>
+            </li>
+          );
+        })}
+    </ol>
   );
 }
 
