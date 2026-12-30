@@ -1,9 +1,9 @@
-// Making, changing and removing webhooks (each starts one routine), and the webhooks settings. A signing secret Athena
+// Making, changing and removing webhooks (each starts one routine or automation), and the webhooks settings. A signing secret Athena
 // makes is shown once, in the answer that made it. The address can be shown again on request (Show address): a
 // Cloudflare address changes on each start, and the senders then need it again. Neither is ever in a listing.
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { activeProject, getSettings, routines, saveSettings } from '../store.ts';
+import { activeProject, automations, getSettings, routines, saveSettings } from '../store.ts';
 import { PORT } from '../util.ts';
 import { deliveries, deliveriesOf, hashToken, newToken, saveSecrets, secretsOf, webhooks } from './store.ts';
 import { SENDER_SECRET, signFor } from './verify.ts';
@@ -24,7 +24,9 @@ const oops = (message: string, status = 400) => Object.assign(new Error(message)
 
 export interface WebhookInput {
   name?: string;
+  /** What it starts: one of the two. */
   routineId?: string;
+  automationId?: string;
   enabled?: boolean;
   verify?: WebhookVerify;
   /** A signing secret or token from the sender ('' or missing keeps the saved one). */
@@ -64,10 +66,18 @@ const cleanEvents = (events: readonly string[]) =>
 const limit = (n: number | undefined, fallback: number, max: number) =>
   n === undefined ? fallback : Math.min(max, Math.max(1, Math.floor(n)));
 
-function routineFor(id: string) {
-  const r = routines.get(id);
+type Target = Pick<Webhook, 'routineId' | 'automationId'>;
+/** The one routine or automation a webhook starts, and its name. */
+function targetFor({ routineId, automationId }: Partial<Target>): { target: Target; name: string } {
+  if (!routineId === !automationId) throw oops('Choose the routine or the automation this webhook starts.');
+  if (automationId) {
+    const a = automations.get(automationId);
+    if (!a) throw oops('That automation is unavailable.', 404);
+    return { target: { routineId: '', automationId: a.id }, name: a.name };
+  }
+  const r = routines.get(routineId!);
   if (!r) throw oops('That routine is unavailable.', 404);
-  return r;
+  return { target: { routineId: r.id }, name: r.name };
 }
 
 /** The full address of a token: the public one when there is one, else this computer's. */
@@ -92,10 +102,13 @@ const withoutBody = (d: WebhookDelivery | null): WebhookDelivery | null => {
   return rest;
 };
 
-export function listWebhooks(routineId?: string): WebhookListing[] {
+export function listWebhooks(of: Partial<Target> = {}): WebhookListing[] {
   return webhooks
     .list()
-    .filter((h) => !routineId || h.routineId === routineId)
+    .filter(
+      (h) =>
+        (!of.routineId || h.routineId === of.routineId) && (!of.automationId || h.automationId === of.automationId),
+    )
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
     .map(listing);
 }
@@ -107,16 +120,15 @@ export function getWebhook(id: string): Webhook {
 }
 
 export async function createWebhook(input: WebhookInput): Promise<WebhookCreated> {
-  if (!input.routineId) throw oops('Choose the routine this webhook starts.');
-  const routine = routineFor(input.routineId);
+  const { target, name } = targetFor(input);
   const verify = cleanVerify(input.verify || { preset: 'github' });
   const given = (input.secret || '').trim();
   if (SENDER_SECRET.has(verify.preset) && !given) throw oops(SENDER_WORDS[verify.preset] || 'Paste the secret.');
   const made = verify.preset === 'none' || given ? null : crypto.randomBytes(32).toString('hex');
   const token = newToken();
   const h = webhooks.save({
-    name: (input.name || '').trim().slice(0, 120) || `${routine.name} webhook`,
-    routineId: routine.id,
+    name: (input.name || '').trim().slice(0, 120) || `${name} webhook`,
+    ...target,
     enabled: input.enabled ?? true,
     verify,
     events: cleanEvents(input.events || []),
@@ -143,7 +155,11 @@ export async function createWebhook(input: WebhookInput): Promise<WebhookCreated
 export async function changeWebhook(id: string, patch: WebhookInput): Promise<WebhookCreated> {
   const h = getWebhook(id);
   if (patch.name !== undefined) h.name = patch.name.trim().slice(0, 120) || h.name;
-  if (patch.routineId !== undefined) h.routineId = routineFor(patch.routineId).id;
+  if (patch.routineId !== undefined || patch.automationId !== undefined) {
+    const { target } = targetFor(patch);
+    delete h.automationId;
+    Object.assign(h, target);
+  }
   const s = secretsOf(h.id);
   const given = (patch.secret || '').trim();
   let made: string | null = null;
@@ -166,7 +182,7 @@ export async function changeWebhook(id: string, patch: WebhookInput): Promise<We
   }
   if (patch.enabled !== undefined) {
     if (patch.enabled) {
-      routineFor(h.routineId);
+      targetFor(h);
       delete h.offReason;
     }
     h.enabled = patch.enabled;

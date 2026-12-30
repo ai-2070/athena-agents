@@ -382,6 +382,7 @@ export interface ExecutionRun {
   attachments: string[];
   context?: TeamContextMessage[];
   workAccess?: RunAccess;
+  led?: WorkCause;
   startedAt: number;
   status: 'running' | 'completed' | 'failed' | 'stopped' | 'interrupted';
   stopRequested?: boolean;
@@ -463,6 +464,8 @@ export interface SavedTeamWork {
   episode: { turns: number; chatter?: number; brain?: number; relays?: number };
   stopped: boolean;
   epoch: number;
+  /** what led to the messages this work is about, by message id */
+  led?: Record<string, WorkCause>;
 }
 
 export interface SavedTeamRelay {
@@ -630,6 +633,8 @@ export interface RoutineRun {
   trigger: 'manual' | 'schedule' | 'webhook' | string;
   /** A webhook run: which webhook and delivery started it. */
   source?: { webhookId: string; deliveryId: string };
+  /** Started by an automation: which, its run, and how many in a row led to this. */
+  automation?: { id: string; runId: string; depth: number };
   status: 'running' | 'done' | 'failed' | 'stopped';
   skills: string[];
   targets: RoutineRunTarget[];
@@ -642,6 +647,249 @@ export interface RoutineRun {
 /** A routine as GET /api/routines returns it: with its latest run. */
 export interface RoutineListing extends Routine {
   lastRun?: RoutineRun | null;
+}
+
+// ---------- automations ----------
+/** What can start an automation by itself (shared/automations/events.ts says it in words). */
+export type AutomationEventType =
+  | 'task_added'
+  | 'task_moved'
+  | 'task_tagged'
+  | 'task_assigned'
+  | 'post_posted'
+  | 'post_failed'
+  | 'post_rejected'
+  | 'routine_finished'
+  | 'routine_failed';
+
+/** The webhook that led to something, directly or through automations, agents and tasks in between: texts that came
+ *  with it stay data, and its "ask before risky steps" goes on. */
+export interface WebhookOrigin {
+  webhookId: string;
+  deliveryId: string;
+  askFirst: boolean;
+}
+
+/** What led to an agent's run or a team's message: an automation's run (depth: how many in a row), a webhook, or both.
+ *  Kept with the run or the team's work in the data folder only: a copied project has neither. */
+export interface WorkCause {
+  automationId?: string;
+  runId?: string;
+  depth: number;
+  webhook?: WebhookOrigin;
+}
+
+/** Something that happened in a project, as an automation reads it. */
+export interface AutomationEvent {
+  id: string;
+  type: AutomationEventType | 'webhook';
+  at: number;
+  /** 'you', 'brain', 'agent:<id>', 'team:<id>', 'automation:<id>', 'routine:<id>' or 'webhook:<id>' */
+  by: string;
+  /** How many automations led to this one after another (0: none did). */
+  depth: number;
+  /** What it is about: a task, a post, a routine or a webhook. */
+  subject: { kind: 'task' | 'post' | 'routine' | 'webhook'; id: string; title: string };
+  /** Its fields by their full name ('task.title'). */
+  fields: Record<string, AutomationValue>;
+  /** What a webhook sent led to this. */
+  webhook?: WebhookOrigin;
+}
+export type AutomationValue = string | number | boolean | string[] | null;
+
+export type AutomationOp =
+  'is' | 'is_not' | 'contains' | 'not_contains' | 'starts_with' | 'over' | 'under' | 'exists' | 'empty';
+/** One check: a field ('task.title', 'webhook.body.action', or a step's 'ask.output') against a value. */
+export interface AutomationClause {
+  field: string;
+  op: AutomationOp;
+  value?: string;
+}
+export interface AutomationChecks {
+  join: 'all' | 'any';
+  clauses: AutomationClause[];
+}
+
+interface AutomationStepBase {
+  id: string;
+  /** Shown on the card; written from the settings when empty. */
+  label?: string;
+}
+export interface EventTriggerStep extends AutomationStepBase {
+  kind: 'trigger.event';
+  config: { events: AutomationEventType[]; only: AutomationChecks };
+}
+export interface ScheduleTriggerStep extends AutomationStepBase {
+  kind: 'trigger.schedule';
+  config: { schedule: Schedule };
+}
+export interface WebhookTriggerStep extends AutomationStepBase {
+  kind: 'trigger.webhook';
+  config: { only: AutomationChecks };
+}
+/** Only Run now starts it. */
+export interface ManualTriggerStep extends AutomationStepBase {
+  kind: 'trigger.manual';
+  config: Record<string, never>;
+}
+export type AutomationTrigger = EventTriggerStep | ScheduleTriggerStep | WebhookTriggerStep | ManualTriggerStep;
+
+export interface ValuesConditionStep extends AutomationStepBase {
+  kind: 'condition.values';
+  config: AutomationChecks;
+}
+/** Whether the board has (or hasn't) at least `atLeast` tasks like these. */
+export interface TasksConditionStep extends AutomationStepBase {
+  kind: 'condition.tasks';
+  config: {
+    has: boolean;
+    atLeast: number;
+    /** none chosen: every task that isn't done */
+    statuses: BoardStatus[];
+    /** '' for anyone's */
+    assignee: string;
+    /** a tag's name; '' for any */
+    tag: string;
+    from: 'anywhere' | 'this_automation';
+  };
+}
+/** An agent answers a yes/no question. */
+export interface AskConditionStep extends AutomationStepBase {
+  kind: 'condition.ask';
+  config: { agentId: string; question: string };
+}
+export type AutomationCondition = ValuesConditionStep | TasksConditionStep | AskConditionStep;
+
+export interface CreateTaskStep extends AutomationStepBase {
+  kind: 'action.create_task';
+  config: {
+    title: string;
+    description: string;
+    /** In progress starts whoever has it. */
+    status: BoardStatus;
+    priority: BoardPriority;
+    assignee: string;
+    tags: string[];
+    /** No second task while the one this step made for the same thing is still open. */
+    onlyOneOpen: boolean;
+  };
+}
+export interface ChangeTaskStep extends AutomationStepBase {
+  kind: 'action.change_task';
+  config: {
+    /** 'trigger' for the task the event is about, or the id of an earlier Create task step */
+    task: string;
+    /** left out: as it is */
+    status?: BoardStatus;
+    priority?: BoardPriority;
+    assignee?: string;
+    addTags: string[];
+    removeTags: string[];
+    comment: string;
+  };
+}
+export interface AskStep extends AutomationStepBase {
+  kind: 'action.ask';
+  /** who: 'agent:<id>' or 'team:<id>' */
+  config: { who: string; instruction: string };
+}
+export interface RunRoutineStep extends AutomationStepBase {
+  kind: 'action.routine';
+  config: { routineId: string; input: string };
+}
+export interface ApprovalStep extends AutomationStepBase {
+  kind: 'action.approval';
+  config: { message: string };
+}
+export interface DraftStep extends AutomationStepBase {
+  kind: 'action.draft';
+  /** account: an X handle ('' for the one connected). Lines of --- split an X post into a thread. */
+  config: { platform: 'x' | GatewayPlatform; account: string; text: string };
+}
+export interface NotifyStep extends AutomationStepBase {
+  kind: 'action.notify';
+  config: { text: string };
+}
+export type AutomationAction =
+  CreateTaskStep | ChangeTaskStep | AskStep | RunRoutineStep | ApprovalStep | DraftStep | NotifyStep;
+export type AutomationStep = AutomationTrigger | AutomationCondition | AutomationAction;
+
+export interface AutomationEdge {
+  from: string;
+  to: string;
+  branch?: 'yes' | 'no';
+}
+/** An automation's steps: a tree from one trigger, through yes/no conditions, to actions. */
+export interface AutomationGraph {
+  schema: 1;
+  steps: AutomationStep[];
+  edges: AutomationEdge[];
+}
+
+/** An automation: when this happens, check that, then do this (server/automations/). */
+export interface Automation {
+  id: string;
+  name: string;
+  description: string;
+  graph: AutomationGraph;
+  /** On: it starts by itself. Off, only Run now starts it. */
+  enabled: boolean;
+  /** Not again about the same task, post or routine this soon (0: every time). */
+  cooldownMinutes: number;
+  /** At most this many starts in a day from events and webhooks. */
+  perDay: number;
+  /** When its schedule last ran, or was switched on. */
+  lastScheduledAt?: number;
+  /** The steps that were last tested, as a short code: the Brain switches on only what was tested. */
+  tested?: string;
+  createdBy?: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export type AutomationRunStatus = 'running' | 'done' | 'failed' | 'stopped' | 'skipped';
+export interface AutomationStepRun {
+  /** matched: the trigger; yes / no: a question's answer; needs-you: waits for your OK */
+  status: 'matched' | 'yes' | 'no' | 'running' | 'needs-you' | 'done' | 'failed' | 'stopped' | 'skipped';
+  /** What it gave, for the steps after it. */
+  output?: string;
+  /** What it read, or what went wrong. */
+  note?: string;
+  startedAt?: number;
+  finishedAt?: number;
+  /** Where to look: the agent's chat, the team, the task, the routine's run or the draft. */
+  link?: { kind: 'chat' | 'team' | 'task' | 'routine' | 'post'; id: string; agentId?: string };
+}
+export interface AutomationRun {
+  id: string;
+  automationId: string;
+  automationName: string;
+  trigger: 'event' | 'schedule' | 'webhook' | 'manual';
+  /** What started it (its longer texts cut, and what a webhook sent left out: that stays with its delivery). */
+  event: AutomationEvent | null;
+  input: string;
+  /** This run is the nth automation in a row that led to another. */
+  depth: number;
+  status: AutomationRunStatus;
+  /** Why it was held back, or what went wrong. */
+  reason?: string;
+  /** The steps as they were then. */
+  graph: AutomationGraph;
+  steps: Record<string, AutomationStepRun>;
+  /** What a webhook sent led to this run, directly or through others. */
+  webhook?: WebhookOrigin;
+  createdAt?: number;
+  updatedAt?: number;
+  finishedAt?: number;
+}
+/** A run in a list: without its steps. */
+export type AutomationRunListing = Omit<AutomationRun, 'graph' | 'steps'>;
+/** An automation in a list. */
+export interface AutomationListing extends Automation {
+  /** The latest run that wasn't held back. */
+  lastRun: AutomationRunListing | null;
+  /** What still needs a look before it can be switched on. */
+  problems: number;
 }
 
 // ---------- projects ----------
@@ -757,6 +1005,8 @@ export interface BackupSummary {
   agents: number;
   teams: number;
   routines: number;
+  /** (older backups: missing) */
+  automations?: number;
   chats: number;
   skills: number;
   presets: number;
@@ -785,6 +1035,8 @@ export interface BackupRestoreResult {
   agents: number;
   teams: number;
   routines: number;
+  /** They come back switched off. */
+  automations: number;
   chats: number;
   knowledgeFiles: number;
   /** MEMORY.md files brought back */
@@ -1231,6 +1483,8 @@ export interface OutboxPost {
   imageAlt?: Record<string, string>;
   status: 'pending' | 'posting' | 'posted' | 'failed' | 'rejected' | 'returned' | string;
   agentId?: string | null;
+  /** What a webhook sent led to this post. */
+  webhook?: WebhookOrigin;
   /** The team the draft was written for (named at the time); where Send back to the team goes. */
   teamId?: string | null;
   teamName?: string;
@@ -1400,16 +1654,19 @@ export interface WebhookVerify {
   idHeader?: string;
 }
 
-/** Another service starts a routine by sending to this webhook's secret address. Kept per project, on this PC only. */
+/** Another service starts a routine or an automation by sending to this webhook's secret address. Kept per project, on
+ *  this PC only. */
 export interface Webhook {
   id: string;
   name: string;
+  /** The routine it starts ('': it starts an automation). */
   routineId: string;
+  automationId?: string;
   enabled: boolean;
   verify: WebhookVerify;
   /** Only these events start a run (empty: every event). */
   events: string[];
-  /** The agents the routine reaches directly work at most at "Ask first" for these runs. */
+  /** The agents the routine or automation reaches directly work at most at "Ask first" for these runs. */
   askFirst: boolean;
   /** At most this many runs start in a minute, and this many go at once. */
   perMinute: number;
@@ -1418,7 +1675,7 @@ export interface Webhook {
   keepBodies: boolean;
   /** The secret address's last characters, to tell addresses apart. */
   addressHint: string;
-  /** Why it was turned off by itself (its routine was deleted). */
+  /** Why it was turned off by itself (what it starts was deleted). */
   offReason?: string;
   createdAt?: number;
   updatedAt?: number;
@@ -1461,7 +1718,10 @@ export interface WebhookDelivery {
   headers: Record<string, string>;
   /** What was sent (cut to 64 KB), when the webhook keeps it. */
   body?: string;
+  /** Only a check of the address: the sender's ping, or Send a test. */
+  check?: true;
   routineRunId: string | null;
+  automationRunId?: string;
   createdAt?: number;
   updatedAt?: number;
 }
@@ -2006,7 +2266,7 @@ export interface LibraryAgentListing {
 }
 
 // ---------- versions (skills, agents, teams) ----------
-export type VersionKind = 'skill' | 'agent' | 'team' | 'memory';
+export type VersionKind = 'skill' | 'agent' | 'team' | 'memory' | 'automation';
 /** Who replaced a version: you, the Brain, or an agent (its own MEMORY.md). */
 export type VersionAuthor = 'you' | 'brain' | 'agent';
 /** One kept version, as GET /api/versions/:kind/:id lists it. */
@@ -2115,6 +2375,7 @@ export type BrainDone = {
     | 'hired'
     | 'file'
     | 'routine'
+    | 'automation'
     | 'skill'
     | 'model'
     | 'mcp'
@@ -2129,6 +2390,7 @@ export type BrainDone = {
   teamId?: string;
   agentId?: string;
   routineId?: string;
+  automationId?: string;
   skillId?: string;
   taskId?: string;
   file?: string;
@@ -2245,8 +2507,12 @@ export interface ProjectTask {
   rank: number;
   /** why it is Blocked (only while it is) */
   blockedReason?: string;
-  /** 'you', 'brain' or 'agent:<id>' */
+  /** 'you', 'brain', 'agent:<id>' or 'automation:<id>' */
   createdBy: string;
+  /** The automation that made it, or last changed it. */
+  automation?: TaskAutomation;
+  /** What a webhook sent led to this task: its title and text may be the sender's. */
+  webhook?: WebhookOrigin;
   createdAt: number;
   updatedAt: number;
   /** when it went to Done */
@@ -2259,6 +2525,19 @@ export interface ProjectTask {
   work?: TaskWork;
   /** its tags (ids of the project's BoardTag), in the order they were put on; left out when it has none */
   tags?: string[];
+}
+
+export interface TaskAutomation {
+  id: string;
+  /** the step that made the task (left out when it only changed it) */
+  stepId?: string;
+  /** what the run was about: the task's, post's or routine's id */
+  about?: string;
+  runId?: string;
+  /** how many automations in a row led to this one */
+  depth?: number;
+  /** what a webhook sent led to its last change (until you change the task yourself) */
+  webhook?: WebhookOrigin;
 }
 
 /** A tag on a project's Tasks board (kept in its board.json): a name with an emoji if it has one. */

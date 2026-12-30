@@ -124,7 +124,7 @@ export function markInterruptedDeliveries(): void {
   for (const p of listProjects())
     withProject(p, () => {
       for (const d of deliveries.list())
-        if (d.status === 'started' && !d.routineRunId) {
+        if (d.status === 'started' && !d.routineRunId && !d.automationRunId) {
           d.status = 'failed';
           d.reason = 'The dashboard closed before this ran.';
           deliveries.save(d);
@@ -132,12 +132,11 @@ export function markInterruptedDeliveries(): void {
     });
 }
 
-/** Turns a deleted routine's webhooks off, so how the sender is set up isn't lost. */
-export function routineDeleted(routineId: string): void {
+/** Turns the webhooks of something deleted off, so how the sender is set up isn't lost. */
+function turnOff(which: (h: Webhook) => boolean, offReason: string): void {
   for (const h of webhooks.list())
-    if (h.routineId === routineId && (h.enabled || !h.offReason)) {
-      h.enabled = false;
-      h.offReason = 'Its routine was deleted.';
-      webhooks.save(h);
-    }
+    if (which(h) && (h.enabled || !h.offReason)) webhooks.save({ ...h, enabled: false, offReason });
 }
+export const routineDeleted = (id: string): void => turnOff((h) => h.routineId === id, 'Its routine was deleted.');
+export const automationDeleted = (id: string): void =>
+  turnOff((h) => h.automationId === id, 'Its automation was deleted.');

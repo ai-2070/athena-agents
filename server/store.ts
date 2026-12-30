@@ -23,6 +23,8 @@ import type {
   Settings,
   Team,
   WorkflowRun,
+  Automation,
+  AutomationRun,
 } from '../shared/types.ts';
 
 ensureDir(DATA);
@@ -31,7 +33,17 @@ ensureDir(DATA);
 export const bus = new EventEmitter<{ event: [ServerEvent] }>();
 bus.setMaxListeners(100);
 // (a chat's events say which project they are from: a copied project has the same agent, team and chat ids)
-const PROJECT_EVENTS = new Set(['run', 'queue', 'loop', 'compacted', 'chat-note', 'brief', 'team', 'workflow-run']);
+const PROJECT_EVENTS = new Set([
+  'run',
+  'queue',
+  'loop',
+  'compacted',
+  'chat-note',
+  'brief',
+  'team',
+  'workflow-run',
+  'automation-run',
+]);
 export const emit = (type: string, payload: Record<string, unknown> = {}) =>
   bus.emit('event', {
     type,
@@ -453,6 +465,12 @@ export const workflows = collection<Team>('workflows', {
 export const runs = collection<WorkflowRun>('runs');
 export const routines = collection<Routine>('routines');
 export const routineRuns = collection<RoutineRun>('routine-runs');
+// (whether it's on, and when it last ran, aren't versions of what it does)
+export const automations = collection<Automation>('automations', {
+  versioned: true,
+  ignore: ['enabled', 'lastScheduledAt', 'tested'],
+});
+export const automationRuns = collection<AutomationRun>('automation-runs');
 export const outbox = collection<OutboxPost>('outbox'); // each project has its own Outbox
 
 /**

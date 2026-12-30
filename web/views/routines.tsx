@@ -32,7 +32,7 @@ import {
 import { agentGlyph } from '../agentface.ts';
 import type { FaceOf } from '../agentface.ts';
 import { Dot, Pill } from '../ui/marks.tsx';
-import { RoutineWebhooks } from './routine-webhooks.tsx';
+import { Webhooks } from './webhook-list.tsx';
 import type { PillTone } from '../ui/classes.ts';
 import type {
   AppState,
@@ -633,7 +633,7 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
         </aside>
         {!isNew && (
           <Plate className="col-span-2 rounded-box p-5 sm:p-6 max-lg:col-span-1">
-            <RoutineWebhooks routineId={id} routineName={name} />
+            <Webhooks target={{ routineId: id }} name={name} />
           </Plate>
         )}
         <Plate className="col-span-2 rounded-box p-5 sm:p-6 max-lg:col-span-1">

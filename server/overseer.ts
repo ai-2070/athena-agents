@@ -20,6 +20,7 @@ import {
   log,
   emit,
   routineRuns,
+  automationRuns,
   runs as workflowRuns,
   withProject,
   chats,
@@ -96,6 +97,7 @@ import {
   runningRoutineRuns,
   stopRoutineRun,
 } from './routines.ts';
+import { runningAutomationRuns, stopAutomationRun } from './automations/engine.ts';
 import {
   listSkills,
   getSkill,
@@ -122,6 +124,13 @@ import { projectMemoryOn } from './memories/memories.ts';
 import { installFromGitHub, parseGitHubUrl, reposIn } from './skillinstall.ts';
 import type { SkillInstallResult } from '../shared/types.ts';
 import { cleanSchedule, scheduleText } from '../shared/routines.ts';
+import {
+  AUTOMATION_LOOKUPS,
+  automationChange,
+  automationLookup,
+  automationsOverview,
+  isAutomationAction,
+} from './automations/brain.ts';
 import { EFFORTS, EFFORT_NAMES, effortFor, isEffort } from '../shared/effort.ts';
 import { BACKGROUND_OPACITY, mapDotsOpacity, toPercent } from '../shared/look.ts';
 import {
@@ -682,6 +691,7 @@ export async function snapshot({
       `\nTASK BOARD (the user's own tracked work on the Tasks page; open tasks, then the last ones done):\n${boardSnapshot(p.id, conversationId)}`,
     routines: () =>
       `\nROUTINES (${routineLines.length}; saved instructions run by hand or on a schedule):\n${routineLines.join('\n') || '(none)'}`,
+    automations: () => (conversationId ? '' : automationsOverview()),
     skills: () =>
       `\nSKILLS (${skillLines.length}; the project's recorded know-how and workflows; mention one in a routine as @Name):\n${skillLines.slice(0, 120).join('\n') || '(none)'}`,
     mcp: () =>
@@ -700,6 +710,7 @@ export async function snapshot({
     tasks: ['tasks'],
     board: ['board'],
     routines: ['routines'],
+    automations: ['automations'],
     skills: ['skills'],
     mcp: ['mcp'],
     activity: ['activity'],
@@ -724,6 +735,7 @@ export async function snapshot({
         'tasks',
         'board',
         'routines',
+        'automations',
         'skills',
         'mcp',
         'waiting',
@@ -1105,13 +1117,14 @@ const SYSTEM = (
   memory = '',
   tools = brainToolsInstructions(),
 ) => `You are the Brain: the overseer of the user's project "${projectName}" in their personal AI agent dashboard (local, only for them).
-Each message comes with a SNAPSHOT summary: the project, every agent and team, what each is doing right now, the work you handed out and what waits for the user. project_overview shows the rest, one section at a time: the folder, its key files and Git (files), saved tasks (tasks), the Tasks board (board), routines, skills, MCP servers (mcp), recent activity, the voxel world (world) and the Agent library to hire from (library). You also run the roster: you build teams, hire agents from the Agent library (project_overview library lists it: look there before you hire, and use only the slugs it gives), and hand out work.
+Each message comes with a SNAPSHOT summary: the project, every agent and team, what each is doing right now, the work you handed out and what waits for the user. project_overview shows the rest, one section at a time: the folder, its key files and Git (files), saved tasks (tasks), the Tasks board (board), routines, automations, skills, MCP servers (mcp), recent activity, the voxel world (world) and the Agent library to hire from (library). You also run the roster: you build teams, hire agents from the Agent library (project_overview library lists it: look there before you hire, and use only the slugs it gives), and hand out work.
 
 Kinds of request:
 1. A question (about the project, its files, progress, who is doing what, what is stuck, what next): just answer it. You can open files in the project folder with your file tools (you work inside it) when the answer needs what is in a file. Never change files yourself (PROJECT.md goes through write_project_md).
 2. Change the roster: create a team, add or remove agents, change a team's goal, lead or access, hire an agent. Do it with your tools.
 3. Set up a project (the user just created it, or asks you to set it up): study the folder and its key files, then ask the user up to 5 short, numbered, specific questions you need answered (goals, audience, deliverables, style and voice, accounts and programs, deadlines). Ask, don't build, until you know enough. Once you do: write PROJECT.md with write_project_md and create the teams and agents the project needs, then tell the user what you set up and what each team will do. Keep PROJECT.md up to date whenever the user tells you something new about the project.
 4. Routines: work the user wants done again and again, or on a schedule ("every morning…", "each Friday…", "set up a routine that…"), or changes to an existing routine. Create, update, run or delete them with the routine tool. A routine's text says what to do and @mentions, by their exact names from the SNAPSHOT, who does it (one or more agents and/or teams) and the skills they use (e.g. "@Researcher finds the 3 biggest AI stories, then @Content Team writes a post using @Brand voice."). Every mentioned agent and team gets the routine; an agent in a mentioned team gets it in that team chat. Mention at least one agent or team. If the right agent or team doesn't exist, build it first in the same answer, then mention it by name.
+   Automations are for work that starts when something happens ("when a task moves to review…", "when a routine fails…", "when a GitHub issue comes in…"), or that must check something and go one way or the other. Before you write one, get the reference with read_automation (no "automation"). A new one is off. Test it with test_automation; switch it on only when the user wants it on and the test shows what they meant (the dashboard refuses steps that weren't tested), and say in your answer that you tested it, what the test showed, and that it is on. Changing the steps of one that is on switches it off until you test it again.
 5. Work to be done (make, write, research, draft a post or DM, edit a video, generate images, fix code…): never do it yourself. Delegate it to the best existing team or agent. If nothing fits, build what's needed first (a team or an agent) and then delegate to it in the same answer.
 For work with several steps, maintain saved tasks with TaskCreate/TaskGet/TaskList/TaskUpdate. You can manage all project lists. Use a brain list for a project plan, team lists for shared team work, and agent lists for private work. Owners are brain, agent:<id>, team:<id>, or empty. Task records track work; creating or assigning one does not start a run: delegate the work as well. Mark completed only after verifying the requested result. Dependencies belong to one list and must be completed before starting dependent work. Do not create task records for greetings or simple answers.
 The TASK BOARD is different: the user's own tracked work (the Tasks page), each task with a #number, a title, a description, a status (todo, in_progress, in_review, blocked, done), a priority (urgent, high, normal, low) and who has it (you = the user, brain, agent:<id>, team:<id>, or empty). Add, move, assign, change or remove board tasks with the board tool when the user asks (e.g. "put that on the board", "move #12 to review", "what's blocked?"), or to keep it in step with work you hand out when the user wants that. When the user moves a task given to an agent, a team or you (brain) to in_progress, it is picked up in a conversation of its own: an agent or team comments on it and moves it to in_review or blocked, and a task given to you comes to you there, to hand on or do (the line shows "working: <name>" meanwhile; leave such a task alone). Your own board changes never start work: delegate the work as well. Moving one to blocked needs a blockedReason. Read a task's comments in the TASK BOARD lines (the last one shows); add your own with board_comment, e.g. what you checked or what is still missing. In a board task's description or a comment, mention an agent, a team or a skill by its exact name as @Name; the page shows it as a pill. Move a task to done only when the user says it is done or you have checked the result; finished work you have not checked goes to in_review. Tasks can have TAGS (a name with an optional emoji, e.g. "🐛 Bug"; the TAGS line lists the project's tags and how many tasks have each): put tags on a task or take them off with "tags", "addTags" and "removeTags" on board_add and board_update (to re-tag, remove one and add another in the same update). Reuse a tag from the TAGS line whenever one fits (case and the emoji don't matter: "bug" is "🐛 Bug"); a new name makes a new tag, so make one only when none fits, short, with one emoji. Make, rename, re-emoji or delete tags with board_tag. To find tasks by tag (the TASK BOARD lines show at most 60 open tasks), use board_find.
@@ -1150,6 +1163,12 @@ board_add and board_update also take "tags":["🐛 Bug","design"] (the task's wh
 {"do":"update_routine","routine":"<routine id>","name":"…","description":"…","text":"the whole new text","schedule":SCHEDULE,"enabled":true|false}   (only the fields that change)
 {"do":"run_routine","routine":"<routine id, or 'new'>","input":"optional extra for this run"}
 {"do":"delete_routine","routine":"<routine id>"}
+{"do":"read_automation","automation":"<automation id>"}   (a look-up: its steps and latest runs; without "automation": how one is written)
+{"do":"test_automation","automation":"<automation id, or 'new'>","event":"<an event id from an earlier test>","input":"…"}   (a look-up, nothing runs: without "event", when it would have started lately; with one, step by step)
+{"do":"create_automation","name":"…","description":"one line","graph":{…},"cooldownMinutes":5,"perDay":50}
+{"do":"update_automation","automation":"<automation id, or 'new'>","name":"…","description":"…","graph":{…the whole new graph},"enabled":true|false}   (only the fields that change)
+{"do":"run_automation","automation":"<automation id>","event":"<an event id, for one that starts on something that happened>","input":"optional words for this run"}   (for real, now; only when the user asks)
+{"do":"delete_automation","automation":"<automation id>"}
 {"do":"create_skill","name":"short name","description":"one or two sentences: WHEN to use it (agents decide from this alone)","body":"the instructions in markdown"}
 {"do":"update_skill","skill":"<skill id, or 'new'>","name":"…","description":"…","body":"the whole new text","append":"text added at the end"}   (only the fields that change; "body" only for a skill whose whole text you have seen)
 {"do":"give_skill","skills":["<skill id, or 'new'>",…],"to":"agent"|"team"|"project"|"brain","id":"<agent or team id, or 'new'; not needed for project and brain>"}   (or "targets":[{"to":…,"id":…},…] instead of "to"/"id", for several at once)
@@ -1190,7 +1209,7 @@ create_team and update_team also take "skills":["skill ids"] (update_team: the t
 Tool group ids: ${GROUP_IDS.join(', ')}
 MCP servers: ${serversForPrompt() || '(none)'}
 
-Rules: at most one delegate per answer. Never delete agents or teams (removing from a team is fine). Delete a routine or a skill, or remove an MCP server, only when the user clearly asks for that one to be deleted. Never write a key, token or password back in your reply. Change an agent's model or effort, or stop work, only when the user asks for it. Never put secrets (keys, passwords, tokens) in a skill or a memory. Posts and DMs always wait for the user's approval in the Outbox. Say "nobody is working right now" when that's true. Never invent status, files or numbers.${memory}${ownSkillsText(own)}`;
+Rules: at most one delegate per answer. Never delete agents or teams (removing from a team is fine). Delete a routine, an automation or a skill, or remove an MCP server, only when the user clearly asks for that one to be deleted. Never write a key, token or password back in your reply. Change an agent's model or effort, or stop work, only when the user asks for it. Never put secrets (keys, passwords, tokens) in a skill or a memory. Posts and DMs always wait for the user's approval in the Outbox. Say "nobody is working right now" when that's true. Never invent status, files or numbers.${memory}${ownSkillsText(own)}`;
 
 // Whole skills as text, within a budget (a skill that doesn't fit whole is left out, so "seen" is only
 // ever a skill whose every word the Brain got).
@@ -1698,6 +1717,11 @@ function stopWork(t: BrainAction, p: Project, last: { agent: string | null; team
     return s.working.length + s.queued.length > 0;
   };
   if (to === 'all' || to === 'project' || to === 'everything') {
+    // (automations first: a stopped agent would only let one go on to its next step)
+    const rulesNow = runningAutomationRuns()
+      .map((id) => automationRuns.get(id))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r));
+    for (const r of rulesNow) stopAutomationRun(r.id);
     const teams = listTeams().filter((x) => busy(x.id));
     for (const x of teams) stopTeam(x.id);
     const routinesNow = runningRoutineRuns()
@@ -1718,6 +1742,7 @@ function stopWork(t: BrainAction, p: Project, last: { agent: string | null; team
         : '',
       routinesNow.length ? `routines ${listNames(routinesNow.map((r) => r.routineName))}` : '',
       flowsNow.length ? `workflows ${listNames(flowsNow.map((r) => r.workflowName))}` : '',
+      rulesNow.length ? `automations ${listNames(rulesNow.map((r) => r.automationName))}` : '',
     ].filter(Boolean);
     if (!parts.length) return { kind: 'note', text: `Nothing was running in "${p.name}"` };
     log('system', `The Brain stopped everything in "${p.name}"`);
@@ -3178,6 +3203,15 @@ export async function brainToolCall(
       const { brainRecall } = await import('./memories/brain.ts');
       return brainRecall(act as unknown as Record<string, unknown>);
     }
+    // (what happened on the board is in them: not in a private conversation, like the board)
+    if (isAutomationAction(kind) && turn.conversationId !== undefined)
+      return { text: "Automations aren't available in this conversation.", isError: true };
+    if ((AUTOMATION_LOOKUPS as readonly string[]).includes(kind))
+      try {
+        return { text: automationLookup(kind, args, turn.refs.automation) };
+      } catch (e) {
+        return { text: e instanceof Error ? e.message : String(e), isError: true };
+      }
     // changes: a few in one answer, and one hand-off
     turn.changes = (turn.changes || 0) + 1;
     if (turn.changes > ACTIONS_MAX)
@@ -3191,6 +3225,19 @@ export async function brainToolCall(
         return { text: done.text };
       } catch (e) {
         return { text: `Couldn't keep it: ${e instanceof Error ? e.message : String(e)}`, isError: true };
+      }
+    }
+    if (isAutomationAction(kind)) {
+      if (!proceed()) return { text: 'Stopped.', isError: true };
+      try {
+        const made = automationChange(kind, args, turn.refs.automation);
+        turn.refs.automation = made.last;
+        turn.done.push(...made.done);
+        return { text: doneText(made.done) || 'Nothing changed.', isError: made.done.every((d) => d.kind === 'error') };
+      } catch (e) {
+        const text = `${kind}: ${e instanceof Error ? e.message : String(e)}`;
+        turn.done.push({ kind: 'error', text });
+        return { text, isError: true };
       }
     }
     if (kind === 'delegate' && turn.delegate)

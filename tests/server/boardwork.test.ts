@@ -9,7 +9,14 @@ import { admitExecution, updateExecution } from '../../server/execution.ts';
 import { addBrief, listBriefs, updateBrief } from '../../server/briefs.ts';
 import { history } from '../../server/overseer.ts';
 import { getThread, isTeamBusy } from '../../server/teams.ts';
-import { addBoardTask, changeBoardTask, editBoardTask, restoredBoard, savedBoardTask } from '../../server/taskboard.ts';
+import {
+  addBoardComment,
+  addBoardTask,
+  changeBoardTask,
+  editBoardTask,
+  restoredBoard,
+  savedBoardTask,
+} from '../../server/taskboard.ts';
 import {
   afterUserChange,
   boardWork,
@@ -187,6 +194,8 @@ describe('an agent picks up its task', () => {
     const started = await startWork(project(), t.id);
     await boardWork.wake();
     expect(task(t.id).work!.state).toBe('working');
+    // (what an automation says meanwhile isn't the worker's answer)
+    addBoardComment(project(), t.id, 'Started on it.', 'automation:au1');
     updateExecution(started.work!.runId!, { status: 'completed', answer: 'The total is 42.' });
     await boardWork.wake();
     const done = task(t.id);

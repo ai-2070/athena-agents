@@ -50,6 +50,7 @@ import {
 } from './engines/index.ts';
 import { readRun as readEveRun } from './eve/state.ts';
 import { readExecution } from './execution.ts';
+import { causeOf, ledBy, remember, savedCause } from './automations/events.ts';
 import { activeTeamAssignment, readRelayWork, readTeamWork, saveRelayWork, saveTeamWork } from './teamwork.ts';
 import { isStepList, teamSteps, parseTeamRefs, teamFrom, fromTeam } from '../shared/teams.ts';
 import { attachmentNames, cleanAttachments } from './uploads.ts';
@@ -64,6 +65,7 @@ import type {
   SavedTeamAssignment,
   SavedTeamInput,
   SavedTeamRelay,
+  SavedTeamWork,
   Team,
   TeamMessage,
   TeamRef,
@@ -144,6 +146,8 @@ interface Runtime {
   brainCurrent?: TeamMessage;
   brainInterrupted?: TeamMessage[];
   recovered?: boolean;
+  /** what led to the messages this work is about, as saved with it */
+  led?: SavedTeamWork['led'];
 }
 
 interface TeamLoop extends LoopInfo {
@@ -279,6 +283,7 @@ function runtime(teamId: string, pid = activeProject().id): Runtime {
       assigned: new Set(saved?.assigned),
       brainInterrupted: saved?.brain || [],
       stopped: saved?.stopped,
+      led: saved?.led,
       recovered: !!saved && !!(interrupted.length || saved.held.length || saved.pending.length || saved.brain.length),
     };
     if (relays.some((x) => x.pid === pid && (x.from === teamId || x.to === teamId))) r.recovered = true;
@@ -288,8 +293,34 @@ function runtime(teamId: string, pid = activeProject().id): Runtime {
   return rt.get(key)!;
 }
 
+/** What led to these messages: also after a restart, or once newer ones took their place in memory. */
+function ledTo(r: Runtime, ...ids: string[]) {
+  for (const id of ids) if (r.led?.[id]) remember(id, r.led[id]);
+  return causeOf(...ids);
+}
+
 function saveRuntime(teamId: string, pid = activeProject().id): void {
   const r = runtime(teamId, pid);
+  const brain = [
+    ...(r.brainCurrent ? [r.brainCurrent] : []),
+    ...(r.brainQueue || []).map((q) => q.msg),
+    ...(r.brainInterrupted || []),
+  ];
+  const about = [
+    ...[...r.queue, ...(r.current?.values() || []), ...(r.interrupted || [])].flatMap((q) => q.msgIds),
+    ...[...(r.pending || []), ...brain].map((m) => m.id),
+    ...relays.flatMap((x) =>
+      x.pid === pid && (x.from === teamId || x.to === teamId)
+        ? [x.askId, x.postedId, ...x.deliveries.flatMap((d) => [d.id, d.messageId])]
+        : [],
+    ),
+  ];
+  const led: NonNullable<SavedTeamWork['led']> = {};
+  for (const id of about) {
+    const c = causeOf(id) ?? r.led?.[id];
+    if (c) led[id] = savedCause(c);
+  }
+  r.led = led;
   saveTeamWork({
     projectId: pid,
     teamId,
@@ -299,14 +330,11 @@ function saveRuntime(teamId: string, pid = activeProject().id): void {
     held: r.held,
     pending: r.pending || [],
     assigned: [...(r.assigned || [])],
-    brain: [
-      ...(r.brainCurrent ? [r.brainCurrent] : []),
-      ...(r.brainQueue || []).map((q) => q.msg),
-      ...(r.brainInterrupted || []),
-    ],
+    brain,
     episode: r.episode,
     stopped: !!r.stopped,
     epoch: r.epoch,
+    ...(Object.keys(led).length ? { led } : {}),
   });
 }
 
@@ -531,6 +559,7 @@ async function routeMessage(
   if (!team.members.length) throw new Error('This team has no agents yet. Add some first.');
   text = String(text || '').trim();
   if (!text && !attachments.length) throw new Error('Write something first.');
+  remember(messageId);
   const r = runtime(team.id);
   const input: SavedTeamInput = {
     id: messageId,
@@ -714,12 +743,14 @@ function resumeRelays(team: Team): void {
         closeRelay(relay);
         break;
       }
-      void postAndRoute(team.id, teamFrom(source.id), msg.text, {
-        messageId: delivery.id,
-        attachments: msg.attachments || [],
-        route: brainHandlers?.route,
-        relay: { teamId: source.id, teamName: source.name, by: relay.by, byName: nameOf(relay.by) },
-      })
+      void ledBy(ledTo(runtime(source.id), delivery.messageId), () =>
+        postAndRoute(team.id, teamFrom(source.id), msg.text, {
+          messageId: delivery.id,
+          attachments: msg.attachments || [],
+          route: brainHandlers?.route,
+          relay: { teamId: source.id, teamName: source.name, by: relay.by, byName: nameOf(relay.by) },
+        }),
+      )
         .then((out) => {
           if (!relays.includes(relay)) return;
           relay.postedId ||= out.id;
@@ -913,6 +944,11 @@ function answerRelays(teamId: string, stopped: boolean) {
       relay: { teamId: team.id, teamName: team.name, by: answer.from, byName: nameOf(answer.from), answers: x.askId },
     });
     log('team', `${team.name} answered ${asker.name}`);
+    const asks = [x.askId, ...x.deliveries.map((d) => d.messageId)];
+    ledTo(runtime(asker.id), ...asks);
+    ledTo(runtime(teamId), x.postedId);
+    const led = causeOf(...asks, x.postedId, answer.id);
+    if (led) remember(out.id, led);
     // the agent that asked picks it up (you read it yourself)
     if (asker.members.includes(x.by)) enqueue(asker, x.by, out.id, false, x.returning, x.skills);
     closeRelay(x);
@@ -940,7 +976,11 @@ function dropRelays(teamId: string, { cleared }: { cleared: boolean }) {
 
 // The Brain answers a message that mentions @Brain, in the thread. Its answer goes to whoever it names,
 // else back to the agent that asked. One answer at a time; a few per message you send.
-async function brainTurn(team: Team, msg: TeamMessage): Promise<void> {
+// (like a member's turn, it belongs to what led to the message it answers)
+const brainTurn = (team: Team, msg: TeamMessage): Promise<void> =>
+  ledBy(ledTo(runtime(team.id), msg.id), () => answerAsBrain(team, msg));
+
+async function answerAsBrain(team: Team, msg: TeamMessage): Promise<void> {
   const r = runtime(team.id);
   if (!brainHandlers) return;
   if (r.running.has(BRAIN)) {
@@ -979,6 +1019,7 @@ async function brainTurn(team: Team, msg: TeamMessage): Promise<void> {
     const fresh = getTeam(team.id) || team;
     const mentions = parseMentions(fresh, reply);
     const out = post(fresh, { id: `brain-${msg.id}`, from: BRAIN, text: reply, mentions, replyTo: msg.id });
+    remember(out.id);
     enqueueMany(fresh, mentions, out.id);
     if (!mentions.length && fresh.members.includes(msg.from)) enqueue(fresh, msg.from, out.id, false, true);
   }
@@ -1009,8 +1050,11 @@ function settled(teamId: string, stopped = false) {
     /* the Brain's problem is not the team's */
   }
   // your next /queue message goes now (the Brain's check of the work then waits for it), then the loop's
-  releaseHeld(teamId);
-  loopSettled(teamId);
+  // (those are yours, whatever the work before them was part of)
+  void ledBy(undefined, async () => {
+    releaseHeld(teamId);
+    loopSettled(teamId);
+  });
 }
 
 export function teamBackgroundFinished(teamId: string, blocked = false): void {
@@ -1093,7 +1137,8 @@ function followTurn(team: Team, item: QueueItem, native?: Promise<string>) {
   const r = runtime(team.id);
   // The turn and what follows it stay in this project, even if you open another meanwhile.
   const end: Promise<void> = withProject(activeProject(), () =>
-    runTurn(team, item, native).finally(() => {
+    // (its work belongs to what led to the messages it answers, not to whoever let it start)
+    ledBy(ledTo(r, ...item.msgIds), () => runTurn(team, item, native)).finally(() => {
       const saved = item.delivery && readEveRun(item.delivery.runId);
       const durable = isStopping() && saved && ['queued', 'running', 'waiting'].includes(saved.status);
       if (isStopping() && !durable && r.current?.get(item.agentId) === item) (r.interrupted ||= []).push(item);
@@ -1333,6 +1378,7 @@ async function runTurn(team: Team, item: QueueItem, native?: Promise<string>) {
   // your messages sent into its turn that it ended before reading: it takes them next, as an ordinary turn
   for (const m of missed) if (m.teamMessageId) enqueue(team, agent.id, m.teamMessageId, true, false, item.skills);
   if (stopped || quiet) return;
+  remember(msg.id);
   enqueueMany(team, mentions, msg.id, false, false, item.skills);
   // it asked the Brain: the Brain's answer comes back to it
   const askedBrain = mentionsBrain(text);
@@ -1630,11 +1676,9 @@ export function resumeTeam(teamId: string): number {
     void brainTurn(team, msg);
   }
   for (const input of pending)
-    void postAndRoute(team.id, input.from, input.text, {
-      ...input,
-      messageId: input.id,
-      route: brainHandlers?.route,
-    }).catch((e: unknown) => {
+    void ledBy(ledTo(r, input.id), () =>
+      postAndRoute(team.id, input.from, input.text, { ...input, messageId: input.id, route: brainHandlers?.route }),
+    ).catch((e: unknown) => {
       r.stopped = true;
       state(team);
       log('error', `${team.name}: a saved message couldn't be sent: ${errText(e)}`);

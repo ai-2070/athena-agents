@@ -8,7 +8,7 @@ import { refusing } from './refuse.ts';
 const os = implement(contract);
 
 export const webhooksRouter = os.router({
-  list: os.list.handler(({ input }) => hooks.listWebhooks(input.routineId || undefined)),
+  list: os.list.handler(({ input }) => hooks.listWebhooks(input)),
   create: os.create.handler(({ input }) => refusing(() => hooks.createWebhook(input))),
   change: os.change.handler(({ input: { id, ...patch } }) => refusing(() => hooks.changeWebhook(id, patch))),
   remove: os.remove.handler(async ({ input }) => (await hooks.removeWebhook(input.id), { ok: true as const })),

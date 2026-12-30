@@ -1,6 +1,7 @@
-// A routine's webhooks: other services start the routine by sending to a webhook's secret address. Shown in the
-// routine's editor, with each webhook's deliveries. The address and a secret Athena makes are shown once, when made.
+// A routine's or an automation's webhooks: other services start it by sending to a webhook's secret address. Shown in
+// its editor, with each webhook's deliveries. The address and a secret Athena makes are shown once, when made.
 import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ago, attempt, confirmBox, copy, navigate, toast } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { Button, IconButton } from '../ui/button.tsx';
@@ -79,7 +80,7 @@ export function pasteNote(v: WebhookVerify): string {
         ? `Give the sender the address, and have it send the token in the ${v.header} header.`
         : 'Give the sender the address, and have it send the token as Authorization: Bearer <token>.';
     case 'none':
-      return 'Give the sender the address. Anyone who has it can start this routine, so keep it private.';
+      return 'Give the sender the address. Anyone who has it can start this, so keep it private.';
   }
 }
 
@@ -176,19 +177,24 @@ export function showMade(made: WebhookCreated, title = 'Webhook ready'): void {
 
 const lines = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
 
+/** What a webhook starts. */
+export type WebhookTarget = { routineId: string } | { automationId: string };
+const kindOf = (t: WebhookTarget | WebhookListing) =>
+  'automationId' in t && t.automationId ? ('automation' as const) : ('routine' as const);
+
 /** Adding or changing a webhook. */
 function WebhookForm({
-  routineId,
-  routineName,
+  target,
+  targetName,
   existing,
   close,
 }: {
-  routineId: string;
-  routineName: string;
+  target: WebhookTarget;
+  targetName: string;
   existing?: WebhookListing;
   close: () => void;
 }) {
-  const [name, setName] = useState(existing?.name || `${routineName} webhook`);
+  const [name, setName] = useState(existing?.name || `${targetName} webhook`);
   const [preset, setPreset] = useState<WebhookPreset>(existing?.verify.preset || 'github');
   const [header, setHeader] = useState(existing?.verify.header || '');
   const [algorithm, setAlgorithm] = useState(existing?.verify.algorithm || 'sha256');
@@ -236,7 +242,7 @@ function WebhookForm({
       if (changed.secret) showMade(changed, 'New secret');
       return;
     }
-    const made = await attempt(() => rpc.webhooks.create({ routineId, ...body }));
+    const made = await attempt(() => rpc.webhooks.create({ ...target, ...body }));
     setBusy(false);
     if (!made) return;
     close();
@@ -338,7 +344,7 @@ function WebhookForm({
             </Field>
           ) : (
             <p className="m-0 text-[12.5px] text-amber">
-              Anyone who has the address can start this routine. Pick the sender above if it signs its webhooks.
+              Anyone who has the address can start this. Pick the sender above if it signs its webhooks.
             </p>
           )}
           <Field label="Only these events" hint={`Empty: every event. ${EVENT_HINT[preset] || ''}`.trim()}>
@@ -349,8 +355,8 @@ function WebhookForm({
               Agents ask before risky steps
             </Switch>
             <span className="hint">
-              For these runs, the agents the routine mentions work at "Ask first". Team members work with their own
-              settings.
+              For these runs, the agents {kindOf(target) === 'routine' ? 'the routine mentions' : 'it asks'} work at
+              "Ask first". Team members work with their own settings.
             </span>
           </div>
           <div className="flex flex-col gap-1">
@@ -393,10 +399,10 @@ function WebhookForm({
   );
 }
 
-export function openWebhookForm(routineId: string, routineName: string, existing?: WebhookListing): void {
+export function openWebhookForm(target: WebhookTarget, targetName: string, existing?: WebhookListing): void {
   openModal(
     existing ? 'Change webhook' : 'Add webhook',
-    (close) => <WebhookForm routineId={routineId} routineName={routineName} existing={existing} close={close} />,
+    (close) => <WebhookForm target={target} targetName={targetName} existing={existing} close={close} />,
     { medium: true },
   );
 }
@@ -409,7 +415,9 @@ function DeliveryRow({ d }: { d: WebhookDelivery }) {
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
         <Pill tone={look.tone}>{look.label}</Pill>
         {d.event ? <code className="font-mono text-[12px] text-ink">{d.event}</code> : null}
-        <span className="text-dim">{d.reason || (d.routineRunId ? 'The routine started.' : '')}</span>
+        <span className="text-dim">
+          {d.reason || (d.automationRunId ? 'The automation started.' : d.routineRunId ? 'The routine started.' : '')}
+        </span>
         <span className="ml-auto text-faint">{ago(d.receivedAt)}</span>
       </div>
       {d.body !== undefined ? (
@@ -421,7 +429,7 @@ function DeliveryRow({ d }: { d: WebhookDelivery }) {
           <Button
             variant="ghost"
             size="tiny"
-            onClick={() => void attempt(() => rpc.webhooks.runAgain({ id: d.id }), 'Routine started')}
+            onClick={() => void attempt(() => rpc.webhooks.runAgain({ id: d.id }), 'Started')}
           >
             <Icon name="rotate-cw" size={12} />
             Run again
@@ -482,7 +490,7 @@ function Deliveries({ id }: { id: string }) {
   );
 }
 
-function WebhookRow({ h, routineName }: { h: WebhookListing; routineName: string }) {
+function WebhookRow({ h, target, targetName }: { h: WebhookListing; target: WebhookTarget; targetName: string }) {
   const [open, setOpen] = useState(false);
   const last = h.lastDelivery;
   const toggle = (on: boolean) =>
@@ -542,7 +550,7 @@ function WebhookRow({ h, routineName }: { h: WebhookListing; routineName: string
           <Icon name="history" size={12} />
           {open ? 'Hide deliveries' : 'Deliveries'}
         </Button>
-        <Button variant="ghost" size="tiny" onClick={() => openWebhookForm(h.routineId, routineName, h)}>
+        <Button variant="ghost" size="tiny" onClick={() => openWebhookForm(target, targetName, h)}>
           <Icon name="pencil" size={12} />
           Change
         </Button>
@@ -560,21 +568,32 @@ function WebhookRow({ h, routineName }: { h: WebhookListing; routineName: string
   );
 }
 
-/** The routine editor's Webhooks section. */
-export function RoutineWebhooks({ routineId, routineName }: { routineId: string; routineName: string }) {
+/** The Webhooks section of a routine or an automation. */
+export function Webhooks({
+  target,
+  name,
+  children,
+}: {
+  target: WebhookTarget;
+  name: string;
+  /** more to say above the list */
+  children?: ReactNode;
+}) {
+  const kind = kindOf(target);
+  const id = 'routineId' in target ? target.routineId : target.automationId;
   const [list, setList] = useState<WebhookListing[] | null>(null);
   const [status, setStatus] = useState<WebhookStatus | null>(null);
   const load = useCallback(() => {
     // (an answer that isn't a list leaves the section empty instead of breaking the routine's page)
     void rpc.webhooks
-      .list({ routineId })
+      .list(kind === 'routine' ? { routineId: id } : { automationId: id })
       .then((l) => setList(Array.isArray(l) ? l : []))
       .catch(() => setList([]));
     void rpc.webhooks
       .status()
       .then(setStatus)
       .catch(() => setStatus(null));
-  }, [routineId]);
+  }, [kind, id]);
   useEffect(load, [load]);
   useServerEvents((ev) => ['webhooks', 'webhook-deliveries', 'webhook-status', 'settings'].includes(ev.type) && load());
   const quiet = status && list?.some((h) => h.enabled) && !status.listening;
@@ -583,14 +602,15 @@ export function RoutineWebhooks({ routineId, routineName }: { routineId: string;
     <FormSection
       icon="webhook"
       title="Webhooks"
-      hint="Start this routine when another service sends a webhook: GitHub, Stripe, Linear, Slack, n8n and others."
+      hint={`Start this ${kind} when another service sends a webhook: GitHub, Stripe, Linear, Slack, n8n and others.`}
       end={
-        <Button variant="ghost" size="tiny" onClick={() => openWebhookForm(routineId, routineName)}>
+        <Button variant="ghost" size="tiny" onClick={() => openWebhookForm(target, name)}>
           <Icon name="plus" size={12} />
           Add webhook
         </Button>
       }
     >
+      {children}
       {quiet ? (
         <p className="hint m-0 inline-flex items-center gap-1.5 text-amber!">
           <Icon name="triangle-alert" size={12} />
@@ -617,7 +637,7 @@ export function RoutineWebhooks({ routineId, routineName }: { routineId: string;
       ) : list.length ? (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {list.map((h) => (
-            <WebhookRow key={h.id} h={h} routineName={routineName} />
+            <WebhookRow key={h.id} h={h} target={target} targetName={name} />
           ))}
         </ul>
       ) : (

@@ -1,4 +1,4 @@
-// The schedule editor (Manual / Every… / Daily) used by workflows and routines.
+// The schedule editor (Manual / Every… / Daily) used by workflows, routines and automations.
 // React now: it is rendered through createRoot into a detached div, edits item.schedule/item.enabled
 // in place and shares the app's controls.
 import { useId, useState } from 'react';
@@ -25,16 +25,25 @@ export function scheduleEditor(
     inputLabel = 'Input for scheduled runs',
     inputHint,
     showToggle = true,
+    manual = true,
   }: {
     inputLabel?: string;
     inputHint?: string;
     /** false: the page has its own on/off switch. */ showToggle?: boolean;
+    /** false: it always runs on its own (no Manual). */ manual?: boolean;
   } = {},
 ): HTMLDivElement {
   item.schedule ||= { type: 'none' };
   const host = document.createElement('div');
   createAppRoot(host).render(
-    <Editor item={item} onChange={onChange} inputLabel={inputLabel} inputHint={inputHint} showToggle={showToggle} />,
+    <Editor
+      item={item}
+      onChange={onChange}
+      inputLabel={inputLabel}
+      inputHint={inputHint}
+      showToggle={showToggle}
+      manual={manual}
+    />,
   );
   return host;
 }
@@ -45,12 +54,14 @@ function Editor({
   inputLabel,
   inputHint,
   showToggle,
+  manual,
 }: {
   item: { schedule?: Schedule; enabled?: boolean };
   onChange: () => void;
   inputLabel: string;
   inputHint?: string;
   showToggle: boolean;
+  manual: boolean;
 }) {
   const [, redraw] = useState(0);
   const timesId = useId();
@@ -97,7 +108,7 @@ function Editor({
               </span>
             ),
           },
-        ]}
+        ].filter((o) => manual || o.value !== 'none')}
         value={s.type}
         onChange={(v) => ((item.schedule!.type = v), mark())}
         label="Schedule"

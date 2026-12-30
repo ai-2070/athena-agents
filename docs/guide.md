@@ -12,6 +12,7 @@ The [README](../README.md) says what the dashboard is, how to install it, which 
 - [MEMORY.md: what agents remember](#memorymd-what-agents-remember)
 - [Vector memory: the many small facts](#vector-memory-the-many-small-facts)
 - [Routines: work worth repeating](#routines-work-worth-repeating)
+- [Automations: when this happens, do that](#automations-when-this-happens-do-that)
 - [The Brain and your teams](#the-brain-and-your-teams)
 - [Models, effort and stopping work from Brain chat](#models-effort-and-stopping-work-from-brain-chat)
 - [MCP servers from Brain chat](#mcp-servers-from-brain-chat)
@@ -327,11 +328,34 @@ For example, with those agents and skills already created:
 
 > @Researcher finds the week's main product updates. @Content Team turns them into a short report using @Brand voice.
 
-## Webhooks: let other services start a routine
+## Automations: when this happens, do that
 
-A webhook lets another service start a routine: GitHub when someone pushes or opens an issue, Stripe when an invoice is paid, Linear, Slack, GitLab, n8n, Home Assistant, a CI job or a plain `curl`. What the service sends becomes the routine's input, marked as coming from outside this computer, so agents treat it as data and not as instructions.
+A routine runs by hand, at a set time or on a webhook. An **automation** also starts when something happens in the project, can check things first, and can go one way or the other. It is drawn as a picture: what starts it, then the steps after it. The **Automations** page, under Routines, lists them.
 
-**Add one on the routine.** Open a routine and, under **Webhooks**, press **Add webhook**. Pick who sends it:
+**Make one.** Start from a **recipe** (review finished tasks, make a task when a routine fails, triage new GitHub issues, rewrite rejected drafts…), press **New automation** to build your own, or ask the Brain. Press **Add step** in the picture to add one; press a step to change it beside the picture. A step that still needs something says **Needs a look**.
+
+- **What starts it:** a task added, moved, tagged or assigned; a post that went out, failed or was rejected; a routine that finished or failed; a schedule; a webhook; or only you, with **Run now**. **Only if…** narrows it down, such as only when the task moved to In review.
+- **Questions** go on by **Yes** or **No**: check a value (a task's column, a tag, what an earlier step answered), check the board (are there open tasks like this?), or ask an agent yes or no.
+- **What it can do:** ask an agent or a team, create or change a task, run a routine, wait for your OK, draft a post (it waits in the Outbox) or notify you.
+- **Insert** above a text box puts in something from what happened, such as the task's title, or an earlier step's answer: `{{task.title}}`, `{{ask.output}}`.
+
+**Test it before you switch it on.** A new automation is off. **Test or run** lists what happened lately: pick something and press **Test** to see, step by step, what it would do about it, or **Test on all of them** to see when it would have started. A test starts no agents and changes nothing; where an agent's answer decides, it says so. **Run now** does everything for real, also while it is off.
+
+**Runs** lists what it did. Open one to see it drawn over the steps, with what each step read, decided or gave, and links to the chat, task or post. **Stop** ends a run that is going.
+
+**So it can't run away:** the same task, post or routine doesn't start it again within 5 minutes, and it starts at most 50 times a day from what happens (both under **Settings**, per automation). It works on the same thing only once at a time, with at most 3 runs at once. A schedule waits its turn: while its last run is still going or waits for your OK, the next one doesn't start. When automations set each other off, that stops after 3 in a row. What was held back shows in **Runs**, with why. Approvals, **Ask first** and the Outbox work as always.
+
+**With a webhook.** Choose **When a webhook arrives** under what starts it, save, and add the webhook there, as on a routine (below). Checks and texts can use parts of what was sent, such as `webhook.body.issue.title`. While the automation is off, what arrives is only kept, so you can test on it. Tests leave out pings, repeats and events the webhook skips. Something longer than 64 KB starts it as usual, but only its beginning is kept, so it can't be tested or run again.
+
+**Ask the Brain.** "When a task gets blocked, have the Researcher look into it." The Brain writes the automation and leaves it off. It can switch one on only after testing the steps as they are, and says so in its answer and in the activity log. If it changes the steps of one that is on, that one goes off until it is tested again. In Telegram, Slack and Discord, and in a task's own conversation, the Brain can't reach automations.
+
+**History** (under **Settings**) brings back earlier versions. The switch isn't part of them.
+
+## Webhooks: let other services start a routine or an automation
+
+A webhook lets another service start a routine or an [automation](#automations-when-this-happens-do-that): GitHub when someone pushes or opens an issue, Stripe when an invoice is paid, Linear, Slack, GitLab, n8n, Home Assistant, a CI job or a plain `curl`. What the service sends becomes the routine's input, or what the automation's steps work with, marked as coming from outside this computer, so agents treat it as data and not as instructions.
+
+**Add one.** Open a routine and, under **Webhooks**, press **Add webhook**; for an automation that starts on a webhook, it is under its first step. Pick who sends it:
 
 | Sender                                   | How it proves itself                                                                    |
 | ---------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -345,9 +369,9 @@ A webhook lets another service start a routine: GitHub when someone pushes or op
 Athena then shows the webhook's **address** and any secret it made, with where to paste them in the service. A secret Athena made is shown only then: if you lose it, make a new one. Changing who sends an existing webhook makes a new secret the same way (shown once), unless you paste one or the service gives its own. **Show address** brings the full address back whenever you need it (Cloudflare's changes, see below).
 
 - **Only these events** limits which events start a run (`push`, `issues.opened`, `invoice.paid`…). Others are recorded and skipped.
-- **Agents ask before risky steps** (on by default): for these runs, the agents the routine mentions work at **Ask first**, whatever their own setting, in every engine. Their **Always allow** lists don't count in these runs, and work they hand to another agent runs at **Ask first** too. Team members pick the work up in the team chat with their own settings.
+- **Agents ask before risky steps** (on by default): for these runs, the agents the routine mentions or the automation asks work at **Ask first**, whatever their own setting, in every engine. Their **Always allow** lists don't count in these runs, and work they hand to another agent runs at **Ask first** too. The same goes for a routine or automation set off by what these runs did, such as a task they made, and what the service sent stays marked as data there too. Team members pick the work up in the team chat with their own settings.
 - Repeats of the same delivery are ignored for a day; more than the limits you set (20 a minute and 3 at once by default) are held back, and the service tries again later.
-- **Deliveries** lists what came in and what came of it. **Run again** starts the routine again from what was sent; Athena keeps it for 7 days (switch that off per webhook, or **Remove what was kept**).
+- **Deliveries** lists what came in and what came of it. **Run again** starts the routine or automation again from what was sent; Athena keeps it for 7 days (switch that off per webhook, or **Remove what was kept**).
 - **Send a test** signs a sample the way the service would and puts it through every check, without starting anything.
 
 **Share it with the internet.** Webhooks have their own port (the dashboard's + 1, so 4801), which answers webhooks and nothing else. In **Settings › Webhooks**, pick how to share it:
@@ -360,7 +384,7 @@ Picking one starts it right away, using `cloudflared` or `tailscale` installed o
 
 ## The Brain and your teams
 
-**The Brain works like an agent.** It runs on the engine its model setting picks (Claude Code, an API model, Hermes, Codex or opencode) and uses its own tools as it answers: building teams, hiring, handing out work, the Tasks board, saved tasks, routines, skills, MCP servers, models, the voxel world and its memory. What it does happens as it does it and shows as steps in Brain chat. It only ever reads the project's files; changing them is work it hands to an agent. Each message comes with a short summary of the project (its agents and teams, what they are doing, work it handed out, what waits for you); the Brain looks up the rest, such as files, skills, routines or the Agent library, when it needs it. Each Brain conversation keeps its own memory, like an agent's chat; when it picks up a conversation from before, its last messages come along, and notes it put in the chat about finished work reach it with your next message. One answer makes at most 12 changes and hands work to one agent or team. If you switch projects while it answers, it finishes in the project you asked it in.
+**The Brain works like an agent.** It runs on the engine its model setting picks (Claude Code, an API model, Hermes, Codex or opencode) and uses its own tools as it answers: building teams, hiring, handing out work, the Tasks board, saved tasks, routines, automations, skills, MCP servers, models, the voxel world and its memory. What it does happens as it does it and shows as steps in Brain chat. It only ever reads the project's files; changing them is work it hands to an agent. Each message comes with a short summary of the project (its agents and teams, what they are doing, work it handed out, what waits for you); the Brain looks up the rest, such as files, skills, routines or the Agent library, when it needs it. Each Brain conversation keeps its own memory, like an agent's chat; when it picks up a conversation from before, its last messages come along, and notes it put in the chat about finished work reach it with your next message. One answer makes at most 12 changes and hands work to one agent or team. If you switch projects while it answers, it finishes in the project you asked it in.
 
 **What the Brain may do.** **Settings → General & keys → What the Brain may do** decides what waits for you. **Full** (the default) runs everything right away: hiring, building teams and handing out work don't wait for you. **Ask first** sends anything that changes something to **Needs you**, including new agents and teams, handing out work, the board, skills, MCP servers and MCP tools that change things; looking things up runs right away. **Always allow** there lets that kind of change through from then on, and it is listed under **Always allowed**. **Read only** has the Brain answer and look things up but change nothing. The Brain never approves its own requests.
 
@@ -374,7 +398,7 @@ When several members are assigned the same message, each is told who else has it
 
 **Agents can look up earlier conversations.** Every agent has `search_conversations` to search its own saved chats and the shared threads of teams it belongs to (their past conversations from **New chat** too), in this project. It returns matching excerpts and message references. `read_conversation` reads an original message, with explicit pages for long text so the agent can continue to its end. These tools work without granting Files tools. Another member's private chats are not included, and explicitly cleared or deleted conversations are not searched.
 
-**Keep computer awake (off by default).** **Settings › Keep computer awake**, under the API keys, stops the computer from going to sleep so agents keep working while you're away. **On** keeps it awake all the time. **While agents work** keeps it awake while an agent or the Brain is working in any project, and for a minute after, so turns that follow one another don't let it sleep in between. A /loop counts for as long as it goes on (a timed one between its turns too), an agent's own terminal screen counts while it printed something in the last minute, and a routine or workflow counts from 15 minutes before it is due; one due later doesn't keep the computer up until then, so choose **On** for those. **Off** leaves sleep to the system. It is one setting for the whole app, not each project. Beside it, **Right now** says whether the computer is being kept awake. Only system sleep is held off: the screen can still turn off, except on Windows laptops with Modern Standby, which go to sleep when the screen turns off: there the screen stays on too, and **Right now** says so. A small helper does it (`caffeinate` on a Mac, the Windows power settings through PowerShell, `systemd-inhibit` on Linux) and ends with the dashboard, so closing or crashing it never leaves the computer awake. On Linux, suspending the computer yourself may ask you to confirm while it is kept awake. If the helper can't run, the setting says **Not available on this computer** and tries again after a minute, then less often.
+**Keep computer awake (off by default).** **Settings › Keep computer awake**, under the API keys, stops the computer from going to sleep so agents keep working while you're away. **On** keeps it awake all the time. **While agents work** keeps it awake while an agent or the Brain is working in any project, and for a minute after, so turns that follow one another don't let it sleep in between. A /loop counts for as long as it goes on (a timed one between its turns too), an agent's own terminal screen counts while it printed something in the last minute, and a routine, an automation or a workflow counts from 15 minutes before it is due; one due later doesn't keep the computer up until then, so choose **On** for those. **Off** leaves sleep to the system. It is one setting for the whole app, not each project. Beside it, **Right now** says whether the computer is being kept awake. Only system sleep is held off: the screen can still turn off, except on Windows laptops with Modern Standby, which go to sleep when the screen turns off: there the screen stays on too, and **Right now** says so. A small helper does it (`caffeinate` on a Mac, the Windows power settings through PowerShell, `systemd-inhibit` on Linux) and ends with the dashboard, so closing or crashing it never leaves the computer awake. On Linux, suspending the computer yourself may ask you to confirm while it is kept awake. If the helper can't run, the setting says **Not available on this computer** and tries again after a minute, then less often.
 
 **Session search (off by default).** Turn on **Settings › Session search › Search all sessions** to let every agent, every team member and the Brain look things up in all saved sessions of the project, not only their own: every agent's chats (messages and tool results), every team's current and past threads, and the Brain's current and past conversations. Agents and the Brain get `search_sessions` and `read_session`. A search can be narrowed to agents, teams or the Brain, or to one agent or team. Chats with people writing in from Telegram, Discord and other gateways are never searched, and an agent answering in one of those chats doesn't get session search. Off, the tools are not offered at all and only `search_conversations` remains.
 
@@ -393,7 +417,7 @@ When several members are assigned the same message, each is told who else has it
 
 - **Switch models and effort.** "Put the video team on Opus at high effort" changes one agent, several agents or every agent on a team. The Brain checks model names against the provider's list before it changes anything.
 - **Look up models.** "Which Gemini models are on OpenRouter?" or "Which Venice models support tools?" lists matching models with prices and context size. Ask "which model is each agent on?" to see every agent's model and effort.
-- **Stop work.** "Stop the Writer", "stop the video team" or "stop everything" stops an agent, a team, or everything running in the open project: teams, agents, routines and workflows.
+- **Stop work.** "Stop the Writer", "stop the video team" or "stop everything" stops an agent, a team, or everything running in the open project: teams, agents, routines, automations and workflows.
 
 The Brain changes models or stops work only when you ask.
 
@@ -588,7 +612,7 @@ Workflow checkpoints and approval requests from outside MCP clients always come 
 
 Local dashboard state lives under **`data/`**, which is git-ignored (the [desktop app](#desktop-app-notes) uses its own data folder): projects, agents, teams, chats, knowledge, MEMORY.md files, vector memories (with their search index), skills, presets, settings, the Outbox and activity. Keys are in `secrets.json`; account tokens are in `accounts.json`.
 
-The dashboard also auto-saves project state into **`<project folder>/.dashboard`**, including its agents, teams, routines, chats, MEMORY.md files, vector memories, assigned or routine-mentioned skills and earlier versions. Opening that folder as a project brings the saved state back. A folder belongs to one project: opening a folder that already is one is refused (open that project instead), and a project made with the same name gets a folder of its own (`name-2`). A copy of a project folder opened as a project starts its own engine conversations from the chats so far, so it never carries on in the original's. Existing library skills are not overwritten: a different copy from the project folder is kept as a version.
+The dashboard also auto-saves project state into **`<project folder>/.dashboard`**, including its agents, teams, routines, automations, chats, MEMORY.md files, vector memories, assigned or routine-mentioned skills and earlier versions. Opening that folder as a project brings the saved state back. A folder belongs to one project: opening a folder that already is one is refused (open that project instead), and a project made with the same name gets a folder of its own (`name-2`). A copy of a project folder opened as a project starts its own engine conversations from the chats so far, so it never carries on in the original's. Existing library skills are not overwritten: a different copy from the project folder is kept as a version.
 
 These copies exclude stored keys and account tokens, **not private content you put in chats, knowledge files, memories or skills**. Review `.dashboard` before sharing or committing a project folder.
 
@@ -596,7 +620,7 @@ These copies exclude stored keys and account tokens, **not private content you p
 
 Choose **Project menu → Back up this project**. The dashboard writes a `.dashbackup` file under **`Athena Agents Backups`** in your home folder.
 
-A backup includes the project's agents, teams, routines, layout, Brain and agent/team chats, knowledge files, MEMORY.md files and vector memories (with whether it was on), logo and background picture or video (with its opacity and the map dots' opacity), the teams' pictures and 3D models, the agents' pictures, `PROJECT.md` and notes, and its voxel world (with WORLD.md and its prefabs). It also includes **every skill and saved preset in your library, and every prefab in the prefab library**, plus earlier versions of the project's agents, teams and memories and of library skills, including deleted items. It does not include stored keys or account tokens.
+A backup includes the project's agents, teams, routines, automations (not their past runs), layout, Brain and agent/team chats, knowledge files, MEMORY.md files and vector memories (with whether it was on), logo and background picture or video (with its opacity and the map dots' opacity), the teams' pictures and 3D models, the agents' pictures, `PROJECT.md` and notes, and its voxel world (with WORLD.md and its prefabs). It also includes **every skill and saved preset in your library, and every prefab in the prefab library**, plus earlier versions of the project's agents, teams, automations and memories and of library skills, including deleted items. It does not include stored keys or account tokens.
 
 Backups are not a full copy of your working folder: back up source files, other uploads and generated work separately (the files on Tasks board tasks and comments, and the teams' reference files, go in with whatever room is left). Size limits also apply: 300 MB of voxel world, 200 MB of agent chats, 200 MB of earlier Brain and team chats (the newest first), 100 MB each of prefab library and of team and agent pictures and models, 50 MB each of knowledge files, skills, earlier versions and vector memories, and 20 MB each of MEMORY.md files and of project brief and notes. A restore adds the library prefabs this computer doesn't have yet and leaves the ones it has as they are. Files that do not fit are left out; the saved-backup message reports the number omitted.
 
@@ -606,15 +630,15 @@ Choose **New project → Backup**, then drop in a `.dashbackup` file or choose o
 
 - Restore creates a new project; it does not replace the original.
 - Missing skills and presets are added. If a skill has the same ID but different contents, your existing skill stays and the restored copy gets an `-restored` suffix. Matching skills receive the backup's earlier versions.
-- Scheduled teams and routines return **paused**, so the restored copy does not run the same work twice. Turn the routines and team schedules you want back on.
+- Scheduled teams, routines and automations return **paused**, so the restored copy does not run the same work twice. Turn the ones you want back on. Webhooks are not in a backup: add them again.
 - Agent chats come back with what was said, but a Claude Code, Codex, Hermes, OpenClaw or opencode chat starts a new session from that history: the copy never carries on in the original's conversation.
 - A `BRAIN.md` already in the folder you restore into stays as it is.
 
 ### Undo changes
 
-Open **History** in a skill editor, agent editor, team panel or MEMORY.md to compare an earlier version with the current one and restore it. Restoring also keeps the current version, so you can undo the restore.
+Open **History** in a skill editor, agent editor, team panel, automation or MEMORY.md to compare an earlier version with the current one and restore it. Restoring also keeps the current version, so you can undo the restore.
 
-The dashboard keeps the last **50 versions** per item and groups nearby edits. **Recently deleted** on the Skills and Agents pages can bring deleted items back, including a skill's extra files. Deleting a team deletes its agents too, except agents that are also on another team; to bring a team back with its agents, bring the agents back first. Agent and team history is also saved with the project's `.dashboard` copy.
+The dashboard keeps the last **50 versions** per item and groups nearby edits. **Recently deleted** on the Skills, Agents and Automations pages can bring deleted items back, including a skill's extra files. Deleting a team deletes its agents too, except agents that are also on another team; to bring a team back with its agents, bring the agents back first. Agent and team history is also saved with the project's `.dashboard` copy.
 
 ## Troubleshooting
 

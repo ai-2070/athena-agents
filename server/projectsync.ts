@@ -20,6 +20,7 @@ import {
   sameFolder,
   uid,
 } from './util.ts';
+import { cleanAutomation, cleanAutomations } from './automations/clean.ts';
 import {
   VERSIONS_KEPT,
   keepVersion,
@@ -58,6 +59,7 @@ import { restoredTasks } from './tasks.ts';
 import { restoredBoard } from './taskboard.ts';
 import type {
   Agent,
+  Automation,
   Chat,
   Project,
   ProjectPeek,
@@ -82,6 +84,7 @@ export interface SavedProjectFile {
   agents: Agent[];
   teams: Team[];
   routines?: Routine[];
+  automations?: Automation[];
   layout: unknown;
   brainChat: unknown;
   tasks?: unknown;
@@ -100,7 +103,7 @@ const VECTOR_MEMORY_CAP = 50 * 1024 * 1024; // nor more than 50 MB of vector mem
 const WORLD_CAP = 300 * 1024 * 1024; // nor more than 300 MB of voxel world
 const MARKS_CAP = 100 * 1024 * 1024; // nor more than 100 MB of team pictures and models (or of agent pictures)
 // The versioned collections (data/projects/<id>/versions/<kind>/<item id>/<version id>.json)
-const VERSIONED = ['agents', 'workflows', 'memory'] as const;
+const VERSIONED = ['agents', 'workflows', 'memory', 'automations'] as const;
 const saved = new Map<string, SaveStatus>(); // projectId -> { at, error }
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -224,15 +227,17 @@ export function saveProject(id: string): SaveStatus | null {
     const agents = readAll<Agent>(projectDir(id, 'agents'));
     const teams = readAll<Team>(projectDir(id, 'workflows'));
     const routines = readAll<Routine>(projectDir(id, 'routines'));
+    const automations = readAll<Automation>(projectDir(id, 'automations'));
     const file = path.join(out, 'project.json');
     noLinks(out, file);
-    // Fewer agents, teams or routines than last time: keep the old copy as a backup first (last 10 kept).
+    // Fewer agents, teams, routines or automations than last time: keep the old copy as a backup first (last 10 kept).
     const prev = readJSON<Partial<SavedProjectFile>>(file, null);
     if (
       prev &&
       ((prev.agents || []).length > agents.length ||
         (prev.teams || []).length > teams.length ||
-        (prev.routines || []).length > routines.length)
+        (prev.routines || []).length > routines.length ||
+        (prev.automations || []).length > automations.length)
     ) {
       const bdir = path.join(out, 'backups');
       const bfile = path.join(
@@ -265,6 +270,7 @@ export function saveProject(id: string): SaveStatus | null {
       agents,
       teams,
       routines,
+      automations,
       layout: readPlain<unknown>(projectDir(id, 'layout.json'), {}),
       brainChat: readPlain<unknown>(projectDir(id, 'brain-chat.json'), { messages: [] }),
       tasks: readPlain<unknown>(projectDir(id, 'tasks.json'), { tasks: [] }),
@@ -386,6 +392,8 @@ export function restoreInto(id: string, folder: string): RestoreResult | null {
   for (const a of (j.agents || []).filter(safe)) writeJSON(projectDir(id, 'agents', `${a.id}.json`), move(a));
   for (const t of (j.teams || []).filter(safe)) writeJSON(projectDir(id, 'workflows', `${t.id}.json`), t);
   for (const r of (j.routines || []).filter(safe)) writeJSON(projectDir(id, 'routines', `${r.id}.json`), r);
+  // (off: a folder from someone else mustn't start work by itself)
+  for (const a of cleanAutomations(j.automations)) writeJSON(projectDir(id, 'automations', `${a.id}.json`), a);
   if (j.layout) writeJSON(projectDir(id, 'layout.json'), j.layout);
   if (j.brainChat) writeJSON(projectDir(id, 'brain-chat.json'), j.brainChat);
   if (j.tasks) writeJSON(projectDir(id, 'tasks.json'), restoredTasks(j.tasks));
@@ -519,9 +527,11 @@ function restoreVersions(folder: string, id: string, move: (a: Agent) => Agent):
           ? agentVersion(item)
           : kind === 'workflows'
             ? cleanTeamVersion(item, itemId)
-            : isMemoryOwner(itemId)
-              ? cleanMemoryVersion(item, itemId)
-              : null;
+            : kind === 'automations'
+              ? cleanAutomation(item, itemId)
+              : isMemoryOwner(itemId)
+                ? cleanMemoryVersion(item, itemId)
+                : null;
       for (const v of savedVersions<unknown>(folder, ['versions', kind], itemId, check)) {
         writeJSON(projectDir(id, 'versions', kind, itemId, `${v.id}.json`), v);
         n++;
@@ -753,6 +763,7 @@ const WATCH = new Set([
   'agents',
   'workflows',
   'routines',
+  'automations',
   'tasks',
   'board',
   'layout',

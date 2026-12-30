@@ -14,7 +14,13 @@ import { openModal } from './ui/overlays.tsx';
 import { SkillMark } from './skillmark.tsx';
 import type { DeletedItem, VersionDetail, VersionHistory, VersionKind } from '../shared/types.ts';
 
-const KIND_NAME: Record<VersionKind, string> = { skill: 'skill', agent: 'agent', team: 'team', memory: 'MEMORY.md' };
+const KIND_NAME: Record<VersionKind, string> = {
+  skill: 'skill',
+  agent: 'agent',
+  team: 'team',
+  memory: 'MEMORY.md',
+  automation: 'automation',
+};
 const byName = (by: string) => (by === 'brain' ? 'the Brain' : by === 'agent' ? 'the agent' : 'you');
 const when = (ts: number) => new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 

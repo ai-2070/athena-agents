@@ -19,6 +19,8 @@ import {
 } from './store.ts';
 import { getChat, getInstance, instances as gatewayInstances } from './gateways/store.ts';
 import * as reddit from './reddit.ts';
+import { currentCause, depthOf, happened, originOf } from './automations/events.ts';
+import { oneLine } from '../shared/automations/template.ts';
 import { xLength, X_MAX_LENGTH } from '../shared/xtext.ts';
 import type { FetchError } from './util.ts';
 import type { Collection } from './store.ts';
@@ -102,6 +104,8 @@ export interface DraftInput {
   /** Reddit post: the subreddit's flair template id (up to 36 characters) and/or the flair text (up to 64). */
   flairId?: string;
   flairText?: string;
+  /** It waits for you even when the account posts by itself (an automation's draft). */
+  hold?: boolean;
 }
 
 /** What you changed when approving: the parts (X) and the title (Reddit). */
@@ -518,9 +522,14 @@ export async function draftPost({
   flairId = '',
   flairText = '',
   gateway,
+  hold = false,
 }: DraftInput): Promise<OutboxItem & { autoPosted?: boolean }> {
   const team = agentId ? teamOf(agentId, chatId) : null;
-  const teamFields = team ? { teamId: team.id, teamName: team.name } : {};
+  const webhook = currentCause()?.webhook;
+  const origin = {
+    ...(team ? { teamId: team.id, teamName: team.name } : {}),
+    ...(webhook ? { webhook } : {}),
+  };
   // Reddit: a post (subreddit + title + text or link) or a comment (parent = post/comment id or URL)
   if (platform === 'reddit') {
     const acc = reddit.resolveRedditAccount(account);
@@ -562,12 +571,12 @@ export async function draftPost({
       },
       agentId,
       agentName,
-      ...teamFields,
+      ...origin,
       note,
       status: 'pending',
     });
     log('social', `${agentName || 'You'} drafted a Reddit ${isComment ? 'comment' : 'post'} (${label})`, { agentId });
-    if (acc.autopost) return { ...(await approvePost(item.id)), autoPosted: true };
+    if (acc.autopost && !hold) return { ...(await approvePost(item.id)), autoPosted: true };
     return item;
   }
   const parts = (thread && thread.length ? thread : [text]).map((t) => String(t || '').trim()).filter(Boolean);
@@ -580,7 +589,7 @@ export async function draftPost({
       parts,
       agentId,
       agentName,
-      ...teamFields,
+      ...origin,
       note,
       status: 'pending',
       accountLabel: GATEWAY_LABEL[platform],
@@ -609,7 +618,7 @@ export async function draftPost({
       parts: [body],
       agentId,
       agentName,
-      ...teamFields,
+      ...origin,
       note,
       status: 'pending',
     });
@@ -637,14 +646,14 @@ export async function draftPost({
     replyTo,
     agentId,
     agentName,
-    ...teamFields,
+    ...origin,
     note,
     status: 'pending',
   });
   log('social', `${agentName || 'You'} drafted a ${platform} post for ${accountLabel}`, { agentId });
   const acc = platform === 'x' ? loadAccounts().x[String(accountId)] : null;
   // a reply always waits for you, even with auto-post on (X allows AI replies only with your OK)
-  if (acc?.autopost && !replyTo) {
+  if (acc?.autopost && !replyTo && !hold) {
     const done = await approvePost(item.id);
     return { ...done, autoPosted: true };
   }
@@ -660,6 +669,32 @@ function assertNotBusy(item: OutboxItem): void {
   if (publishing.has(postKey(item.id))) throw new Error('This post is being sent right now. Wait until it is done.');
 }
 
+/** Tells the automations that a post went out, failed or was rejected. */
+function postHappened(item: OutboxItem): void {
+  const type = ({ posted: 'post_posted', failed: 'post_failed', rejected: 'post_rejected' } as const)[
+    String(item.status) as 'posted'
+  ];
+  if (!type) return;
+  const text = item.parts.join('\n\n');
+  const webhook = originOf(item.webhook, currentCause()?.webhook);
+  happened({
+    type,
+    ...(webhook ? { webhook } : {}),
+    by: 'you',
+    depth: depthOf('you', item.id),
+    subject: { kind: 'post', id: item.id, title: item.reddit?.title || oneLine(text, 80) },
+    fields: {
+      'post.text': item.reddit?.title ? `${item.reddit.title}\n\n${text}` : text,
+      'post.platform': item.platform,
+      'post.account': item.accountLabel || '',
+      'post.author': item.agentName || '',
+      ...(type === 'post_posted'
+        ? { 'post.url': item.url || '' }
+        : { 'post.reason': (type === 'post_failed' ? item.error : item.reason) || '' }),
+    },
+  });
+}
+
 /** "Posting" with nothing sending it: the dashboard stopped while it posted. It is a failed post now, saying how far
  *  it got (an X thread goes on after the parts it has a receipt for; others may have gone out without one). */
 function settleInterrupted(item: OutboxItem): OutboxItem {
@@ -669,9 +704,11 @@ function settleInterrupted(item: OutboxItem): OutboxItem {
     item.platform === 'x'
       ? ` ${done} of ${item.parts.length} parts are on X; approving again continues from there.`
       : ` It may have been posted: check ${item.accountLabel || item.platform} before approving again.`;
-  return outbox.save(
+  const saved = outbox.save(
     Object.assign(item, { status: 'failed', error: `The dashboard stopped while this was posting.${where}` }),
   );
+  postHappened(saved);
+  return saved;
 }
 
 /** Parts edited after some of a thread went out: those stay as they were posted, the edit changes only the rest. */
@@ -782,7 +819,9 @@ async function approveIn(key: string, id: string, edits: ApproveEdits | null): P
   } finally {
     publishing.delete(key);
   }
-  return outbox.save(item);
+  const saved = outbox.save(item);
+  postHappened(saved);
+  return saved;
 }
 
 /**
@@ -855,7 +894,9 @@ export function rejectPost(id: string, reason = '') {
   const item = settleInterrupted(found);
   if (item.status === 'posted') throw new Error('This post is already posted.');
   Object.assign(item, { status: 'rejected', reason });
-  return outbox.save(item);
+  const saved = outbox.save(item);
+  postHappened(saved);
+  return saved;
 }
 
 export function listPosts(): OutboxItem[] {

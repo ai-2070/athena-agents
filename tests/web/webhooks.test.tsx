@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mountReact } from '../../web/ui/react.tsx';
-import { openWebhookForm, pasteNote, RoutineWebhooks } from '../../web/views/routine-webhooks.tsx';
+import { openWebhookForm, pasteNote, Webhooks } from '../../web/views/webhook-list.tsx';
 import { statusLine, tunnelLine, WebhooksTab } from '../../web/views/webhooks.tsx';
 import type {
   WebhookCreated,
@@ -131,7 +131,7 @@ afterEach(() => {
 
 async function openRoutine() {
   await act(async () => {
-    unmount = mountReact(host, <RoutineWebhooks routineId="r1" routineName="On push" />).unmount;
+    unmount = mountReact(host, <Webhooks target={{ routineId: 'r1' }} name="On push" />).unmount;
   });
   await settle();
 }
@@ -252,7 +252,7 @@ it('describes the listener in plain words', () => {
 });
 
 it('shows the new secret once when another sender got one on Save', async () => {
-  await act(async () => openWebhookForm('r1', 'On push', hook));
+  await act(async () => openWebhookForm({ routineId: 'r1' }, 'On push', hook));
   await settle();
   await click('Save', document.querySelector('.modal-foot')!);
   expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/api/webhooks/w1'))).toBe(true);

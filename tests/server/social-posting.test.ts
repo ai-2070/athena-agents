@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dataPath, readJSON, writeJSON } from '../../server/util.ts';
 import * as social from '../../server/social.ts';
 import * as reddit from '../../server/reddit.ts';
-import { allTools, toolDefs } from '../../server/tools.ts';
+import { allTools, callTool, toolDefs } from '../../server/tools.ts';
+import { forget, recentEvents, remember } from '../../server/automations/events.ts';
 import { buildSystemPrompt } from '../../server/engines/index.ts';
 import { newAgent } from '../../server/library.ts';
 import type { AccountsFile } from '../../server/social.ts';
@@ -123,6 +124,19 @@ describe('X posts with auto-post on', () => {
       text: 'Thanks!',
       reply: { in_reply_to_tweet_id: '123' },
     });
+  });
+
+  it("counts an agent's post as part of the automation that led to its run, though the tool call comes in on its own", async () => {
+    accounts({ xAuto: true });
+    const agent = newAgent({ name: 'Poster', toolGroups: ['social'], autonomy: 'full' });
+    remember('r_led', { automationId: 'au1', runId: 'ar1', depth: 2 });
+    const post = async (runId: string) => {
+      expect((await callTool(agent, 'x_draft_post', { text: 'A follow-up' }, { runId })).isError).toBe(false);
+      return recentEvents().at(-1);
+    };
+    expect(await post('r_led')).toMatchObject({ type: 'post_posted', depth: 2 });
+    forget('r_led');
+    expect(await post('r_other')).toMatchObject({ type: 'post_posted', depth: 0 });
   });
 
   it('keeps everything waiting when auto-post is off', async () => {

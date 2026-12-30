@@ -265,3 +265,30 @@ export function signFor(v: WebhookVerify, secret: string | null, body: string, n
       return {};
   }
 }
+
+/** What was sent, readable: JSON pretty-printed, a form as JSON, anything else as text. */
+export function readable(body: Buffer | string, contentType: string): string {
+  const raw = typeof body === 'string' ? body : body.toString('utf8');
+  try {
+    if (/json/i.test(contentType) || /^\s*[[{]/.test(raw)) return JSON.stringify(JSON.parse(raw), null, 2);
+    if (/x-www-form-urlencoded/i.test(contentType))
+      return JSON.stringify(formFields(Buffer.from(raw, 'utf8')), null, 2);
+  } catch {
+    /* not what it said: shown as text */
+  }
+  return raw;
+}
+
+/** An event matches by its name, or "name.action" when the body has an action (GitHub's issues.opened). */
+export function matchesEvent(events: readonly string[], event: string | null, body: Buffer | string): boolean {
+  if (!event) return false;
+  let action: string | null = null;
+  try {
+    const j: unknown = JSON.parse(body.toString('utf8'));
+    if (j && typeof j === 'object' && 'action' in j && typeof j.action === 'string') action = j.action;
+  } catch {
+    /* no action */
+  }
+  const names = [event, ...(action ? [`${event}.${action}`] : [])].map((n) => n.toLowerCase());
+  return events.some((e) => names.includes(e.trim().toLowerCase()));
+}

@@ -37,6 +37,7 @@ import * as terminals from './views/terminals.tsx';
 import * as setup from './views/setup.tsx';
 import * as skillsView from './views/skills.tsx';
 import * as routinesView from './views/routines.tsx';
+import * as automationsView from './views/automations.tsx';
 import { initDock } from './dock.tsx';
 import { mountDrawerQuestions } from './questions.tsx';
 import { guardPageDrops } from './attach.tsx';
@@ -103,6 +104,7 @@ const NAV: NavLink[] = [
   { path: 'library', label: 'Agent Library', ico: 'library-big', view: library },
   { path: 'skills', label: 'Skills', ico: 'puzzle', view: skillsView },
   { path: 'routines', label: 'Routines', ico: 'repeat', view: routinesView },
+  { path: 'automations', label: 'Automations', ico: 'zap', view: automationsView },
   { path: 'settings', label: 'Settings', ico: 'settings', view: setup },
 ];
 const HIDDEN: Route[] = [

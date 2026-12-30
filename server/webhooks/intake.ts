@@ -1,8 +1,10 @@
-// A request to a webhook's secret address: check it, write it down, then start the webhook's routine in the
-// webhook's own project (not the one open in the dashboard). The sender gets its answer as soon as the run has
+// A request to a webhook's secret address: check it, write it down, then start the webhook's routine or automation in
+// the webhook's own project (not the one open in the dashboard). The sender gets its answer as soon as the run has
 // started; nothing waits for the agents.
 import crypto from 'node:crypto';
-import { log, routineRuns, withProject } from '../store.ts';
+import { automationRuns, automations, log, routineRuns, withProject } from '../store.ts';
+import { runNow, startOn } from '../automations/engine.ts';
+import { webhookEvent, webhookSource } from '../automations/webhook.ts';
 import { getRoutine, startRoutine } from '../routines.ts';
 import { uid } from '../util.ts';
 import {
@@ -15,9 +17,11 @@ import {
   seenBefore,
   webhooks,
 } from './store.ts';
-import { formFields, header, PRESET_NAMES, verify } from './verify.ts';
+import { triggerOf } from '../../shared/automations/graph.ts';
+import { triggerMatches, valuesFor } from '../../shared/automations/run.ts';
+import { header, matchesEvent, PRESET_NAMES, readable, verify } from './verify.ts';
 import type { Headers } from './verify.ts';
-import type { RoutineRun, Webhook, WebhookDelivery } from '../../shared/types.ts';
+import type { AutomationRun, RoutineRun, Webhook, WebhookDelivery } from '../../shared/types.ts';
 
 export interface Incoming {
   token: string;
@@ -70,19 +74,6 @@ function keptHeaders(h: Webhook, headers: Headers): Record<string, string> {
   return out;
 }
 
-/** What was sent, readable: JSON pretty-printed, a form as JSON, anything else as text. */
-export function readable(body: Buffer | string, contentType: string): string {
-  const raw = typeof body === 'string' ? body : body.toString('utf8');
-  try {
-    if (/json/i.test(contentType) || /^\s*[[{]/.test(raw)) return JSON.stringify(JSON.parse(raw), null, 2);
-    if (/x-www-form-urlencoded/i.test(contentType))
-      return JSON.stringify(formFields(Buffer.from(raw, 'utf8')), null, 2);
-  } catch {
-    /* not what it said: shown as text */
-  }
-  return raw;
-}
-
 /** A value the sender chose, safe on one line outside the fence: no line breaks or control characters. */
 export const oneLine = (text: string, max = 100): string =>
   text
@@ -123,9 +114,34 @@ export function forgetWebhook(webhookId: string): void {
   forgetSeen(webhookId);
 }
 
-/** The webhook's runs going right now. */
-const runningFor = (webhookId: string): RoutineRun[] =>
-  routineRuns.list().filter((r) => r.status === 'running' && r.source?.webhookId === webhookId);
+/** The webhook's runs going right now. One that waits for your OK isn't at work, so it holds nothing back; nor does
+ *  one another automation started from what this one did. */
+const runningFor = (webhookId: string): number =>
+  routineRuns.list().filter((r) => r.status === 'running' && r.source?.webhookId === webhookId).length +
+  automationRuns
+    .list()
+    .filter(
+      (r) =>
+        r.status === 'running' &&
+        r.webhook?.webhookId === webhookId &&
+        r.trigger !== 'event' &&
+        !Object.values(r.steps).some((s) => s.status === 'needs-you'),
+    ).length;
+
+/** Why what it starts can't be started now: gone (for good) or paused. */
+function targetProblem(h: Webhook): { gone: boolean; why: string } | null {
+  if (h.automationId) {
+    const a = automations.get(h.automationId);
+    if (!a) return { gone: true, why: 'Its automation was deleted.' };
+    if (!a.enabled) return { gone: false, why: 'Its automation is switched off. What was sent can be tested on it.' };
+    if (triggerOf(a.graph)?.kind !== 'trigger.webhook')
+      return { gone: false, why: "Its automation doesn't start on a webhook any more." };
+    return null;
+  }
+  const r = getRoutine(h.routineId);
+  if (!r) return { gone: true, why: 'Its routine was deleted.' };
+  return r.enabled ? null : { gone: false, why: 'Its routine is switched off.' };
+}
 
 const NOT_FOUND: Reply = { status: 404, body: { error: 'Not found.' }, refused: true };
 
@@ -169,6 +185,7 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
   const senderId = verdict.senderId ? oneLine(verdict.senderId, 200) : null;
   delivery.event = event;
   delivery.senderId = senderId;
+  if (verdict.reply || verdict.ping || req.test) delivery.check = true;
   if (h.keepBodies) delivery.body = req.body.toString('utf8').slice(0, MAX_BODY_KEPT);
 
   if (verdict.reply) {
@@ -179,14 +196,12 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
     save('refused', h.offReason || 'This webhook is off.');
     return { status: 410, body: { error: 'This webhook is off.' } };
   }
-  const routine = getRoutine(h.routineId);
-  if (!routine) {
-    save('refused', 'Its routine was deleted.');
-    return { status: 410, body: { error: 'This webhook is off.' } };
-  }
-  if (!routine.enabled) {
-    save('refused', 'Its routine is switched off.');
-    return { status: 409, body: { error: 'This webhook is paused.' } };
+  const problem = targetProblem(h);
+  if (problem) {
+    save('refused', problem.why);
+    return problem.gone
+      ? { status: 410, body: { error: 'This webhook is off.' } }
+      : { status: 409, body: { error: 'This webhook is paused.' } };
   }
   if (req.test) {
     save('skipped', 'A test from Athena: every check passed. Nothing ran.');
@@ -204,14 +219,34 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
     save('duplicate', 'Already received: the sender sent it again.');
     return { status: 200, body: { ok: true, duplicate: true } };
   }
+  const automation = h.automationId ? automations.get(h.automationId) : null;
+  const what = automation ? webhookEvent(h, delivery, req.body) : null;
+  if (automation && what && !triggerMatches(triggerOf(automation.graph)!, what, valuesFor(automation, what))) {
+    save('skipped', "Its automation's checks turned it down.");
+    return { status: 200, body: { ok: true, skipped: true } };
+  }
   const lastMinute = startsInLastMinute(h.id, now);
   if (lastMinute.length >= h.perMinute) {
     save('limited', `More than ${h.perMinute} in a minute.`);
     return { status: 429, body: { error: 'Too many webhooks. Try again later.' } };
   }
-  if (runningFor(h.id).length >= h.atOnce) {
+  if (runningFor(h.id) >= h.atOnce) {
     save('limited', `${h.atOnce} runs were still going.`);
     return { status: 429, body: { error: 'Too many webhooks. Try again later.' } };
+  }
+
+  if (automation && what) {
+    const run = startOn(automation, what, { trigger: 'webhook', event: what, webhook: webhookSource(h, delivery) });
+    if (!run || run.status === 'skipped') {
+      // (not remembered as received: the sender may send it again later)
+      save('limited', run?.reason || 'Its automation held it back.');
+      return { status: 429, body: { error: 'Too many webhooks. Try again later.' } };
+    }
+    lastMinute.push(now);
+    if (senderId) rememberSeen(h.id, senderId, now);
+    delivery.automationRunId = run.id;
+    save('started');
+    return { status: 202, body: { ok: true, delivery: delivery.id } };
   }
 
   lastMinute.push(now);
@@ -236,35 +271,27 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
   }
 }
 
-/** An event matches by its name, or "name.action" when the body has an action (GitHub's issues.opened). */
-function matchesEvent(events: readonly string[], event: string | null, body: Buffer): boolean {
-  if (!event) return false;
-  let action: string | null = null;
-  try {
-    const j: unknown = JSON.parse(body.toString('utf8'));
-    if (j && typeof j === 'object' && 'action' in j && typeof j.action === 'string') action = j.action;
-  } catch {
-    /* no action */
-  }
-  const names = [event, ...(action ? [`${event}.${action}`] : [])].map((n) => n.toLowerCase());
-  return events.some((e) => names.includes(e.trim().toLowerCase()));
-}
-
-/** Runs a delivery's routine again from what was kept of it. */
-export async function runAgain(deliveryId: string): Promise<RoutineRun> {
+/** Runs a delivery's routine or automation again from what was kept of it. */
+export async function runAgain(deliveryId: string): Promise<RoutineRun | AutomationRun> {
   const d = deliveries.get(deliveryId);
   if (!d) throw Object.assign(new Error('That delivery is gone.'), { status: 404 });
   if (d.body === undefined)
     throw Object.assign(new Error("What was sent is no longer kept, so it can't run again."), { status: 409 });
   const h = webhooks.get(d.webhookId);
   if (!h) throw Object.assign(new Error('Its webhook was deleted.'), { status: 410 });
-  const run = await startRoutine(h.routineId, {
-    trigger: 'webhook',
-    input: webhookInput(h, d.event, d.receivedAt, readable(d.body, d.headers['content-type'] || '')),
-    source: { webhookId: h.id, deliveryId: d.id },
-    cap: h.askFirst ? 'ask' : undefined,
-  });
-  d.routineRunId = run.id;
+  let run: RoutineRun | AutomationRun;
+  if (h.automationId) {
+    run = runNow(h.automationId, { eventId: webhookEvent(h, d, d.body).id });
+    d.automationRunId = run.id;
+  } else {
+    run = await startRoutine(h.routineId, {
+      trigger: 'webhook',
+      input: webhookInput(h, d.event, d.receivedAt, readable(d.body, d.headers['content-type'] || '')),
+      source: { webhookId: h.id, deliveryId: d.id },
+      cap: h.askFirst ? 'ask' : undefined,
+    });
+    d.routineRunId = run.id;
+  }
   if (d.status !== 'started') {
     d.status = 'started';
     d.reason = 'Run again by hand.';

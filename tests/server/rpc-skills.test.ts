@@ -91,7 +91,7 @@ describe('skills and their versions over oRPC', () => {
   it('say which things keep versions', async () => {
     expect(await send('GET', '/api/versions/routine')).toEqual({
       status: 404,
-      json: { error: 'Versions are kept for skills, agents, teams and MEMORY.md files.' },
+      json: { error: 'Versions are kept for skills, agents, teams, automations and MEMORY.md files.' },
     });
     expect(Array.isArray((await send('GET', '/api/versions/agent')).json)).toBe(true);
   });

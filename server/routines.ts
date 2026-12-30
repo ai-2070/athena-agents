@@ -11,6 +11,8 @@ import { pickMember } from './brain.ts';
 import { due } from './workflows.ts';
 import { cleanSchedule, findMentions, renameMentions } from '../shared/routines.ts';
 import { routineDeleted } from './webhooks/store.ts';
+import { currentCause, depthOf, happened, ledBy } from './automations/events.ts';
+import type { Cause } from './automations/events.ts';
 import type { Agent, Autonomy, Routine, RoutineMention, RoutineRun, RoutineRunTarget, Team } from '../shared/types.ts';
 
 const MAX_TEXT = 20000;
@@ -172,6 +174,8 @@ export interface StartRoutineOptions {
   input?: string;
   /** What started it, when not you or its schedule (a webhook delivery). */
   source?: RoutineRun['source'];
+  /** The automation that started it. */
+  automation?: RoutineRun['automation'];
   /** The agents it reaches directly work at most at this autonomy (a webhook's "ask first"). Not team members:
    *  they pick the work up in the team chat with their own settings. */
   cap?: Autonomy;
@@ -179,7 +183,7 @@ export interface StartRoutineOptions {
 
 export async function startRoutine(
   id: string,
-  { trigger = 'manual', input = '', source, cap }: StartRoutineOptions = {},
+  { trigger = 'manual', input = '', source, automation, cap }: StartRoutineOptions = {},
 ): Promise<RoutineRun> {
   const r = getRoutine(id);
   if (!r) throw oops('No such routine.', 404);
@@ -198,6 +202,7 @@ export async function startRoutine(
     routineName: r.name,
     trigger,
     ...(source ? { source } : {}),
+    ...(automation ? { automation } : {}),
     status: 'running',
     skills,
     targets,
@@ -214,50 +219,56 @@ export async function startRoutine(
   const label = (t: RoutineRunTarget) => `@${t.name}${t.kind === 'team' ? ' (team)' : ''}`;
   // the run stays in this project (its record and agents) if you open another one meanwhile
   const project = activeProject();
+  // (and stays part of what started it: an automation, which may end long before, or a webhook)
+  const cause: Cause | undefined =
+    currentCause() ?? (source && { depth: 0, going: true, webhook: { ...source, askFirst: cap === 'ask' } });
   const jobs = withProject(project, () =>
-    targets.map(async (t) => {
-      const message = routineMessage(r, { skills, input, others: targets.filter((x) => x !== t).map(label) });
-      try {
-        if (t.kind === 'team') {
-          // (Stop reaches it while it still picks who answers: then nobody starts on it)
-          await postUserMessage(t.id, message, {
-            route: pickMember,
-            skills,
-            signal: ac.signal,
-            sender: `routine "${r.name}"`,
-            routine: r.id,
-          });
-          t.status = 'sent';
-          t.output = 'Posted in the team chat.';
-        } else {
-          const agent = agents.get(t.id);
-          if (!agent) throw new Error('This agent no longer exists.');
-          const title = `Routine: ${r.name}`;
-          // ask in a chat made here, so the run can link to it
-          const chat = chats.create(agent.id, title);
-          t.chatId = chat.id;
-          save();
-          const text = await askAgent(agent, message, {
-            depth: 1,
-            from: `routine "${r.name}"`,
-            chatId: chat.id,
-            parentRunId: run.id,
-            signal: ac.signal,
-            extra: { skills, ...(cap ? { autonomy: cap } : {}) },
-          });
-          t.status = ac.signal.aborted ? 'stopped' : 'done';
-          t.output = summary(text);
+    targets.map((t) =>
+      ledBy(cause, async () => {
+        const message = routineMessage(r, { skills, input, others: targets.filter((x) => x !== t).map(label) });
+        try {
+          if (t.kind === 'team') {
+            // (Stop reaches it while it still picks who answers: then nobody starts on it)
+            await postUserMessage(t.id, message, {
+              route: pickMember,
+              skills,
+              signal: ac.signal,
+              sender: `routine "${r.name}"`,
+              routine: r.id,
+            });
+            t.status = 'sent';
+            t.output = 'Posted in the team chat.';
+          } else {
+            const agent = agents.get(t.id);
+            if (!agent) throw new Error('This agent no longer exists.');
+            const title = `Routine: ${r.name}`;
+            // ask in a chat made here, so the run can link to it
+            const chat = chats.create(agent.id, title);
+            t.chatId = chat.id;
+            save();
+            const text = await askAgent(agent, message, {
+              depth: 1,
+              from: `routine "${r.name}"`,
+              chatId: chat.id,
+              parentRunId: run.id,
+              signal: ac.signal,
+              extra: { skills, ...(cap ? { autonomy: cap } : {}) },
+            });
+            t.status = ac.signal.aborted ? 'stopped' : 'done';
+            t.output = summary(text);
+          }
+        } catch (e) {
+          // stopped: the whole routine, or this agent's own run (its Stop button)
+          t.status = ac.signal.aborted || e instanceof RunStopped ? 'stopped' : 'failed';
+          t.output = (e as Error).message;
         }
-      } catch (e) {
-        // stopped: the whole routine, or this agent's own run (its Stop button)
-        t.status = ac.signal.aborted || e instanceof RunStopped ? 'stopped' : 'failed';
-        t.output = (e as Error).message;
-      }
-      save();
-    }),
+        save();
+      }),
+    ),
   );
   void withProject(project, () =>
-    Promise.all(jobs).then(() => {
+    ledBy(cause, async () => {
+      await Promise.all(jobs);
       active.delete(run.id);
       run.status = routineStatus(targets, ac.signal.aborted);
       const failed = targets.filter((t) => t.status === 'failed');
@@ -266,6 +277,24 @@ export async function startRoutine(
       save();
       prune(r.id);
       log(run.status === 'failed' ? 'error' : 'routine', `Routine "${r.name}" ${run.status}`);
+      // (one you stopped says nothing to the automations)
+      if (run.status === 'done' || run.status === 'failed')
+        happened({
+          type: run.status === 'done' ? 'routine_finished' : 'routine_failed',
+          by: `routine:${r.id}`,
+          ...(cause?.webhook ? { webhook: cause.webhook } : {}),
+          depth: depthOf(`routine:${r.id}`, r.id, run.automation?.depth),
+          subject: { kind: 'routine', id: r.id, title: r.name },
+          fields: {
+            'routine.id': r.id,
+            'routine.name': r.name,
+            'routine.output': targets
+              .filter((t) => t.status !== 'failed')
+              .map((t) => (targets.length > 1 ? `${t.name}: ${t.output || ''}` : t.output || ''))
+              .join('\n\n'),
+            ...(run.status === 'failed' ? { 'routine.error': run.error || '' } : {}),
+          },
+        });
     }),
   );
   return run;
