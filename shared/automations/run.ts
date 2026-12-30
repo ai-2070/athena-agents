@@ -2,7 +2,8 @@
 // and a replay all agree; the server gives it the event and the board's tasks and does what the actions say.
 import { FIELDS, fieldInfo, isWebhookPath } from './events.ts';
 import { isCondition, isTrigger, stepsFrom, triggerOf } from './graph.ts';
-import { valueText } from './template.ts';
+import { namesIn, valueText } from './template.ts';
+import { textsOf } from './validate.ts';
 import type { TextValues } from './template.ts';
 import type {
   AutomationAction,
@@ -65,6 +66,21 @@ export function webhookField(body: unknown, name: string): AutomationValue | und
   }
   if (at === null || typeof at === 'string' || typeof at === 'number' || typeof at === 'boolean') return at;
   return JSON.stringify(at);
+}
+
+/** Every part of what a webhook sent that the automation names, by its full name. */
+export function webhookValues(g: AutomationGraph, sent: string): TextValues {
+  let body: unknown;
+  try {
+    body = JSON.parse(sent);
+  } catch {
+    return {};
+  }
+  const named = g.steps.flatMap((s) => [
+    ...textsOf(s).flatMap(namesIn),
+    ...('only' in s.config ? s.config.only.clauses : 'clauses' in s.config ? s.config.clauses : []).map((c) => c.field),
+  ]);
+  return Object.fromEntries(named.filter(isWebhookPath).map((name) => [name, webhookField(body, name)]));
 }
 
 /** Whether this event starts it (a schedule and Run now have none). */

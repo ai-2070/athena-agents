@@ -1,12 +1,14 @@
 // An automation's steps as a tree: finding them, and the builder's edits (add, change and delete a step). Every edit
 // gives back a new graph; validate.ts checks the result.
 import type {
+  Automation,
   AutomationAction,
   AutomationChecks,
   AutomationCondition,
   AutomationGraph,
   AutomationStep,
   AutomationTrigger,
+  Schedule,
 } from '../types.ts';
 
 export const MAX_STEPS = 30;
@@ -35,6 +37,16 @@ export const ADDABLE: Record<AddableKind, { label: string; hint: string; id: str
   'action.notify': { label: 'Notify me', hint: 'A message in the dashboard', id: 'notify' },
 };
 export const ADDABLE_KINDS = Object.keys(ADDABLE) as AddableKind[];
+
+/** An automation as the scheduler checks it, beside routines and teams. */
+export const scheduleOf = (a: Automation): { schedule?: Schedule; enabled: boolean; lastScheduledAt?: number } => {
+  const t = triggerOf(a.graph);
+  return {
+    enabled: a.enabled,
+    ...(t?.kind === 'trigger.schedule' ? { schedule: t.config.schedule } : {}),
+    ...(a.lastScheduledAt ? { lastScheduledAt: a.lastScheduledAt } : {}),
+  };
+};
 
 export const noChecks = (): AutomationChecks => ({ join: 'all', clauses: [] });
 
@@ -120,7 +132,7 @@ export function newStep(g: AutomationGraph, kind: AddableKind): AutomationStep {
     case 'action.approval':
       return { id, kind, config: { message: subject(g) } };
     case 'action.draft':
-      return { id, kind, config: { platform: 'x', text: '' } };
+      return { id, kind, config: { platform: 'x', account: '', text: '' } };
     case 'action.notify':
       return { id, kind, config: { text: subject(g) } };
   }

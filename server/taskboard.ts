@@ -790,6 +790,7 @@ export function restoredBoard(raw: unknown): BoardFile {
       continue;
     const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
     const ref = (x: unknown) => (typeof x === 'string' && /^(|you|brain|(?:agent|team):[\w.-]+)$/.test(x) ? x : '');
+    const maker = (x: unknown) => (typeof x === 'string' && /^automation:[\w.-]+$/.test(x) ? x : ref(x) || 'you');
     const s: BoardStatus = (BOARD_STATUSES as readonly unknown[]).includes(v.status)
       ? (v.status as BoardStatus)
       : 'todo';
@@ -808,10 +809,7 @@ export function restoredBoard(raw: unknown): BoardFile {
       ...(s === 'blocked' && typeof v.blockedReason === 'string' && v.blockedReason
         ? { blockedReason: v.blockedReason }
         : {}),
-      createdBy:
-        typeof v.createdBy === 'string' && /^automation:[\w.-]+$/.test(v.createdBy)
-          ? v.createdBy
-          : ref(v.createdBy) || 'you',
+      createdBy: maker(v.createdBy),
       ...restoredAutomation(v.automation),
       createdAt: num(v.createdAt, Date.now()),
       updatedAt: num(v.updatedAt, Date.now()),
@@ -837,7 +835,7 @@ export function restoredBoard(raw: unknown): BoardFile {
               )
               .map((c) => ({
                 id: c.id as string,
-                by: ref(c.by) || 'you',
+                by: maker(c.by),
                 text: c.text as string,
                 at: num(c.at, Date.now()),
                 ...(typeof c.editedAt === 'number' ? { editedAt: c.editedAt } : {}),

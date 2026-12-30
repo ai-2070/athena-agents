@@ -104,6 +104,8 @@ export interface DraftInput {
   /** Reddit post: the subreddit's flair template id (up to 36 characters) and/or the flair text (up to 64). */
   flairId?: string;
   flairText?: string;
+  /** It waits for you even when the account posts by itself (an automation's draft). */
+  hold?: boolean;
 }
 
 /** What you changed when approving: the parts (X) and the title (Reddit). */
@@ -520,6 +522,7 @@ export async function draftPost({
   flairId = '',
   flairText = '',
   gateway,
+  hold = false,
 }: DraftInput): Promise<OutboxItem & { autoPosted?: boolean }> {
   const team = agentId ? teamOf(agentId, chatId) : null;
   const teamFields = team ? { teamId: team.id, teamName: team.name } : {};
@@ -569,7 +572,7 @@ export async function draftPost({
       status: 'pending',
     });
     log('social', `${agentName || 'You'} drafted a Reddit ${isComment ? 'comment' : 'post'} (${label})`, { agentId });
-    if (acc.autopost) return { ...(await approvePost(item.id)), autoPosted: true };
+    if (acc.autopost && !hold) return { ...(await approvePost(item.id)), autoPosted: true };
     return item;
   }
   const parts = (thread && thread.length ? thread : [text]).map((t) => String(t || '').trim()).filter(Boolean);
@@ -646,7 +649,7 @@ export async function draftPost({
   log('social', `${agentName || 'You'} drafted a ${platform} post for ${accountLabel}`, { agentId });
   const acc = platform === 'x' ? loadAccounts().x[String(accountId)] : null;
   // a reply always waits for you, even with auto-post on (X allows AI replies only with your OK)
-  if (acc?.autopost && !replyTo) {
+  if (acc?.autopost && !replyTo && !hold) {
     const done = await approvePost(item.id);
     return { ...done, autoPosted: true };
   }

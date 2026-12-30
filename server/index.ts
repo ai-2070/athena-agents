@@ -52,6 +52,7 @@ import { closeAllIndexes } from './memories/sqlite.ts';
 import * as uploads from './uploads.ts';
 import * as files from './files.ts';
 import * as routinesMod from './routines.ts';
+import { startAutomations } from './automations/engine.ts';
 import * as webhookListener from './webhooks/listener.ts';
 import * as webhookTunnel from './webhooks/tunnel.ts';
 import { dropOldBodies, markInterruptedDeliveries } from './webhooks/store.ts';
@@ -818,6 +819,7 @@ void irc
   );
 routinesMod.markInterruptedRoutines();
 routinesMod.startRoutineScheduler();
+startAutomations();
 markInterruptedDeliveries();
 dropOldBodies();
 setInterval(() => dropOldBodies(), 3_600_000).unref();

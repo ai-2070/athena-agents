@@ -780,7 +780,8 @@ export interface ApprovalStep extends AutomationStepBase {
 }
 export interface DraftStep extends AutomationStepBase {
   kind: 'action.draft';
-  config: { platform: 'x' | GatewayPlatform; text: string };
+  /** account: an X handle ('' for the one connected). Lines of --- split an X post into a thread. */
+  config: { platform: 'x' | GatewayPlatform; account: string; text: string };
 }
 export interface NotifyStep extends AutomationStepBase {
   kind: 'action.notify';

@@ -20,6 +20,7 @@ import {
   log,
   emit,
   routineRuns,
+  automationRuns,
   runs as workflowRuns,
   withProject,
   chats,
@@ -96,6 +97,7 @@ import {
   runningRoutineRuns,
   stopRoutineRun,
 } from './routines.ts';
+import { runningAutomationRuns, stopAutomationRun } from './automations/engine.ts';
 import {
   listSkills,
   getSkill,
@@ -1698,6 +1700,11 @@ function stopWork(t: BrainAction, p: Project, last: { agent: string | null; team
     return s.working.length + s.queued.length > 0;
   };
   if (to === 'all' || to === 'project' || to === 'everything') {
+    // (automations first: a stopped agent would only let one go on to its next step)
+    const rulesNow = runningAutomationRuns()
+      .map((id) => automationRuns.get(id))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r));
+    for (const r of rulesNow) stopAutomationRun(r.id);
     const teams = listTeams().filter((x) => busy(x.id));
     for (const x of teams) stopTeam(x.id);
     const routinesNow = runningRoutineRuns()
@@ -1718,6 +1725,7 @@ function stopWork(t: BrainAction, p: Project, last: { agent: string | null; team
         : '',
       routinesNow.length ? `routines ${listNames(routinesNow.map((r) => r.routineName))}` : '',
       flowsNow.length ? `workflows ${listNames(flowsNow.map((r) => r.workflowName))}` : '',
+      rulesNow.length ? `automations ${listNames(rulesNow.map((r) => r.automationName))}` : '',
     ].filter(Boolean);
     if (!parts.length) return { kind: 'note', text: `Nothing was running in "${p.name}"` };
     log('system', `The Brain stopped everything in "${p.name}"`);

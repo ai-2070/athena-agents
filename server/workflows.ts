@@ -1,6 +1,7 @@
 // Workflows: a list of steps run in order. Each step sees the input and earlier outputs as {{input}}, {{prev}}, {{step1}}…
 // Step types: agent (ask an agent), tool (call a dashboard tool), approval (wait for you, editable), x_post (to the Outbox), notify.
 import {
+  automations,
   workflows,
   routines,
   runs,
@@ -18,6 +19,7 @@ import { requestApproval, cancelForRun } from './approvals.ts';
 import { draftPost } from './social.ts';
 import { postUserMessage, normalize, isStepList } from './teams.ts';
 import { pickMember } from './brain.ts';
+import { scheduleOf } from '../shared/automations/graph.ts';
 import type { Agent, RunSummary, Schedule, Team, WorkflowRun } from '../shared/types.ts';
 
 /** The schedule as this file and web/views/workflows.ts use it (minutes and days aren't in shared Schedule). */
@@ -306,12 +308,18 @@ export function due(
   return false;
 }
 
-/** Whether a routine or a workflow in any project is due to run within `ms` (Keep computer awake: the computer stays
+/** Whether a routine, an automation or a workflow in any project is due to run within `ms` (Keep computer awake: the computer stays
  *  up for it). One due now that hasn't started yet counts too. */
 export function scheduleDueWithin(ms: number, now = Date.now()): boolean {
   const later = now + ms;
   return listProjects().some((p) =>
-    withProject(p, () => routines.list().some((r) => due(r, later)) || workflows.list().some((w) => due(w, later))),
+    withProject(
+      p,
+      () =>
+        routines.list().some((r) => due(r, later)) ||
+        automations.list().some((a) => due(scheduleOf(a), later)) ||
+        workflows.list().some((w) => due(w, later)),
+    ),
   );
 }
 

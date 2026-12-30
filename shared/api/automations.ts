@@ -110,7 +110,11 @@ const step = z.discriminatedUnion(
     z.strictObject({
       ...base,
       kind: z.literal('action.draft'),
-      config: z.strictObject({ platform: z.enum(['x', 'telegram', 'slack', 'discord']), text: text() }),
+      config: z.strictObject({
+        platform: z.enum(['x', 'telegram', 'slack', 'discord']),
+        account: text(60).default(''),
+        text: text(),
+      }),
     }),
     z.strictObject({ ...base, kind: z.literal('action.notify'), config: z.strictObject({ text: text() }) }),
   ],
