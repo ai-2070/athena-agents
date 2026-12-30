@@ -2348,6 +2348,7 @@ export type BrainDone = {
     | 'hired'
     | 'file'
     | 'routine'
+    | 'automation'
     | 'skill'
     | 'model'
     | 'mcp'
@@ -2362,6 +2363,7 @@ export type BrainDone = {
   teamId?: string;
   agentId?: string;
   routineId?: string;
+  automationId?: string;
   skillId?: string;
   taskId?: string;
   file?: string;

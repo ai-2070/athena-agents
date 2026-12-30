@@ -23,7 +23,7 @@ import { postUserMessage } from '../teams.ts';
 import { pickMember } from '../brain.ts';
 import { due } from '../workflows.ts';
 import { uid } from '../util.ts';
-import { causedBy, onEvent, shortened, workingOn } from './events.ts';
+import { causedBy, currentCause, onEvent, shortened, workingOn } from './events.ts';
 import { eventsFor, sourceOfEvent } from './webhook.ts';
 import type { Cause } from './events.ts';
 import { forgetAutomation, problemsOf, refusal } from './store.ts';
@@ -104,6 +104,8 @@ export interface StartOptions {
   event?: AutomationEvent | null;
   input?: string;
   webhook?: AutomationRun['webhook'];
+  /** How many automations in a row led to this start, when no event says it. */
+  depth?: number;
 }
 
 const summary = (r: AutomationRun) => ({ id: r.id, automationId: r.automationId, status: r.status, steps: r.steps });
@@ -158,7 +160,7 @@ export function startOn(a: Automation, event: AutomationEvent, opts: StartOption
   return run;
 }
 
-function newRun(a: Automation, { trigger, event = null, input = '', webhook }: StartOptions): AutomationRun {
+function newRun(a: Automation, { trigger, event = null, input = '', webhook, depth }: StartOptions): AutomationRun {
   return {
     id: uid('ar'),
     automationId: a.id,
@@ -166,7 +168,7 @@ function newRun(a: Automation, { trigger, event = null, input = '', webhook }: S
     trigger,
     event: event && shortened(event),
     input,
-    depth: (event?.depth || 0) + 1,
+    depth: (depth ?? event?.depth ?? 0) + 1,
     status: 'running',
     graph: a.graph,
     steps: {},
@@ -185,11 +187,14 @@ export function runNow(id: string, { input = '', eventId }: { input?: string; ev
   if (eventId && !found) throw refusal('That is no longer in the list of what happened.', 404);
   if (!found && (kind === 'trigger.event' || kind === 'trigger.webhook'))
     throw refusal('Choose something that happened to run it on.');
-  // (you started it: no chain led here)
+  // (you started it: no chain led here. An agent or the Brain at work in another automation's run is in its chain)
+  const depth = currentCause()?.depth || 0;
+  if (depth >= MAX_CHAIN) throw refusal(`${MAX_CHAIN} automations in a row led to this, so it stopped here.`, 409);
   return start(a, {
     trigger: 'manual',
     input: input.slice(0, MAX_OUTPUT),
-    event: found ? { ...found, depth: 0 } : null,
+    event: found ? { ...found, depth } : null,
+    depth,
     webhook: found && sourceOfEvent(found),
   });
 }

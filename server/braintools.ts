@@ -1,5 +1,5 @@
 // The Brain's own tools. It runs on an agent engine like any agent; these are the tools only it gets: building
-// teams, hiring, handing out work, the Tasks board, routines, skills, MCP servers, models, the voxel world and its
+// teams, hiring, handing out work, the Tasks board, routines, automations, skills, MCP servers, models, the voxel world and its
 // memory. Each takes one of the Brain's actions as its arguments ("do" says which) and applies it with the same
 // checks as before (overseer.ts applyActions): an MCP server's settings only from what the user typed, GitHub
 // installs only from links the user gave, a skill rewritten only once the Brain has read it whole.
@@ -17,6 +17,7 @@ export interface BrainRefs {
   team?: string | null;
   agent?: string | null;
   routine?: string | null;
+  automation?: string | null;
   skill?: string | null;
   server?: string | null;
   task?: string;
@@ -77,6 +78,14 @@ const OPS = {
   board: ['board_add', 'board_update', 'board_remove', 'board_tag', 'board_comment', 'board_find'],
   tasks: ['TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'],
   routine: ['create_routine', 'update_routine', 'run_routine', 'delete_routine'],
+  automation: [
+    'read_automation',
+    'test_automation',
+    'create_automation',
+    'update_automation',
+    'run_automation',
+    'delete_automation',
+  ],
   skill: ['create_skill', 'update_skill', 'give_skill', 'take_skill', 'set_skills', 'install_skill', 'delete_skill'],
   mcp_servers: ['add_mcp', 'update_mcp', 'remove_mcp', 'give_mcp', 'take_mcp', 'set_mcp'],
   mcp_use: ['mcp_tools', 'mcp_call'],
@@ -97,6 +106,8 @@ const LOOKUPS = new Set<string>([
   'mcp_tools',
   'mcp_call',
   'project_overview',
+  'read_automation',
+  'test_automation',
 ]);
 export const isLookup = (kind: string): boolean => LOOKUPS.has(kind);
 
@@ -116,6 +127,7 @@ export const OVERVIEW_SECTIONS = [
   'tasks',
   'board',
   'routines',
+  'automations',
   'skills',
   'mcp',
   'activity',
@@ -136,6 +148,8 @@ const ABOUT: Record<BrainToolName, string> = {
   tasks: 'Saved task lists for work with several steps: TaskCreate, TaskUpdate, and TaskGet / TaskList (only read).',
   routine:
     'Routines (saved work run by hand or on a schedule): create_routine, update_routine, run_routine, delete_routine.',
+  automation:
+    'Automations (when something happens, check it, then do the work): read_automation (steps and latest runs; without "automation", how one is written) and test_automation only read; create_automation, update_automation (also switches on and off), run_automation, delete_automation.',
   skill:
     'Skills: create_skill, update_skill, give_skill, take_skill, set_skills, install_skill (GitHub links the user gave), delete_skill. Open one with read_skill before rewriting it.',
   mcp_servers: 'MCP servers for agents and teams: add_mcp, update_mcp, remove_mcp, give_mcp, take_mcp, set_mcp.',
@@ -148,7 +162,7 @@ const ABOUT: Record<BrainToolName, string> = {
   vector_memory:
     'Vector memory, the many small facts kept from chats: recall searches yours ("owner": an agent or team, or "all", for theirs; only reads), save_memory keeps one fact (yours, or "to":"agent"|"team" with "id").',
   project_overview:
-    "The parts of the project the summary with each message leaves out, one section at a time: files (folder tree, key files, Git), tasks, board, routines, skills, mcp (servers, ready-made ones, suggestions), activity, world, library (the Agent library's agents to hire).",
+    "The parts of the project the summary with each message leaves out, one section at a time: files (folder tree, key files, Git), tasks, board, routines, automations, skills, mcp (servers, ready-made ones, suggestions), activity, world, library (the Agent library's agents to hire).",
 };
 
 function params(name: BrainToolName): JSONSchema {
@@ -206,6 +220,7 @@ const STRUCTURED = new Set([
   'steps',
   'position',
   'schedule',
+  'graph',
 ]);
 
 /** The arguments with lists and objects that came as JSON text read back as what they are. */

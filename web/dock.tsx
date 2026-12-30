@@ -638,16 +638,18 @@ function DoneAction({ d }: { d: BrainDone }) {
       ? { label: 'Show', go: () => navigate(`#/station?team=${d.teamId}`) }
       : d.routineId
         ? { label: 'Open', go: () => navigate(`#/routines/${d.routineId}`) }
-        : d.skillId
-          ? { label: 'Open', go: () => navigate(`#/skills/${d.skillId}`) }
-          : d.kind === 'mcp'
-            ? { label: 'Open', go: () => navigate('#/settings?tab=mcp') }
-            : d.memory
-              ? {
-                  label: 'Open',
-                  go: () => openMemory(d.memory!, d.memory === BRAIN ? 'The Brain' : agentOf(d.memory!)?.name),
-                }
-              : null;
+        : d.automationId
+          ? { label: 'Open', go: () => navigate(`#/automations/${d.automationId}`) }
+          : d.skillId
+            ? { label: 'Open', go: () => navigate(`#/skills/${d.skillId}`) }
+            : d.kind === 'mcp'
+              ? { label: 'Open', go: () => navigate('#/settings?tab=mcp') }
+              : d.memory
+                ? {
+                    label: 'Open',
+                    go: () => openMemory(d.memory!, d.memory === BRAIN ? 'The Brain' : agentOf(d.memory!)?.name),
+                  }
+                : null;
   return (
     <div className={d.kind === 'error' ? ACT_ERR : ACT_OK}>
       <Icon name={DONE_ICONS[d.kind] || 'check'} size={13} />
