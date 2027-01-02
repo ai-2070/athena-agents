@@ -64,6 +64,10 @@ const PROGRAM_PATHS: [string, string][] = [
 /** Keeps a FieldRow's label readable where the panel is narrow (a wide box beside it would squeeze it to nothing). */
 export const ROOMY_LABELS = '[&_label.field]:sm:grid-cols-[minmax(11rem,1fr)_minmax(0,32rem)]';
 
+/** The mark beside a section's title lies on the page itself, not in a panel: there it is a block of white stone. */
+export const STONE_MARKS =
+  '[&_h2_.bg-panel-2]:border [&_h2_.bg-panel-2]:border-line [&_h2_.bg-panel-2]:bg-panel [&_h2_.bg-panel-2]:shadow-card';
+
 function IconLabel({ icon, children, compact = false }: { icon: string; children: ReactNode; compact?: boolean }) {
   return (
     <span className={compact ? 'inline-flex items-center gap-2' : 'inline-flex items-center gap-3'}>
@@ -79,6 +83,9 @@ function IconLabel({ icon, children, compact = false }: { icon: string; children
     </span>
   );
 }
+
+/** A row's line about it, under its name rather than under the mark before the name. */
+const Beside = ({ children }: { children: ReactNode }) => <span className="block pl-11">{children}</span>;
 
 const lines = (text: string) =>
   text
@@ -150,7 +157,9 @@ function GeneralForm({
   const [autonomy, setAutonomy] = useState(s.defaults.autonomy);
 
   return (
-    <div className="flex flex-col gap-12 max-lg:gap-10 [&_:is(input,textarea,.seg_button)]:scroll-mb-44">
+    <div
+      className={`flex flex-col gap-12 max-lg:gap-10 [&_:is(input,textarea,.seg_button)]:scroll-mb-44 ${STONE_MARKS}`}
+    >
       <Section
         title={<IconLabel icon="cpu">Engines on this PC</IconLabel>}
         description="The programs your agents can run on. They are found by themselves."
@@ -323,7 +332,11 @@ function GeneralForm({
         title={<IconLabel icon="bot">Defaults for new agents</IconLabel>}
         description="What a new agent starts with. You can change it for each agent."
       >
-        <Row title={<IconLabel icon="brain">Brain</IconLabel>} description="What a new agent thinks with." stack>
+        <Row
+          title={<IconLabel icon="brain">Brain</IconLabel>}
+          description={<Beside>What a new agent thinks with.</Beside>}
+          stack
+        >
           <Segmented
             label="Brain"
             options={data.engineList.map((e) => ({
@@ -360,7 +373,7 @@ function GeneralForm({
         <Row
           title={<IconLabel icon="shield-check">Autonomy</IconLabel>}
           titleId="default-autonomy-label"
-          description="How much an agent may do before it asks you."
+          description={<Beside>How much an agent may do before it asks you.</Beside>}
         >
           <Segmented
             label="Autonomy"
@@ -473,7 +486,7 @@ function GeneralForm({
       >
         <FieldRow
           label={<ProgramLabel id="lmstudio">LM Studio server</ProgramLabel>}
-          hint="In LM Studio: Developer > Start server."
+          hint={<Beside>{'In LM Studio: Developer > Start server.'}</Beside>}
           size="lg"
         >
           <input
@@ -765,9 +778,9 @@ function KeepAwakeSection({
           >
             <span
               aria-hidden="true"
-              className="mt-[5px] grid size-3.5 flex-none place-items-center rounded-full border border-faint [.on>&]:border-ink"
+              className="mt-[5px] grid size-3.5 flex-none place-items-center rounded-full border border-faint bg-[light-dark(#ffffff,var(--color-bg))] [.on>&]:border-accent"
             >
-              <span className="size-1.5 rounded-full [.on>*>&]:bg-ink" />
+              <span className="size-1.5 rounded-full [.on>*>&]:bg-accent" />
             </span>
             <span className="min-w-0">
               <span className="block text-[14px] leading-snug font-medium text-ink">{k.label}</span>
@@ -1071,7 +1084,9 @@ function VeniceDefault({ initial, onChange }: { initial: string; onChange: (valu
   return (
     <FieldRow
       label={<ProgramLabel id="venice">Venice model</ProgramLabel>}
-      hint="Used when a Venice agent or the Brain has no model selected. Choose one, then Save settings."
+      hint={
+        <Beside>Used when a Venice agent or the Brain has no model selected. Choose one, then Save settings.</Beside>
+      }
     >
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-[400px]:grid-cols-1">
         <input

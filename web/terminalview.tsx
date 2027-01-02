@@ -9,42 +9,43 @@ import { openSocket } from './client/connection.ts';
 import { isDark, onThemeChange, themeColor } from './theme.ts';
 
 // xterm paints on a canvas and can't use var(): the page's colors come from theme.ts, the 16 ANSI colors are
-// picked here for each side (every one reads on its background: 4:1 or better, most 5:1)
+// picked here for each side. Light is what the temple was painted with (Egyptian blue, cinnabar, malachite, ochre),
+// dark what a potter had on black gloss (clay, gilt, olive). Every one reads on its background: 4.5:1 or better.
 const ANSI_LIGHT = {
-  black: '#3b3b46',
-  red: '#c4283a',
-  green: '#16794a',
-  yellow: '#8f5e00',
-  blue: '#2a55c9',
-  magenta: '#9235ad',
-  cyan: '#0c748a',
-  white: '#6b6b78',
-  brightBlack: '#5b5b66',
-  brightRed: '#d3303f',
-  brightGreen: '#17804b',
-  brightYellow: '#a3680a',
-  brightBlue: '#3f6ae0',
-  brightMagenta: '#a84dc4',
-  brightCyan: '#0f7f98',
-  brightWhite: '#74747f',
+  black: '#2b3947',
+  red: '#b3261e',
+  green: '#1d6f42',
+  yellow: '#855800',
+  blue: '#1f5fae',
+  magenta: '#8a2f7f',
+  cyan: '#0a6c7c',
+  white: '#4e5c69',
+  brightBlack: '#637180',
+  brightRed: '#cf3a2a',
+  brightGreen: '#3b7d1f',
+  brightYellow: '#996200',
+  brightBlue: '#2f70cc',
+  brightMagenta: '#a8479c',
+  brightCyan: '#007c93',
+  brightWhite: '#5a6876',
 };
 const ANSI_DARK = {
-  black: '#636573',
-  red: '#ff7b7b',
-  green: '#4cc38a',
-  yellow: '#f0b04a',
-  blue: '#7da2ff',
-  magenta: '#d29bf0',
-  cyan: '#7cc4e8',
-  white: '#c9cbd3',
-  brightBlack: '#8b8d99',
-  brightRed: '#ff9a9a',
-  brightGreen: '#74dba5',
-  brightYellow: '#f7c873',
-  brightBlue: '#9db9ff',
-  brightMagenta: '#e0b4f6',
-  brightCyan: '#a3d8f1',
-  brightWhite: '#eceef1',
+  black: '#807767',
+  red: '#f0705a',
+  green: '#8fbf6a',
+  yellow: '#e0b04f',
+  blue: '#7fa8e6',
+  magenta: '#cf94c8',
+  cyan: '#79c0c4',
+  white: '#cfc8b9',
+  brightBlack: '#958d7d',
+  brightRed: '#ff937c',
+  brightGreen: '#b0d98a',
+  brightYellow: '#f3cf7e',
+  brightBlue: '#a5c4f5',
+  brightMagenta: '#e8b4e0',
+  brightCyan: '#a3dbdc',
+  brightWhite: '#f3eee4',
 };
 
 /** #rrggbb as #rrggbbaa (a hex colour that isn't six digits is kept as it is). */
@@ -71,7 +72,13 @@ export function terminalTheme(dark: boolean = isDark()): ITheme {
 }
 
 /** One live terminal: xterm in the page, its keystrokes to the server and its output back. */
-export function XTerm({ id, className = 'flex-1 min-h-0 px-4 py-3 bg-bg' }: { id: string; className?: string }) {
+export function XTerm({
+  id,
+  className = 'flex-1 min-h-0 px-6 py-4 max-md:px-3 bg-bg',
+}: {
+  id: string;
+  className?: string;
+}) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = host.current!;

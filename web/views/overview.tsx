@@ -7,7 +7,7 @@
 // the whole Brain chat is Ctrl+K. Terminals are left out for now (their panes still work). The plan:
 // docs/internal/plans/OVERVIEW_LAYOUT_2026-11-03.md.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import {
   ENGINE_LABEL,
   ago,
@@ -47,6 +47,7 @@ import {
 } from '../ui/dropdown.tsx';
 import { AgentFace, DomNode, Icon, reactPage, useAppState } from '../ui/react.tsx';
 import { Skeleton, Bone } from '../ui/skeleton.tsx';
+import { Laurel, Temple } from '../ui/temple.tsx';
 import { Tooltip } from '../ui/tooltip.tsx';
 import {
   PILL,
@@ -289,6 +290,7 @@ export function sortSessions(
 function OverviewPage() {
   const [sideWidth, setSideWidth] = useStoredWidth(SIDE_WIDTH);
   const [panelWidth, setPanelWidth] = useStoredWidth(PANEL_WIDTH);
+  const app = useAppState();
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState('');
   const [scope, setScope] = useState(() => localStorage.getItem(SCOPE_KEY) || 'all');
@@ -438,10 +440,13 @@ function OverviewPage() {
   const all = projects.flatMap((p) => p.sessions.map((s) => ({ p, s })));
   const needing = all.filter(({ s }) => s.status === 'needs-you');
   const working = all.filter(({ s }) => s.status === 'working');
+  // the open project's posts that wait in the Outbox count too, as they do on the top bar's button
+  const posts = projects.some((p) => p.id === data?.active) ? app?.outboxPending || 0 : 0;
+  const waiting = needing.length + posts;
 
   // Ctrl+Alt+N: the next session that needs you (after the one in use)
   const nextNeeding = () => {
-    if (!needing.length) return;
+    if (!needing.length) return void (posts && navigate('#/outbox'));
     const focus = layout?.focus;
     const i = needing.findIndex(({ p, s }) => focus === `${p.id}/${s.kind}:${s.id}`);
     const { p, s } = needing[(i + 1) % needing.length];
@@ -482,7 +487,7 @@ function OverviewPage() {
   const open = (p: OverviewProject, s: OverviewSession) => void openSession(p, s);
   const panes = layout ? panesInOrder(layout).length : 0;
   return (
-    <div className="flex h-[calc(var(--spacing-window)-56px)] min-h-0 max-md:h-auto max-md:flex-col">
+    <div className="flex h-[calc(var(--spacing-window)-var(--spacing-topbar))] min-h-0 max-md:h-auto max-md:flex-col">
       <aside
         aria-label="Projects and sessions"
         className="overview-sidebar flex w-(--side-w) flex-none flex-col gap-3 overflow-y-auto border-r border-line bg-panel p-2 max-md:w-full max-md:border-r-0 max-md:border-b"
@@ -540,25 +545,35 @@ function OverviewPage() {
               onNextNeeding={nextNeeding}
             />
           ) : (
-            <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-7 *:max-w-3xl max-md:px-4">
-              <p className="m-0 text-[13px] text-dim">
+            // the hall with nobody in it: two bays under one cornice, on the building's steps
+            <main className="@container flex min-h-0 flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto px-10 pt-9 pb-14 max-md:px-5">
+              <p className="m-0 max-w-[72ch] text-[13.5px] leading-relaxed text-dim">
                 Click an agent, a team or the Brain, of any project, to open it here. They sit side by side and keep
                 their width. A double-click in the list closes one.
               </p>
-              <Section
-                title="Needs you"
-                empty="Nothing waits for you."
-                items={needing}
-                showProject={projects.length > 1}
-                onOpen={open}
-              />
-              <Section
-                title="Working now"
-                empty="Nothing is working right now."
-                items={working}
-                showProject={projects.length > 1}
-                onOpen={open}
-              />
+              {/* (the steps are the widest part: they line up with the text above) */}
+              <div className="crepis relative isolate mx-[18px] max-w-6xl">
+                <div className="overview-hall relative grid divide-line rounded-t-box border border-line-2 bg-panel shadow-card @max-[44rem]:divide-y @min-[44rem]:min-h-[clamp(20rem,46vh,28rem)] @min-[44rem]:grid-cols-2 @min-[44rem]:divide-x">
+                  <span aria-hidden="true" className="dentils pointer-events-none absolute inset-x-0 top-0" />
+                  <Bay
+                    title="Needs you"
+                    empty="Nothing waits for you."
+                    rest={<Laurel className="w-32" />}
+                    items={needing}
+                    posts={posts}
+                    showProject={projects.length > 1}
+                    onOpen={open}
+                  />
+                  <Bay
+                    title="Working now"
+                    empty="Nothing is working right now."
+                    rest={<Temple className="w-44" />}
+                    items={working}
+                    showProject={projects.length > 1}
+                    onOpen={open}
+                  />
+                </div>
+              </div>
             </main>
           )}
           {panel ? (
@@ -576,9 +591,9 @@ function OverviewPage() {
               className="overview-panel flex w-(--panel-w) flex-none flex-col border-l border-line bg-panel max-md:w-80"
               style={{ '--panel-w': `${panelWidth}px` } as CSSProperties}
             >
-              <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
-                <Icon name={PANELS.find((x) => x.id === panel)!.icon} size={14} className="text-dim" />
-                <h2 className="m-0 flex-1 text-[13.5px] font-semibold text-ink">
+              <div className="flex flex-none items-center gap-2.5 border-b border-line py-2.5 pr-3 pl-4">
+                <Icon name={PANELS.find((x) => x.id === panel)!.icon} size={15} className="text-icon" />
+                <h2 className="m-0 flex-1 font-brand text-[16px] leading-none tracking-[0.01em] text-ink">
                   {PANELS.find((x) => x.id === panel)!.label}
                 </h2>
                 <IconButton
@@ -593,7 +608,7 @@ function OverviewPage() {
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {panel === 'needs' ? (
-                  <NeedsPanel projects={projects} active={active} needing={needing} onOpen={open} />
+                  <NeedsPanel projects={projects} active={active} needing={needing} posts={posts} onOpen={open} />
                 ) : null}
                 {panel === 'tasks' ? <TasksPanel key={scope} scope={scope} data={data} /> : null}
                 {panel === 'files' ? <FilesPanel projects={projects} active={active} /> : null}
@@ -603,19 +618,20 @@ function OverviewPage() {
         </div>
         <footer
           aria-label="Status"
-          className="overview-status flex flex-none flex-wrap items-center gap-4 border-t border-line bg-bg px-4 py-1 text-[12.5px] text-dim"
+          // (the step the hall stands on: its lit edge, then the slab)
+          className="overview-status flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-t border-(--stone-edge)/55 bg-panel bg-[linear-gradient(var(--stone),var(--stone-shade)_85%,var(--stone-edge)_85%)] bg-[length:100%_6px] bg-no-repeat px-4 pt-2.5 pb-1.5 text-[12.5px] text-dim"
         >
           <Button
             variant="plain"
             size="tiny"
-            className="-ml-2"
+            className="-ml-2 disabled:opacity-100!"
             onClick={nextNeeding}
-            disabled={!needing.length}
-            title={needing.length ? 'Open the next one that needs you (Ctrl+Alt+N)' : undefined}
+            disabled={!waiting}
+            title={waiting ? 'Open the next one that needs you (Ctrl+Alt+N)' : undefined}
           >
-            <span className={`size-1.5 rounded-full ${needing.length ? 'bg-amber' : 'bg-line-2'}`} />
-            <span className={needing.length ? 'text-amber' : ''}>
-              {needing.length ? `${needing.length} need${needing.length === 1 ? 's' : ''} you` : 'Nothing needs you'}
+            <span className={`size-1.5 rounded-full ${waiting ? 'bg-amber' : 'bg-line-2'}`} />
+            <span className={waiting ? 'text-amber' : ''}>
+              {waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you` : 'Nothing needs you'}
             </span>
           </Button>
           <span className="inline-flex items-center gap-1.5">
@@ -690,15 +706,23 @@ function ProjectGroup({
         >
           <span
             aria-hidden="true"
-            className="grid size-6 flex-none place-items-center rounded-[7px] border border-line bg-panel-2 text-[12px] font-semibold text-dim"
+            className="grid size-6 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-[12px] font-semibold text-dim"
           >
             {p.name.slice(0, 1).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{p.name}</span>
+          {/* (short of room, the line about it gives way before the name does) */}
+          <span className="mr-auto max-w-[60%] flex-none truncate text-[13.5px] font-medium text-ink">{p.name}</span>
           {open ? (
-            <span className="flex-none rounded-full border border-line px-1.5 text-[10.5px] text-faint">Open</span>
+            <span className="flex-none rounded-[2px] border border-line-2 px-1.5 text-[11px] leading-[17px] text-dim">
+              Open
+            </span>
           ) : null}
-          <span className={`flex-none text-[11.5px] ${p.needsYou ? 'text-amber' : 'text-faint'}`}>{summary}</span>
+          <span
+            className={`min-w-0 truncate text-[11.5px] ${p.needsYou ? 'text-amber' : 'text-faint'}`}
+            title={summary}
+          >
+            {summary}
+          </span>
           <Icon
             name="chevron-down"
             size={12}
@@ -741,7 +765,7 @@ function SessionMark({
   const box = (name: string) => (
     <span
       aria-hidden="true"
-      className="grid flex-none place-items-center rounded-[7px] border border-line bg-panel-2 text-dim"
+      className="grid flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim"
       style={{ width: size, height: size }}
     >
       <Icon name={name} size={Math.round(size * 0.55)} />
@@ -785,7 +809,7 @@ function SessionAvatar({ session: s, project }: { session: OverviewSession; proj
     <span className="relative flex-none">
       <span
         aria-hidden="true"
-        className="grid size-8 place-items-center overflow-hidden rounded-[9px] border border-line bg-panel-2 text-[17px] leading-none text-dim"
+        className="grid size-8 place-items-center overflow-hidden rounded-ctl border border-line bg-panel-2 text-[17px] leading-none text-dim"
         style={tint}
       >
         {s.kind === 'agent' ? (
@@ -919,48 +943,118 @@ function SessionRow({
   );
 }
 
-/** A list across the scope (what needs you, what works), each with its project and an Open button. */
-function Section({
-  title,
-  empty,
-  items,
-  showProject,
-  onOpen,
-}: {
+interface ListProps {
   title: string;
   empty: string;
   items: { p: OverviewProject; s: OverviewSession }[];
+  /** posts waiting in the open project's Outbox: a line of their own, first */
+  posts?: number;
   showProject: boolean;
   onOpen: (p: OverviewProject, s: OverviewSession) => void;
-}) {
+}
+
+/** One session of such a list: what it is, why it is here, and a button that opens it. */
+function SessionItem({
+  item: { p, s },
+  showProject,
+  onOpen,
+  className,
+}: Pick<ListProps, 'showProject' | 'onOpen'> & { item: ListProps['items'][number]; className: string }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-2">
-      <h2 className="m-0 flex items-baseline gap-2 text-[14px] font-semibold text-ink">
+    <li className={`flex items-center gap-3 ${className}`}>
+      <SessionMark session={s} size={24} project={p.id} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[13.5px] leading-5 font-medium text-ink">
+          {label(s)}
+          {showProject ? <span className="font-normal text-faint">{` · ${p.name}`}</span> : null}
+        </div>
+        <div className="truncate text-[12px] leading-4.5 text-dim">
+          {s.why || (s.updatedAt ? `Last change ${ago(s.updatedAt)}` : '')}
+        </div>
+      </div>
+      <Button variant="ghost" size="small" onClick={() => onOpen(p, s)}>
+        Open
+      </Button>
+    </li>
+  );
+}
+
+/** The posts that wait for your OK, as one line that opens the Outbox. */
+function PostsItem({ posts, className }: { posts: number; className: string }) {
+  return (
+    <li className={`flex items-center gap-3 ${className}`}>
+      <span className="grid size-6 flex-none place-items-center text-icon">
+        <Icon name="send" size={16} />
+      </span>
+      <div className="min-w-0 flex-1 truncate text-[13.5px] leading-5 font-medium text-ink">
+        {`${posts} post${posts === 1 ? '' : 's'} waiting in the Outbox`}
+      </div>
+      <Button variant="ghost" size="small" onClick={() => navigate('#/outbox')}>
+        Review posts
+      </Button>
+    </li>
+  );
+}
+
+const COUNT = 'rounded-full bg-ink/6 px-1.5 font-sans text-[11px] leading-[18px] font-normal text-dim tabular-nums';
+
+/** A list across the scope (what needs you, what works), each with its project and an Open button. */
+function Section({ title, empty, items, posts = 0, showProject, onOpen }: ListProps) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2.5">
+      <h2 className="m-0 flex items-center gap-2 px-0.5 font-brand text-[15px] leading-none tracking-[0.01em] text-ink">
         {title}
-        {items.length ? <span className="text-[12px] font-normal text-faint">{items.length}</span> : null}
+        {items.length + posts ? <span className={COUNT}>{items.length + posts}</span> : null}
       </h2>
-      {items.length ? (
+      {items.length + posts ? (
         <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-box border border-line bg-panel p-0 shadow-card">
-          {items.map(({ p, s }) => (
-            <li key={`${p.id}/${s.kind}/${s.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
-              <SessionMark session={s} project={p.id} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] text-ink">
-                  {label(s)}
-                  {showProject ? <span className="text-faint">{` · ${p.name}`}</span> : null}
-                </div>
-                <div className="truncate text-[12px] text-dim">
-                  {s.why || (s.updatedAt ? `Last change ${ago(s.updatedAt)}` : '')}
-                </div>
-              </div>
-              <Button variant="ghost" size="small" onClick={() => onOpen(p, s)}>
-                Open
-              </Button>
-            </li>
+          {posts ? <PostsItem posts={posts} className="px-3 py-2.5" /> : null}
+          {items.map((x) => (
+            <SessionItem
+              key={`${x.p.id}/${x.s.kind}/${x.s.id}`}
+              item={x}
+              showProject={showProject}
+              onOpen={onOpen}
+              className="px-3 py-2.5"
+            />
           ))}
         </ul>
       ) : (
-        <p className="m-0 rounded-box border border-dashed border-line px-3.5 py-3 text-[12.5px] text-faint">{empty}</p>
+        <div className="flex flex-col items-center gap-3 px-3.5 py-8">
+          <Laurel className="w-22" />
+          <p className="m-0 text-center text-[13px] text-dim">{empty}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The same list as half of the Overview's hall (nothing open yet). rest: what stands in it when it is empty. */
+function Bay({ title, empty, rest, items, posts = 0, showProject, onOpen }: ListProps & { rest: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex min-w-0 flex-col pt-6 pb-4">
+      <h2 className="m-0 flex items-center gap-2.5 px-6 font-brand max-sm:px-4 text-[17px] leading-none tracking-[0.01em] text-ink">
+        {title}
+        {items.length + posts ? <span className={COUNT}>{items.length + posts}</span> : null}
+      </h2>
+      {items.length + posts ? (
+        <ul className="mx-6 mt-3 mb-0 max-sm:mx-4 flex list-none flex-col divide-y divide-line p-0">
+          {posts ? <PostsItem posts={posts} className="py-3" /> : null}
+          {items.map((x) => (
+            <SessionItem
+              key={`${x.p.id}/${x.s.kind}/${x.s.id}`}
+              item={x}
+              showProject={showProject}
+              onOpen={onOpen}
+              className="py-3"
+            />
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-8">
+          <span className="grid h-31 place-items-center">{rest}</span>
+          <p className="m-0 text-center text-[13.5px] text-dim">{empty}</p>
+        </div>
       )}
     </section>
   );
@@ -972,11 +1066,13 @@ function NeedsPanel({
   projects,
   active,
   needing,
+  posts,
   onOpen,
 }: {
   projects: OverviewProject[];
   active: string;
   needing: { p: OverviewProject; s: OverviewSession }[];
+  posts: number;
   onOpen: (p: OverviewProject, s: OverviewSession) => void;
 }) {
   const app = useAppState();
@@ -988,11 +1084,12 @@ function NeedsPanel({
       {approvals.map((a) => (
         <DomNode key={a.id} className="overview-approval" make={() => approvalCard(a)} deps={[a.id]} />
       ))}
-      {rest.length || !approvals.length ? (
+      {rest.length || posts || !approvals.length ? (
         <Section
           title={approvals.length ? 'And' : 'Waiting for you'}
           empty="Nothing waits for you."
           items={rest}
+          posts={posts}
           showProject={projects.length > 1}
           onOpen={onOpen}
         />
@@ -1215,16 +1312,17 @@ function TasksPanel({ scope, data }: { scope: string; data: OverviewData }) {
       {!board ? (
         <Skeleton label="Loading the tasks…" className="flex flex-col gap-1.5">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="flex flex-col gap-3 rounded-[10px] border border-line bg-bg p-3">
+            <div key={i} className="flex flex-col gap-3 rounded-ctl border border-line bg-panel p-3">
               <Bone className={`h-4 ${i % 2 ? 'w-1/2' : 'w-4/5'}`} />
               <Bone className="h-3 w-20" />
             </div>
           ))}
         </Skeleton>
       ) : !statuses.length ? (
-        <p className="m-0 rounded-box border border-dashed border-line-2 px-4 py-8 text-center text-[13px] text-dim">
-          Pick a status above to see its tasks.
-        </p>
+        <div className="flex flex-col items-center gap-3 px-4 py-10 text-dim">
+          <Icon name="list-checks" size={22} className="text-icon" />
+          <p className="m-0 text-center text-[13px]">Pick a status above to see its tasks.</p>
+        </div>
       ) : (
         statuses.map((status) => {
           const list = shownOf(status);
@@ -1263,12 +1361,11 @@ function TasksPanel({ scope, data }: { scope: string; data: OverviewData }) {
                 onDrop(status);
               }}
             >
-              <h3 className="m-0 flex items-center gap-2 px-1 text-[13px] font-semibold text-ink">
+              {/* (carved, as the lanes of the Tasks board are) */}
+              <h3 className="m-0 flex items-center gap-2 px-1 font-brand text-[14px] leading-none tracking-[0.01em] text-ink">
                 <StatusIcon status={status} size={14} />
                 {label}
-                <span className="rounded-full bg-ink/6 px-1.5 text-[11px] leading-[18px] font-normal text-dim tabular-nums">
-                  {list.length}
-                </span>
+                <span className={COUNT}>{list.length}</span>
               </h3>
               <ul
                 className={`m-0 flex list-none flex-col gap-1.5 rounded-box p-1.5 [transition:background-color_0.15s,box-shadow_0.15s] ${index !== null ? 'bg-accent/6 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent)_35%,transparent)]' : 'bg-ink/[0.025]'}`}
@@ -1594,7 +1691,7 @@ function Strip({
             >
               <button
                 type="button"
-                className="pointer-events-auto relative cursor-pointer rounded-[8px] border-0 bg-transparent p-0 shadow-raised"
+                className="pointer-events-auto relative cursor-pointer rounded-ctl border-0 bg-transparent p-0 shadow-raised"
                 aria-label={`Go to ${s?.name || ref.id}`}
                 onClick={() => change((l) => ({ ...l, focus: paneKey(ref) }))}
               >
@@ -1735,7 +1832,7 @@ function StripColumnView({
 
 const DRAG_TYPE = 'text/x-overview-pane';
 const DROP_LABEL =
-  'rounded-full bg-accent px-2.5 py-1 text-[12px] font-medium whitespace-nowrap text-on-accent shadow-raised';
+  'rounded-ctl bg-accent px-2.5 py-1 text-[12px] font-medium whitespace-nowrap text-on-accent shadow-painted';
 
 /** What a dragged pane will do where it is: a line of the accent at the side it goes to, or a dashed place in the
  *  lower half to stack under this one, each with a label. */
@@ -1779,7 +1876,7 @@ function dragChip(s: Pick<OverviewSession, 'kind' | 'id' | 'emoji'>, name: strin
     'div',
     {
       class:
-        'fixed -top-[200px] left-0 flex items-center gap-2 rounded-full border border-line bg-raise py-1.5 pr-3.5 pl-2.5 text-[13px] font-medium text-ink shadow-pop',
+        'fixed -top-[200px] left-0 flex items-center gap-2 rounded-ctl border border-line-2 bg-raise py-1.5 pr-3.5 pl-2.5 text-[13px] font-medium text-ink shadow-pop',
     },
     mark,
     name,
@@ -1882,7 +1979,7 @@ function Pane({
           {pinned ? <Icon name="star" size={11} className="flex-none text-accent" /> : null}
           {s?.status === 'needs-you' ? (
             <span
-              className="flex-none rounded-full bg-amber/15 px-1.5 text-[11px] font-medium text-amber"
+              className="flex-none rounded-[2px] border border-amber/25 bg-amber/10 px-1.5 text-[11px] leading-[17px] font-medium text-amber"
               title={s.why}
             >
               Needs you

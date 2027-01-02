@@ -2,6 +2,7 @@
 // address and data folder.
 import { ButtonLink } from '../ui/button.tsx';
 import { Plate } from '../ui/surface.tsx';
+import { Dome } from '../ui/temple.tsx';
 import { useEffect, useState } from 'react';
 import { rpc } from '../client/rpc.ts';
 import { BRAND_IMAGE } from '../brand.ts';
@@ -65,24 +66,32 @@ export function AboutTab() {
   const version = about ? `v${about.version}` : '…';
   return (
     <div className="flex flex-col gap-10">
-      <Plate className="flex flex-wrap items-center gap-x-6 gap-y-5 rounded-box p-7">
+      <Plate className="relative flex flex-wrap items-center gap-x-6 gap-y-5 overflow-hidden rounded-box p-7 pr-[min(30%,300px)] max-sm:pr-7 [&>*]:relative">
+        <Dome className="about-dome !absolute" />
         <BrandMark size={112} />
         <div className="min-w-0 flex-1 basis-80">
           <div className="about-title flex flex-wrap items-baseline gap-2.5">
-            <h2 className="m-0 font-brand text-[24px] leading-[1.15] font-semibold tracking-tight">{REPO.name}</h2>
+            <h2 className="m-0 font-brand text-[28px] leading-[1.15] font-semibold">{REPO.name}</h2>
             <span className={`${AI_VERSION} text-[13px]`}>{version}</span>
           </div>
           <p className="mt-2 mb-0 max-w-[62ch] text-[14px] leading-[1.6] text-dim">
             Run AI agents and teams from one local workspace. A live 3D map, team chats, Claude Code, Codex and local
             models, MCP tools, an approval Outbox and Artifacts. No account, runs on your computer.
           </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <StarButton stars={about?.stars ?? null} />
-          <ButtonLink variant="ghost" size="small" className="gap-1.75" href={REPO.url} target="_blank" rel="noopener">
-            <DomNode as="span" className="inline-flex" make={() => logo('github', 14, 'currentColor')} deps={[]} />
-            <span>{REPO.slug}</span>
-          </ButtonLink>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <StarButton stars={about?.stars ?? null} />
+            <ButtonLink
+              variant="ghost"
+              size="small"
+              className="gap-1.75"
+              href={REPO.url}
+              target="_blank"
+              rel="noopener"
+            >
+              <DomNode as="span" className="inline-flex" make={() => logo('github', 14, 'currentColor')} deps={[]} />
+              <span>{REPO.slug}</span>
+            </ButtonLink>
+          </div>
         </div>
       </Plate>
 

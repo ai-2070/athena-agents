@@ -7,9 +7,9 @@ import type { ReactNode } from 'react';
 import { attempt, ago, navigate, approvalCard } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { Avatar, DomNode, Icon, reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
+import { ProgramGlyph } from '../ui/programmark.tsx';
 import { SelectControl } from '../ui/select.tsx';
 import type { ActivityEntry, AppState, Program } from '../../shared/types.ts';
-import { appIconStyle, appIconUrl } from '../appicons.ts';
 
 const SERVICES = ['comfyui', 'lmstudio', 'ollama', 'netdesk', 'orca', 'blender', 'premiere', 'photoshop'];
 const KIND_ICON: Record<string, string> = {
@@ -119,11 +119,12 @@ function HomePage() {
               <div className="cards grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
                 {agents.slice(0, 8).map((a) => (
                   <PlateLink key={a.id} className="card hover:shadow-none clickable" href={`#/agents/${a.id}`}>
-                    <div className="card-top">
+                    {/* (a name on its own stands in the middle, beside its picture) */}
+                    <div className={`card-top ${a.specialty ? '' : 'items-center'}`.trim()}>
                       <Avatar agent={a} />
                       <div className="flex-1 min-w-0">
                         <div className="card-title">{a.name}</div>
-                        <div className="card-sub line-clamp-2">{a.specialty || ''}</div>
+                        {a.specialty ? <div className="card-sub line-clamp-2">{a.specialty}</div> : null}
                       </div>
                     </div>
                     {d.runs.some((r) => r.agentId === a.id) ? (
@@ -151,19 +152,11 @@ function HomePage() {
               <div className="list">
                 {services.map((p) => (
                   <div key={p.id} className="list-row">
-                    <span className="w-6 text-center">
-                      {
-                        appIconUrl(p.id) ? (
-                          <img
-                            className="app-icon inline-block align-middle"
-                            src={appIconUrl(p.id)!}
-                            width={20}
-                            height={20}
-                            alt=""
-                            style={appIconStyle(p.id)}
-                          />
-                        ) : null /* (a program without an icon of its own shows none) */
-                      }
+                    <span
+                      aria-hidden="true"
+                      className="grid size-8 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-ink"
+                    >
+                      <ProgramGlyph id={p.id} />
                     </span>
                     <div className="flex-1 min-w-0">
                       <div className="title">{p.name}</div>
@@ -196,7 +189,7 @@ function HomePage() {
                     <span className={`flex-none ${a.kind === 'error' ? 'text-red' : 'text-faint'}`}>
                       <Icon name={KIND_ICON[a.kind] || 'clock'} size={15} />
                     </span>
-                    <div className="home-activity flex-1 min-w-0 text-[13.5px]">{a.text}</div>
+                    <div className="home-activity flex-1 min-w-0 wrap-anywhere text-[13.5px]">{a.text}</div>
                     <span className="whitespace-nowrap text-[12px] text-faint tabular-nums">{ago(a.ts)}</span>
                   </div>
                 ))

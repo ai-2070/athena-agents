@@ -11,6 +11,7 @@ import { Dot, Pill } from '../ui/marks.tsx';
 import type { PillTone } from '../ui/marks.tsx';
 import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Switch, SwitchRow } from '../ui/controls.tsx';
 import { SelectControl } from '../ui/select.tsx';
+import { EmptyState } from '../emptystate.tsx';
 import { DomNode, Icon, useAppState, useServerEvents } from '../ui/react.tsx';
 import { logo } from '../icons.ts';
 import type { DotTone } from '../ui/classes.ts';
@@ -98,9 +99,9 @@ export function GatewaysTab() {
         {list.length ? (
           list.map((g) => <GatewayRow key={g.id} g={g} open={setView} />)
         ) : (
-          <PanelNote>
-            No gateways yet. Add a Telegram, Slack or Discord bot to talk to your agents from there.
-          </PanelNote>
+          <EmptyState icon="send" title="No gateways yet.">
+            Add a Telegram, Slack or Discord bot to talk to your agents from there.
+          </EmptyState>
         )}
       </Section>
       {view?.kind === 'edit' && editing !== null ? (

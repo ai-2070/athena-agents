@@ -510,7 +510,7 @@ function WebhookRow({ h, target, targetName }: { h: WebhookListing; target: Webh
     else toast(d.reason || 'The test was refused.', 'warn');
   };
   return (
-    <li className="webhook-row flex flex-col gap-3 rounded-box border border-line bg-panel-2/40 px-4 py-3.5">
+    <li className="webhook-row flex flex-col gap-3 rounded-box border border-line bg-panel px-4 py-3.5 shadow-card">
       <div className="flex flex-wrap items-center gap-3">
         <Dot tone={h.enabled ? 'on' : 'off'} />
         <div className="min-w-0 flex-1 basis-48">

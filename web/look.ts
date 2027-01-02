@@ -30,19 +30,19 @@ export const ACCENTS: Accent[] = [
   {
     id: 'olive',
     label: 'Olive',
-    light: { c: '#5a7d2b', hover: '#496624', dim: '#86a45a', on: '#ffffff' },
+    light: { c: '#55772a', hover: '#466021', dim: '#86a45a', on: '#ffffff' },
     dark: { c: '#a3c45d', hover: '#b8d37b', dim: '#738f3f', on: '#10170a' },
   },
   {
     id: 'gold',
     label: 'Gold',
-    light: { c: '#a87500', hover: '#956700', dim: '#cba041', on: '#1a1204' },
+    light: { c: '#8d6300', hover: '#775300', dim: '#b98a2e', on: '#ffffff' },
     dark: { c: '#e8b95f', hover: '#f0cb84', dim: '#a9833b', on: '#1a1204' },
   },
   {
     id: 'terracotta',
     label: 'Terracotta',
-    light: { c: '#c0502f', hover: '#a7421f', dim: '#d98369', on: '#ffffff' },
+    light: { c: '#b54726', hover: '#9c3b1b', dim: '#d98369', on: '#ffffff' },
     dark: { c: '#f19272', hover: '#f5ab8f', dim: '#b2674d', on: '#1c0b05' },
   },
   {

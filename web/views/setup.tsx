@@ -267,7 +267,7 @@ type Hit = IndexEntry | { here: string };
 
 // settings-search-hit: tests look for it. on: the highlighted one
 const HIT =
-  'settings-search-hit flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] border-0 bg-none px-3 py-2.5 text-left text-[13.5px] text-ink hover:bg-panel-2 [&.on]:bg-panel-2';
+  'settings-search-hit flex w-full cursor-pointer items-center gap-2.5 rounded-ctl border-0 bg-none px-3 py-2.5 text-left text-[13.5px] text-ink hover:bg-panel-2 [&.on]:bg-panel-2';
 
 function SettingsSearch({ onChoose }: { onChoose: (hit: Hit) => void }) {
   const [text, setText] = useState('');
@@ -300,7 +300,7 @@ function SettingsSearch({ onChoose }: { onChoose: (hit: Hit) => void }) {
       {/* the frame lights up on focus (focus-within), so the box inside it needs no outline of its own */}
       {/* beside the tabs while both fit, else on its own line above them (the row is the container) */}
       <div
-        className="relative flex w-60 items-center gap-2 rounded-ctl border border-line bg-panel/50 px-3 text-faint transition-[border-color,box-shadow] duration-200 ease-[ease] focus-within:border-accent focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] @max-[66rem]:order-first @max-[66rem]:ml-auto @max-[66rem]:w-72 @max-[40rem]:w-full"
+        className="relative flex w-60 items-center gap-2 rounded-ctl border border-line-2 bg-[light-dark(#ffffff,var(--color-bg))] px-3 text-faint shadow-[inset_1px_2px_3px_light-dark(rgb(18_42_66/0.07),rgb(0_0_0/0.5))] transition-[border-color,box-shadow] duration-200 ease-[ease] focus-within:border-accent focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] @max-[66rem]:order-first @max-[66rem]:ml-auto @max-[66rem]:w-72 @max-[40rem]:w-full"
         ref={anchor}
       >
         <Icon name="search" size={15} />

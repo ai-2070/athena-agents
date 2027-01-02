@@ -172,7 +172,7 @@ function Meter({ w }: { w: LimitWindow }) {
   const hot = w.percent >= 90 ? 'bg-red' : w.percent >= 75 ? 'bg-amber' : 'bg-accent';
   return (
     <div
-      className="limit-row flex items-center gap-2 py-1 pl-4 text-[11.5px] text-dim"
+      className="limit-row flex items-center gap-2 py-1 pr-2 pl-4 text-[11.5px] text-dim"
       title={
         w.resetsAt
           ? `${w.label}: ${w.percent}% used · starts again ${when(w.resetsAt)}`
@@ -180,10 +180,11 @@ function Meter({ w }: { w: LimitWindow }) {
       }
     >
       <span className="w-8 flex-none text-faint">{w.label}</span>
-      <span className="relative h-1 min-w-4 flex-1 overflow-hidden rounded-full bg-ink/10">
-        <i className={`absolute inset-y-0 left-0 rounded-full ${hot}`} style={{ width: `${w.percent}%` }} />
+      {/* (a groove cut across the shaft) */}
+      <span className="relative h-1.5 min-w-4 flex-1 overflow-hidden rounded-[1px] bg-ink/12 shadow-[inset_0_1px_1px_light-dark(rgb(18_42_66/0.18),transparent)]">
+        <i className={`absolute inset-y-0 left-0 ${hot}`} style={{ width: `${w.percent}%` }} />
       </span>
-      <b className="w-9 flex-none text-right font-medium text-ink tabular-nums">{`${w.percent}%`}</b>
+      <b className="w-8 flex-none text-right font-medium text-ink tabular-nums">{`${w.percent}%`}</b>
       <span className="w-11 flex-none text-right text-faint tabular-nums">
         {w.resetsAt ? timeUntil(w.resetsAt) : ''}
       </span>
@@ -451,8 +452,7 @@ export function navLimits(redraw: () => void): HTMLElement[] {
   return [host];
 }
 
-const SWITCH =
-  'sidebar-panel-switch sticky bottom-0 z-10 mt-2 flex gap-0.5 rounded-[10px] border border-line bg-side p-1';
+const SWITCH = 'sidebar-panel-switch sticky bottom-0 z-10 mt-2 flex gap-0.5 rounded-ctl border border-line bg-side p-1';
 let switchRoot: Root | null = null;
 
 /** The Status / Limits switch at the bottom of the sidebar's list. */
@@ -470,7 +470,7 @@ function PanelTabs({ redraw }: { redraw: () => void }) {
   const tab = (p: SidebarPanel, label: string, title: string) => (
     <button
       type="button"
-      className={`sidebar-panel-tab relative flex-1 cursor-pointer rounded-[7px] border-0 bg-transparent px-2 py-1.5 text-[12px] leading-4 font-medium transition-colors duration-150 ${now === p ? 'on text-ink' : 'text-faint hover:text-ink'}`}
+      className={`sidebar-panel-tab relative flex-1 cursor-pointer rounded-ctl border-0 bg-transparent px-2 py-1.5 text-[12px] leading-4 font-medium transition-colors duration-150 ${now === p ? 'on text-ink' : 'text-faint hover:text-ink'}`}
       title={title}
       aria-pressed={now === p}
       onClick={() => now !== p && setSidebarPanel(p, redraw)}
@@ -479,7 +479,7 @@ function PanelTabs({ redraw }: { redraw: () => void }) {
       {/* the selected plate glides to the other tab on a switch */}
       {now === p ? (
         <span
-          className="sidebar-panel-mark pointer-events-none absolute inset-0 rounded-[7px] border border-line-2 bg-panel-2 shadow-[inset_0_1px_0_var(--glass-spec)]"
+          className="sidebar-panel-mark pointer-events-none absolute inset-0 rounded-ctl border border-line-2 bg-panel-2 shadow-[inset_0_1px_0_var(--glass-spec)]"
           aria-hidden="true"
         />
       ) : null}

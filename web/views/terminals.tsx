@@ -35,13 +35,12 @@ export function pickTerminal(asked: string | undefined, list: readonly Pick<Term
   return list[0]?.id || null;
 }
 
-// a tab; the open one has a line in the accent under it
-const TAB =
-  'flex items-center gap-2.5 px-4 py-3 border-b-2 border-transparent cursor-pointer text-[13px] leading-[normal] font-medium whitespace-nowrap text-dim hover:bg-ink/5 hover:text-ink';
-const TAB_ON =
-  'flex items-center gap-2.5 px-4 py-3 border-b-2 border-accent cursor-pointer text-[13px] leading-[normal] font-medium whitespace-nowrap text-ink';
-/** Where a terminal (or the launcher) sits, under the tabs: the page's own background, which the terminal paints in too. */
-const HOST = 'flex-1 min-h-0 px-4 py-3 bg-bg';
+// a tab; under the open one runs a Greek key in the accent, as under the tabs elsewhere
+const TAB_SHAPE =
+  'relative flex items-center gap-2.5 px-4 pt-3 pb-3.5 cursor-pointer text-[13px] leading-[normal] font-medium whitespace-nowrap';
+const TAB = `${TAB_SHAPE} text-dim hover:bg-ink/5 hover:text-ink`;
+const TAB_ON = `${TAB_SHAPE} text-ink`;
+const Mark = () => <span aria-hidden="true" className="meander absolute inset-x-0 bottom-0 bg-accent" />;
 
 function TerminalsPage({ asked }: { asked?: string }) {
   const data = useAppState();
@@ -68,8 +67,11 @@ function TerminalsPage({ asked }: { asked?: string }) {
     if (current === id) navigate('#/terminals');
   };
   return (
-    <div className="flex flex-col h-[calc(var(--spacing-window)-56px)]">
-      <nav className="flex gap-1 border-b border-line bg-panel px-3 overflow-x-auto flex-none" aria-label="Terminals">
+    <div className="flex flex-col h-[calc(var(--spacing-window)-var(--spacing-topbar))]">
+      <nav
+        className="flex flex-none gap-1 overflow-x-auto border-b border-line bg-panel px-6 max-md:px-2"
+        aria-label="Terminals"
+      >
         {list.map((t) => (
           <div key={t.id} className={t.id === current ? TAB_ON : TAB}>
             <a
@@ -82,13 +84,14 @@ function TerminalsPage({ asked }: { asked?: string }) {
             </a>
             <button
               type="button"
-              className="text-faint cursor-pointer px-1 hover:text-red"
+              className="-mr-1.5 grid size-5 cursor-pointer place-items-center rounded-ctl text-[11px] text-faint hover:bg-ink/6 hover:text-red"
               title="Close"
               aria-label={`Close ${t.title}`}
               onClick={() => void close(t.id)}
             >
               ✕
             </button>
+            {t.id === current ? <Mark /> : null}
           </div>
         ))}
         <div className={!current ? TAB_ON : TAB}>
@@ -99,6 +102,7 @@ function TerminalsPage({ asked }: { asked?: string }) {
           >
             + New
           </a>
+          {!current ? <Mark /> : null}
         </div>
       </nav>
       {current ? <XTerm key={current} id={current} /> : <Launcher />}
@@ -133,8 +137,8 @@ function Launcher() {
     </button>
   );
   return (
-    <div className={`${HOST} overflow-y-auto`}>
-      <div className="px-4 py-6 max-w-190">
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="max-w-300 px-10 pt-9 pb-dock max-md:px-5">
         <p className="lede">
           Open a real terminal right here. Everything keeps running when you switch pages; come back any time.
         </p>

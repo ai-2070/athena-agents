@@ -209,7 +209,7 @@ describe('Settings > Appearance', () => {
     expect(el.textContent).toContain('Video opacity');
   });
 
-  it("slides the picture's and the map dots' opacity for the open project, and puts one back to the default", async () => {
+  it("slides the picture's and the floor pattern's opacity for the open project, and puts one back to the default", async () => {
     state.data = {
       settings: { look: { ...DEFAULT_LOOK } },
       project: {
@@ -227,7 +227,7 @@ describe('Settings > Appearance', () => {
     // the picture's default in the classic look, and the project's own dots
     expect(pct()).toEqual(['50%', '40%']);
     expect(el.textContent).toContain('Picture opacity');
-    expect(el.textContent).toContain('Map dots opacity');
+    expect(el.textContent).toContain('Floor pattern opacity');
     const reset = [...el.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === 'Default');
     expect(reset).toHaveLength(1);
     await act(async () => reset[0].click());
@@ -247,7 +247,7 @@ describe('Settings > Appearance', () => {
     expect(buttons).not.toContain('Remove');
     // no picture to fade, but the map's dots still have their slider
     expect(el.textContent).not.toContain('Picture opacity');
-    expect(el.textContent).toContain('Map dots opacity');
+    expect(el.textContent).toContain('Floor pattern opacity');
   });
 
   // (the page's sceneAt can be old: an agent may have made the scene since it loaded)

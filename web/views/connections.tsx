@@ -10,7 +10,7 @@ import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Switch, Tabs }
 import { reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
 import { ProgramLabel } from '../ui/programmark.tsx';
 import { Outbox } from './outbox.tsx';
-import { ROOMY_LABELS } from './settings.tsx';
+import { ROOMY_LABELS, STONE_MARKS } from './settings.tsx';
 import type { Accounts, SecretStatus, Settings, XPost } from '../../shared/types.ts';
 
 interface Loaded {
@@ -96,7 +96,7 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
   };
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className={`flex flex-col gap-10 ${STONE_MARKS}`}>
       {/* col gap-lg: the mark tests find the groups by */}
       <Sections className="col gap-lg">
         <Section

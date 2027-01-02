@@ -260,6 +260,30 @@ describe('the Overview', () => {
     expect(el.querySelector('.overview-status')!.textContent).toContain('2 projects');
   });
 
+  it("counts the open project's posts that wait in the Outbox, as the top bar does, and opens it", async () => {
+    for (const p of data.projects) for (const x of p.sessions) if (x.status === 'needs-you') x.status = 'idle';
+    state.data = { ...state.data, outboxPending: 2 } as AppState;
+    await open();
+    const needs = el.querySelector<HTMLElement>('section[aria-label="Needs you"]')!;
+    expect(needs.textContent).toContain('2 posts waiting in the Outbox');
+    expect(needs.textContent).not.toContain('Nothing waits for you.');
+    expect(needs.querySelector('.laurel-art')).toBeNull();
+    const footer = el.querySelector<HTMLElement>('.overview-status')!;
+    expect(footer.textContent).toContain('2 need you');
+    act(() => needs.querySelector<HTMLButtonElement>('button')!.click());
+    expect(location.hash).toBe('#/outbox');
+    location.hash = '';
+  });
+
+  it('shows a wreath only when nothing waits at all', async () => {
+    for (const p of data.projects) for (const x of p.sessions) if (x.status === 'needs-you') x.status = 'idle';
+    await open();
+    const needs = el.querySelector<HTMLElement>('section[aria-label="Needs you"]')!;
+    expect(needs.textContent).toContain('Nothing waits for you.');
+    expect(needs.querySelector('.laurel-art')).not.toBeNull();
+    expect(el.querySelector('.overview-status')!.textContent).toContain('Nothing needs you');
+  });
+
   it('says under each name what needs you, that it works, or what it is and when it last changed', async () => {
     await open();
     const line = (name: string) => row('Bakery', name).querySelector('.session-name')!.nextElementSibling!.textContent;

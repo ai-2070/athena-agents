@@ -183,7 +183,7 @@ export function McpTab() {
             />
           ))
         ) : (
-          <p className="empty m-0 px-5">None yet. Add a preset below.</p>
+          <p className="empty m-0 px-5 text-dim">None yet. Add a preset below.</p>
         )}
         <PanelNote>
           Give an agent a server in its Edit page &gt; Tools &gt; MCP servers. Claude Code agents also get the

@@ -179,10 +179,11 @@ export function ProgramsTab() {
                       </span>
                     }
                     description={
-                      <>
+                      // (under its name, not under its mark)
+                      <span className="-mt-1 block pl-[42px]">
                         <span className="hint prog-state">{progState(p, isStarting)}</span>
-                        {ABOUT[p.id] ? <span className="block mt-1">{ABOUT[p.id]}</span> : null}
-                      </>
+                        {ABOUT[p.id] ? <span className="mt-1 block">{ABOUT[p.id]}</span> : null}
+                      </span>
                     }
                   >
                     {p.actions.includes('launch') || (!p.cli && p.exe) ? (
