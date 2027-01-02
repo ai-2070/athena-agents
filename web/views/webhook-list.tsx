@@ -175,7 +175,69 @@ export function showMade(made: WebhookCreated, title = 'Webhook ready'): void {
   );
 }
 
-const lines = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+/** Senders whose event names never have a space in them: there, a space also comes between two names. */
+const ONE_WORD_EVENTS = new Set<WebhookPreset>(['github', 'stripe', 'slack', 'linear']);
+
+/** The names in "Only these events": with commas between them, as a name may have spaces (GitLab's "Push Hook").
+ *  Every GitLab name ends in "Hook", so the next one may start after it without a comma. */
+export function eventNames(text: string, preset: WebhookPreset): string[] {
+  const between = ONE_WORD_EVENTS.has(preset)
+    ? /[\s,]+/
+    : preset === 'gitlab'
+      ? /[,\r\n]+|(?<=\bhook)\s+/i
+      : /[,\r\n]+/;
+  return [
+    ...new Set(
+      text
+        .split(between)
+        .map((n) => n.trim().replace(/\s+/g, ' '))
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** What GitLab calls its events, without the "Hook" each ends in. */
+const GITLAB_EVENTS = [
+  'Push',
+  'Tag Push',
+  'Issue',
+  'Confidential Issue',
+  'Note',
+  'Confidential Note',
+  'Merge Request',
+  'Wiki Page',
+  'Deployment',
+  'Job',
+  'Pipeline',
+  'Feature Flag',
+  'Release',
+  'Emoji',
+  'Milestone',
+  'Resource Access Token',
+  'Member',
+  'Project',
+  'Subgroup',
+  'Vulnerability',
+];
+/** GitLab names once saved in pieces ("Push", "Hook", "Merge", "Request"), put together again. null: they aren't in
+ *  pieces, or the pieces don't all fit. */
+export function gitlabNames(saved: readonly string[]): string[] | null {
+  const whole = saved.filter((n) => /\bhook$/i.test(n) && !/^hook$/i.test(n));
+  let words = saved.filter((n) => !/\bhook$/i.test(n));
+  // (each word was kept once, so there is one "Hook" for all of them)
+  if (!words.length || !saved.some((n) => /^hook$/i.test(n))) return null;
+  const found: string[] = [];
+  while (words.length) {
+    const rest = ` ${words.join(' ')} `.toLowerCase();
+    const name = GITLAB_EVENTS.filter((n) => rest.startsWith(` ${n.toLowerCase()} `)).sort(
+      (a, b) => b.length - a.length,
+    )[0];
+    if (!name) return null;
+    found.push(`${name} Hook`);
+    words = words.slice(name.split(' ').length);
+  }
+  return [...new Set([...whole, ...found])];
+}
 
 /** What a webhook starts. */
 export type WebhookTarget = { routineId: string } | { automationId: string };
@@ -203,7 +265,8 @@ function WebhookForm({
   const [eventHeader, setEventHeader] = useState(existing?.verify.eventHeader || '');
   const [idHeader, setIdHeader] = useState(existing?.verify.idHeader || '');
   const [secret, setSecret] = useState('');
-  const [events, setEvents] = useState((existing?.events || []).join(', '));
+  const mended = existing?.verify.preset === 'gitlab' ? gitlabNames(existing.events) : null;
+  const [events, setEvents] = useState((mended || existing?.events || []).join(', '));
   const [askFirst, setAskFirst] = useState(existing?.askFirst ?? true);
   const [keepBodies, setKeepBodies] = useState(existing?.keepBodies ?? true);
   const [perMinute, setPerMinute] = useState(String(existing?.perMinute ?? 20));
@@ -228,7 +291,7 @@ function WebhookForm({
       name,
       verify: verify(),
       ...(secret.trim() ? { secret: secret.trim() } : {}),
-      events: lines(events),
+      events: eventNames(events, preset),
       askFirst,
       keepBodies,
       perMinute: Number(perMinute) || 20,
@@ -347,9 +410,18 @@ function WebhookForm({
               Anyone who has the address can start this. Pick the sender above if it signs its webhooks.
             </p>
           )}
-          <Field label="Only these events" hint={`Empty: every event. ${EVENT_HINT[preset] || ''}`.trim()}>
+          <Field
+            label="Only these events"
+            hint={`Empty: every event. ${EVENT_HINT[preset] || 'Separate several with commas.'}`}
+          >
             <input value={events} onChange={(e) => setEvents(e.target.value)} />
           </Field>
+          {mended && preset === 'gitlab' ? (
+            <p className="m-0 text-[12.5px] text-amber">
+              These names were saved in pieces, so no event matched them. They are put together again here: check them,
+              then save.
+            </p>
+          ) : null}
           <div className="flex flex-col gap-1">
             <Switch checked={askFirst} onChange={setAskFirst}>
               Agents ask before risky steps

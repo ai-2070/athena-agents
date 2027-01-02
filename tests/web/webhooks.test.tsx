@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mountReact } from '../../web/ui/react.tsx';
-import { openWebhookForm, pasteNote, Webhooks } from '../../web/views/webhook-list.tsx';
+import { eventNames, gitlabNames, openWebhookForm, pasteNote, Webhooks } from '../../web/views/webhook-list.tsx';
 import { statusLine, tunnelLine, WebhooksTab } from '../../web/views/webhooks.tsx';
 import type {
   WebhookCreated,
@@ -290,4 +290,36 @@ it('Settings › Webhooks goes back to the usual port and finds a program by its
   const puts = calls.filter((c) => c.method === 'PUT').map((c) => c.body);
   expect(puts).toContainEqual({ port: null });
   expect(puts).toContainEqual({ toolPaths: { cloudflared: '' } });
+});
+
+it('reads the chosen events by their commas, and by spaces where no name has any', () => {
+  expect(eventNames('Push Hook, Merge Request Hook', 'gitlab')).toEqual(['Push Hook', 'Merge Request Hook']);
+  expect(eventNames(' Push  Hook Tag Push Hook,, Push Hook ', 'gitlab')).toEqual(['Push Hook', 'Tag Push Hook']);
+  expect(eventNames('push pull_request.opened, issues', 'github')).toEqual(['push', 'pull_request.opened', 'issues']);
+  expect(eventNames('order paid, order sent', 'token')).toEqual(['order paid', 'order sent']);
+  expect(eventNames('  ', 'gitlab')).toEqual([]);
+});
+
+it('puts GitLab names saved in pieces together again, when all of them fit', () => {
+  expect(gitlabNames(['Push', 'Hook', 'Merge', 'Request'])).toEqual(['Push Hook', 'Merge Request Hook']);
+  expect(gitlabNames(['tag', 'push', 'hook'])).toEqual(['Tag Push Hook']);
+  expect(gitlabNames(['Push Hook', 'Job Hook'])).toBeNull();
+  expect(gitlabNames(['Push', 'Hook', 'Tag'])).toBeNull();
+  expect(gitlabNames([])).toBeNull();
+});
+
+it('saves a GitLab webhook with whole event names', async () => {
+  const gitlab = (events: string[]): WebhookListing => ({ ...hook, verify: { preset: 'gitlab' }, events });
+  for (const saved of [
+    ['Push Hook', 'Merge Request Hook'],
+    ['Push', 'Hook', 'Merge', 'Request'],
+  ]) {
+    calls = [];
+    await act(async () => openWebhookForm({ routineId: 'r1' }, 'On push', gitlab(saved)));
+    await settle();
+    expect(document.body.textContent?.includes('saved in pieces')).toBe(saved.length === 4);
+    await click('Save');
+    expect(calls.find((c) => c.method === 'PUT')?.body.events).toEqual(['Push Hook', 'Merge Request Hook']);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+  }
 });
