@@ -5,7 +5,7 @@ import { BUILD_ORDER, DIORAMA } from './voxel/diorama.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { privateDataPath } from './private.ts';
-import { checkConversationId, existingPrivateTeamId } from './private-conversations.ts';
+import { checkConversationId, existingPrivateTeamId, isBoardConversation } from './private-conversations.ts';
 import { waitingQuestions } from './questions.ts';
 import {
   agents,
@@ -3526,7 +3526,10 @@ async function answerNow(
   // (only what they wrote: an agent's comment on a board task is in the task's message, but isn't the user's word)
   const userWords = [
     me.question.ownWords ?? text,
-    ...past.filter((m) => m.role === 'user').map((m) => m.ownWords ?? m.text),
+    // (a task's message always says which part is the user's: one saved without that isn't taken for theirs)
+    ...past
+      .filter((m) => m.role === 'user')
+      .map((m) => m.ownWords ?? (isBoardConversation(conversationId) ? '' : m.text)),
   ].join('\n');
   const runId = uid('r');
   const turn: BrainTurn = {
@@ -3605,7 +3608,8 @@ async function answerNow(
       remember(
         [
           ...history(p.id, conversationId),
-          { role: 'user', text, ...(from ? { from } : {}), ts: at, ...(attachments.length ? { attachments } : {}) },
+          // (the whole question: whose words are in it counts for the next turns too)
+          { ...me.question, ts: at },
           {
             role: 'brain',
             text: me.steered ? '(stopped before answering: the user sent a new message)' : '(stopped)',
