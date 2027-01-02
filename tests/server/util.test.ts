@@ -28,6 +28,10 @@ describe('util', () => {
     expect(slugify('  Ünïcode — Test  ')).toMatch(/^[a-z0-9-]+$/);
     // never an empty id
     expect(slugify('')).toBe('item');
+    // a name with no a-z or 0-9 gets one of its own, the same each time
+    expect(slugify('翻訳')).toMatch(/^item-[0-9a-f]{8}$/);
+    expect(slugify(' 翻訳 ')).toBe(slugify('翻訳'));
+    expect(slugify('要約')).not.toBe(slugify('翻訳'));
   });
 
   it('uid is unique and keeps its prefix', () => {
@@ -125,6 +129,14 @@ describe('util', () => {
     expect(r.meta.name).toBe('Writer');
     expect(r.meta.description).toBe('writes');
     expect(r.body.trim()).toBe('Body text');
+    // (a mark at the start, as some editors on Windows save, and values that go on over indented lines)
+    const long = parseFrontmatter(
+      '\uFEFF---\nname: Writer\ndescription: writes long\n  texts well\nnote: "one:\n  two"\nlist: |\n  a\n  b\n---\nBody',
+    );
+    expect(long).toEqual({
+      meta: { name: 'Writer', description: 'writes long texts well', note: 'one: two', list: 'a\nb' },
+      body: 'Body',
+    });
     expect(parseFrontmatter('no frontmatter').body).toBe('no frontmatter');
   });
 });

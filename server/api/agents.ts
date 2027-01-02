@@ -331,11 +331,7 @@ export const agentsRouter = os.router({
           const text = await res.text();
           const file = name || new URL(url).hostname + new URL(url).pathname.replace(/\W+/g, '_') + '.md';
           return {
-            file: kb.addKnowledgeFile(
-              id,
-              file,
-              `Source: ${url}\n\n${pageText(text, res.headers.get('content-type') || '')}`,
-            ),
+            file: kb.addKnowledgeFile(id, file, pageText(text, res.headers.get('content-type') || ''), url),
           };
         });
       }

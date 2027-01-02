@@ -38,14 +38,57 @@ export function uid(prefix = ''): string {
   return prefix + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
 }
 
+/** A name as a short id for folders and links: a-z, 0-9 and - only. A name with none of those (Japanese, Arabic…) gives
+ *  an id of its own, always the same one: "item" for all of them made every such name one and the same. */
 export function slugify(s: unknown): string {
-  return (
-    String(s || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'item'
-  );
+  const name = String(s || '').toLowerCase();
+  const slug = name
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  if (slug) return slug;
+  const key = name.normalize('NFC').trim();
+  return key ? `item-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 8)}` : 'item';
+}
+
+// Windows can't have these as file names
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
+const NAME_MAX = 150;
+/** Most systems allow 255 bytes in a name: room is left for what a copy adds (" (2)", ".part"). */
+const NAME_MAX_BYTES = 220;
+
+/** One part of a path, made safe for every OS: no separators, control or reserved characters, no "..". A name that is
+ *  too long is shortened before its ending, which says what kind of file it is. */
+export function cleanName(s: unknown): string {
+  let n = String(s || '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f<>:"|?*\\/]/g, '_')
+    .trim()
+    .replace(/[. ]+$/, '');
+  if (!n) return '';
+  if (RESERVED.test(n)) n = `_${n}`;
+  const fits = (x: string) => x.length <= NAME_MAX && Buffer.byteLength(x) <= NAME_MAX_BYTES;
+  if (fits(n)) return n;
+  const ext = path.extname(n).length <= 20 ? path.extname(n) : '';
+  const stem = [...n.slice(0, n.length - ext.length)].slice(0, NAME_MAX);
+  while (!fits(stem.join('') + ext)) stem.pop();
+  return stem.join('').replace(/[. ]+$/, '') + ext;
+}
+
+/** The file to save text as `name` in dir: that one when it is free or holds what may be replaced (mine), else
+ *  "name (2).md", "name (3).md"… so nothing already there is lost. */
+export function freeTextFile(dir: string, name: string, mine: (text: string) => boolean): string {
+  const ext = path.extname(name);
+  for (let i = 1; ; i++) {
+    const file = path.join(dir, i === 1 ? name : `${name.slice(0, name.length - ext.length)} (${i})${ext}`);
+    try {
+      if (mine(fs.readFileSync(file, 'utf8'))) return file;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return file;
+      // (a folder of that name, or a file that can't be read now: the next name)
+      if (i > 1000) throw e;
+    }
+  }
 }
 
 export function ensureDir(dir: string): string {
@@ -865,13 +908,25 @@ export function yamlString(s: string): string {
     : s;
 }
 
-export function parseFrontmatter(text: string): { meta: Record<string, string>; body: string } {
+/** "---\nname: x\ndescription: y\n---\nbody": the values at its start, and the text after them. A value can go on over
+ *  indented lines: joined with spaces, or as written after "|". */
+export function parseFrontmatter(raw: string): { meta: Record<string, string>; body: string } {
+  const text = stripBom(raw);
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   if (!m) return { meta: {}, body: text };
   const meta: Record<string, string> = {};
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
-    if (kv) meta[kv[1]] = yamlScalar(kv[2]);
+  const lines = m[1].split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const kv = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(lines[i]);
+    if (!kv) continue;
+    const v = kv[2].trim();
+    const more: string[] = [];
+    while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1])) more.push(lines[++i].trim());
+    // "key: >-", "key: |" or an empty value: the value is the lines below
+    meta[kv[1]] =
+      v === '' || /^[>|][+-]?$/.test(v)
+        ? more.join(v.startsWith('|') ? '\n' : ' ').trim()
+        : yamlScalar([v, ...more].join(' '));
   }
   return { meta, body: text.slice(m[0].length) };
 }

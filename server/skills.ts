@@ -15,7 +15,7 @@ import {
   writeJSON,
   HOME,
   ROOT,
-  yamlScalar,
+  parseFrontmatter,
   yamlString,
 } from './util.ts';
 import {
@@ -52,26 +52,7 @@ export const isSkillSlug = (s: unknown): s is string => typeof s === 'string' &&
 /** Where a skill lives in the library. */
 export const skillDir = (slug: string): string => path.join(LIB(), slug);
 
-// "---\nname: x\ndescription: y\n---\nbody"
-function parse(text: string): { meta: Record<string, string>; body: string } {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
-  if (!m) return { meta: {}, body: text };
-  const meta: Record<string, string> = {};
-  const lines = m[1].split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const kv = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(lines[i]);
-    if (!kv) continue;
-    const v = kv[2].trim();
-    // multi-line values: "key: >-", "key: |" or an empty value followed by indented lines
-    if (/^[>|][+-]?$/.test(v) || v === '') {
-      const parts: string[] = [];
-      while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1])) parts.push(lines[++i].trim());
-      meta[kv[1]] = (v.startsWith('|') ? parts.join('\n') : parts.join(' ')).trim();
-    } else meta[kv[1]] = yamlScalar(v);
-  }
-  return { meta, body: m[2] };
-}
-// (quoted the way parse reads it back exactly, so saving again changes nothing)
+// (quoted the way parseFrontmatter reads it back exactly, so saving again changes nothing)
 function compose({ name, description, body }: { name: string; description: string; body?: unknown }): string {
   return `---\nname: ${yamlString(name)}\ndescription: ${yamlString(description.replace(/\s+/g, ' '))}\n---\n\n${String(body || '').trim()}\n`;
 }
@@ -126,7 +107,7 @@ function readDir(dir: string, source: Skill['source'], dirs?: Map<string, Stamp>
   if (!exists(file)) return null;
   // a library skill's SKILL.md that is a link could show (and later write over) any file on the PC
   if (source === 'library' && !plainFile(file)) return null;
-  const { meta, body } = parse(fs.readFileSync(file, 'utf8'));
+  const { meta, body } = parseFrontmatter(fs.readFileSync(file, 'utf8'));
   const slug = path.basename(dir);
   const origin = readJSON<SkillOrigin | null>(path.join(dir, '.source.json'), null);
   return {
@@ -203,7 +184,7 @@ export function forgetSkill(slug?: string): void {
 
 /** A SKILL.md's text as a skill's version (name, description, instructions). */
 export function skillFromText(text: string, slug: string): SkillVersionItem {
-  const { meta, body } = parse(text);
+  const { meta, body } = parseFrontmatter(text);
   return {
     slug,
     name: (meta.name || slug).slice(0, 80),
@@ -241,7 +222,10 @@ export function getSkill(slug: string): SkillDetail | null {
 // Your Claude Code skills (~/.claude/skills) that aren't in the library yet.
 export function claudeSkills(): ClaudeSkill[] {
   if (!exists(CLAUDE_DIR)) return [];
-  const have = new Set(listSkills().map((s) => s.slug));
+  const library = listSkills();
+  const have = new Set(library.map((s) => s.slug));
+  // (names without a-z or 0-9 all became "item", "item-2"… before: those are told by their name)
+  const byName = new Set(library.filter((s) => /^item(-\d+)?$/.test(s.slug)).map((s) => s.name));
   return fs
     .readdirSync(CLAUDE_DIR, { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -252,7 +236,7 @@ export function claudeSkills(): ClaudeSkill[] {
       name,
       description,
       files: files.length,
-      inLibrary: have.has(slugify(slug)),
+      inLibrary: have.has(slugify(slug)) || byName.has(name),
     }));
 }
 
@@ -344,6 +328,16 @@ export interface SkillFileWrite {
   text: string;
 }
 
+/** The same name but for case, spaces and punctuation. */
+const sameLetters = (a: string, b: string): boolean => {
+  const letters = (s: string) =>
+    s
+      .normalize('NFC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+  return letters(a) === letters(b) && (letters(a) !== '' || a.trim() === b.trim());
+};
+
 /** Save a skill with the files that come with it (and remove some), as one change: when its files change, the
  *  version kept in History holds them too, so it can be brought back as it was. Without slug it's a new skill,
  *  refused when its name is taken. */
@@ -365,9 +359,11 @@ export function saveSkillWithFiles(
       throw new Error(`"${f.path}" is too big (at most ${SKILL_FILE_MAX / 1000} KB a file): split it.`);
   const before = input.slug ? getSkill(input.slug) : null;
   if (input.slug && !before) throw new Error(`There is no skill "${input.slug}".`);
-  if (!before && exists(path.join(LIB(), slugify(input.name).slice(0, 50) || 'skill')))
+  // (the same id can come from another name, when only part of it is a-z: that one is no reason to refuse)
+  const twin = before ? null : listSkills().find((s) => sameLetters(s.name, input.name));
+  if (twin)
     throw new Error(
-      `A skill called "${slugify(input.name)}" exists already: update it (pass its id) rather than make a second one.`,
+      `A skill called "${twin.slug}" exists already: update it (pass its id) rather than make a second one.`,
     );
   return withActor(
     'agent',
@@ -1185,7 +1181,11 @@ export function findSkill(key: unknown): SkillDetail | null {
   // library), then load the full skill, body included
   const bySlug = getSkill(k);
   if (bySlug) return bySlug;
-  const hit = listSkills().find((s) => s.name.toLowerCase() === k || s.slug === slugify(k));
+  const all = listSkills();
+  const slug = slugify(k);
+  // (a name only partly in a-z can share its id with another one's: then only the name itself counts)
+  const telling = !/[^\0-\x7f]/.test(k) || slug.startsWith('item-');
+  const hit = all.find((s) => s.name.toLowerCase() === k) ?? (telling ? all.find((s) => s.slug === slug) : undefined);
   return hit ? getSkill(hit.slug) : null;
 }
 

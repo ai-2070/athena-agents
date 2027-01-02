@@ -73,6 +73,38 @@ describe('skills library', () => {
     expect(skills.getSkill('folded')?.description).toBe('first line second line');
   });
 
+  it('reads a SKILL.md with a mark at its start, and a description that goes on over lines', () => {
+    const dir = dataPath('skills', 'marked');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'SKILL.md'),
+      '\uFEFF---\r\nname: Marked\r\ndescription: Use for letters\r\n  and for notes.\r\n---\r\n\r\nSteps.',
+    );
+    expect(skills.getSkill('marked')).toMatchObject({
+      name: 'Marked',
+      description: 'Use for letters and for notes.',
+      body: expect.stringMatching(/^\s*Steps\.$/),
+    });
+  });
+
+  it('keeps skills apart whose names are not in a-z', () => {
+    const save = (name: string) => skills.saveSkillWithFiles({ name, description: `Use for ${name}.`, body: 'Steps.' });
+    const [a, b, c, d] = ['翻訳', '要約', '日本 v2', '中国 v2'].map(save);
+    expect(new Set([a.slug, b.slug, c.slug, d.slug]).size).toBe(4);
+    for (const s of [a, b, c, d]) {
+      expect(skills.isSkillSlug(s.slug)).toBe(true);
+      expect(skills.findSkill(s.name)?.slug).toBe(s.slug);
+    }
+    expect(skills.findSkill('韓国 v2')).toBeNull();
+    expect(() => save('翻訳')).toThrow(/exists already/);
+    // one made when every such name became "item" is still found by both, and isn't made twice
+    fs.mkdirSync(dataPath('skills', 'item'), { recursive: true });
+    fs.writeFileSync(dataPath('skills', 'item', 'SKILL.md'), '---\nname: 校正\ndescription: Use it.\n---\n\nSteps.');
+    expect(skills.findSkill('校正')?.slug).toBe('item');
+    expect(skills.findSkill('item')?.name).toBe('校正');
+    expect(() => save('校正')).toThrow(/"item" exists already/);
+  });
+
   it('reads back exactly the name and description it saved, however often it is saved', () => {
     const name = 'Say "Hello" #1: it\'s';
     const description = 'Use for C:\\src\\new and a trailing \\';

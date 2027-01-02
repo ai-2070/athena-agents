@@ -2,7 +2,7 @@
 // Small knowledge goes straight into the agent's instructions; big knowledge is searched on demand.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ensureDir, walk, exists } from './util.ts';
+import { cleanName, ensureDir, exists, freeTextFile, walk } from './util.ts';
 import { projectData } from './store.ts';
 
 const TEXT_EXT =
@@ -214,8 +214,10 @@ export function knowledgeFiles(agent: KnowledgeAgent): KnowledgeFile[] {
 const NOT_TEXT =
   /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|png|jpe?g|gif|webp|bmp|ico|svgz|zip|7z|rar|gz|tgz|exe|dll|bin|mp[34]|mov|wav|ogg)$/i;
 
-export function addKnowledgeFile(agentId: string, name: unknown, content: string): string {
-  const safe = path.basename(String(name || 'note.md')).replace(/[^\w.\- ]+/g, '_');
+/** Saves a text among an agent's own files. One of that name with other text in it stays, and this one gets a number.
+ *  source: the web page it is a copy of (said on its first line): saving the page again replaces that copy. */
+export function addKnowledgeFile(agentId: string, name: unknown, content: string, source?: string): string {
+  const safe = cleanName(path.basename(String(name || ''))) || 'note.md';
   // (what is added here is text: a document goes in a folder you link, or with a message, where its text is read)
   if (NOT_TEXT.test(safe) || content.includes('\u0000'))
     throw Object.assign(
@@ -224,8 +226,11 @@ export function addKnowledgeFile(agentId: string, name: unknown, content: string
       ),
       { status: 400 },
     );
-  const file = path.join(knowledgeDir(agentId), TEXT_EXT.test(safe) ? safe : `${safe}.md`);
-  fs.writeFileSync(file, content);
+  const text = source ? `Source: ${source}\n\n${content}` : content;
+  const file = freeTextFile(knowledgeDir(agentId), TEXT_EXT.test(safe) ? safe : `${safe}.md`, (was) =>
+    source ? was.startsWith(`Source: ${source}\n`) : was === text,
+  );
+  fs.writeFileSync(file, text);
   lists.clear();
   dropText(file);
   return file;

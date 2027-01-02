@@ -266,6 +266,23 @@ describe('knowledge kept between calls', () => {
 });
 
 describe('adding a knowledge file', () => {
+  it('keeps names in any language, and never writes over another text', () => {
+    const add = (name: string, text: string, url?: string) => addKnowledgeFile('kb-names', name, text, url);
+    const files = [add('価格.md', 'prices'), add('店舗.md', 'shops'), add('価格.md', 'new prices')];
+    expect(files.map((f) => path.basename(f))).toEqual(['価格.md', '店舗.md', '価格 (2).md']);
+    expect(files.map((f) => fs.readFileSync(f, 'utf8'))).toEqual(['prices', 'shops', 'new prices']);
+    // the same again is the same file
+    expect(add('価格.md', 'prices')).toBe(files[0]);
+    expect(path.basename(add('../../evil?.md', 'x'))).toBe('evil_.md');
+    // a web page saved again replaces its own copy only
+    const page = add('shop.com_.md', 'old', 'https://shop.com/?p=1');
+    const other = add('shop.com_.md', 'second', 'https://shop.com/?p=2');
+    expect(other).not.toBe(page);
+    expect(add('shop.com_.md', 'new', 'https://shop.com/?p=1')).toBe(page);
+    expect(fs.readFileSync(page, 'utf8')).toBe('Source: https://shop.com/?p=1\n\nnew');
+    expect(fs.readFileSync(other, 'utf8')).toContain('second');
+  });
+
   it("refuses one that isn't text, instead of saving its bytes as Markdown", () => {
     expect(() => addKnowledgeFile('kb-binary', 'contract.pdf', '%PDF-1.4 garbled')).toThrow(/isn't a text file/);
     expect(() => addKnowledgeFile('kb-binary', 'notes', 'a\u0000b')).toThrow(/isn't a text file/);

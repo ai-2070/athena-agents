@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type http from 'node:http';
-import { ensureDir, exists, isInside, noLinksBelow, realTarget } from './util.ts';
+import { cleanName, ensureDir, exists, isInside, noLinksBelow, realTarget } from './util.ts';
 import { ensureBrain } from './projects.ts';
 import { DocumentError, documentAbout, documentHasText, isDocumentName, readDocumentFile } from './documents.ts';
 import type { Project, UploadedFile } from '../shared/types.ts';
@@ -17,9 +17,6 @@ const MAX_DEPTH = 16;
 export const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
 const TEXT_EXT =
   /\.(md|markdown|txt|json|jsonl|ya?ml|csv|tsv|html?|xml|svg|js|mjs|cjs|ts|tsx|jsx|py|rb|rs|go|java|kt|swift|c|cc|cpp|h|hpp|cs|php|lua|css|scss|less|sql|sh|bash|zsh|ps1|bat|toml|ini|cfg|conf|env|log|srt|vtt|rtf|tex|gitignore|dockerfile)$/i;
-// Windows can't have these as file names
-const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
-
 class UploadError extends Error {
   status: number;
   constructor(status: number, msg: string) {
@@ -76,18 +73,6 @@ export function newBatch(): { batch: string; dir: string } {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
     }
   return { batch, dir };
-}
-
-// One part of a path, made safe for every OS: no separators, control or reserved characters, no "..".
-export function cleanName(s: string): string {
-  let n = String(s || '')
-    .normalize('NFC')
-    .replace(/[\u0000-\u001f<>:"|?*\\/]/g, '_')
-    .trim()
-    .replace(/[. ]+$/, '');
-  if (!n) return '';
-  if (RESERVED.test(n)) n = `_${n}`;
-  return n.slice(0, 150);
 }
 
 // "docs/sub/a.md" (as the browser sends it) → ['docs', 'sub', 'a.md']; '..' and empty parts are dropped.

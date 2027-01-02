@@ -1178,7 +1178,8 @@ export async function startComfy({
 }
 
 export function saveApiWorkflow(name: string, json: unknown): string {
-  const file = path.join(API_DIR, `${name.replace(/[^\w.-]+/g, '_')}.json`);
+  // (letters of any language stay: names in Japanese were all one file, "_")
+  const file = path.join(API_DIR, `${name.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_.-]+/gu, '_')}.json`);
   fs.writeFileSync(file, typeof json === 'string' ? json : JSON.stringify(json, null, 2));
   return file;
 }

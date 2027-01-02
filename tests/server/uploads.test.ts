@@ -6,7 +6,6 @@ import type http from 'node:http';
 import { describe, expect, it } from 'vitest';
 import {
   cleanAttachments,
-  cleanName,
   describeAttachments,
   describeAttachmentsRead,
   readAttachments,
@@ -19,6 +18,7 @@ import {
   withAttachments,
   attachmentNames,
 } from '../../server/uploads.ts';
+import { cleanName } from '../../server/util.ts';
 import { compound, docx, pdf, xlsx } from './fixtures/documents.ts';
 
 // a request body as receive() reads it
@@ -38,6 +38,17 @@ describe('safe names', () => {
     expect(cleanName('CON.txt')).toBe('_CON.txt');
     expect(cleanName('..')).toBe('');
     expect(cleanName('.env')).toBe('.env');
+  });
+});
+
+describe('a name that is too long', () => {
+  it('keeps its ending, and fits what file systems allow', () => {
+    expect(cleanName(`${'r'.repeat(200)}.pdf`)).toBe(`${'r'.repeat(146)}.pdf`);
+    const japanese = cleanName(`${'議'.repeat(140)}.docx`);
+    expect(japanese).toMatch(/^議+\.docx$/);
+    expect(Buffer.byteLength(japanese)).toBeLessThanOrEqual(220);
+    // (no half of a letter)
+    expect(cleanName(`${'😀'.repeat(100)}.md`)).toMatch(/^(?:😀)+\.md$/u);
   });
 });
 

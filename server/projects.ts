@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   HOME,
+  cleanName,
   ensureDir,
   exists,
+  freeTextFile,
   insideRoots,
   isPlainDir,
   realTarget,
@@ -287,15 +289,18 @@ export async function brainInfo(p: Project = activeProject()): Promise<BrainInfo
 export function addNote(name: unknown, content: unknown, p: Project = activeProject()): string {
   ensureBrain(p);
   const dir = ensureDir(path.join(p.brainPath, 'notes'));
-  const safe =
-    String(name || 'note')
-      .replace(/[^\w.\- ]+/g, '_')
-      .replace(/\.md$/i, '') + '.md';
-  const file = path.join(dir, safe);
+  const text = String(content || '');
   // a notes/ folder or a note that links out of the Brain folder (planted in a project folder) would write over a file elsewhere
-  const real = insideRoots(file, [p.brainPath]);
-  if (!real) throw new Error('That note is a link out of the Brain folder; not writing through it.');
-  fs.writeFileSync(real, String(content || ''));
+  const inside = (file: string): string => {
+    const real = insideRoots(file, [p.brainPath]);
+    if (!real) throw new Error('That note is a link out of the Brain folder; not writing through it.');
+    return real;
+  };
+  const safe = `${cleanName(String(name || '').replace(/\.md$/i, '')) || 'note'}.md`;
+  inside(path.join(dir, safe));
+  // (a note of that name stays: this one gets a number)
+  const file = freeTextFile(dir, safe, (was) => was === text);
+  fs.writeFileSync(inside(file), text);
   return file;
 }
 
