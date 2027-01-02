@@ -557,7 +557,7 @@ export function launchDetached(exe: string, args: string[] = [], opts: SpawnOpti
 // Files that run code when opened (Adobe apps run the .jsx / .jsxbin scripts they are handed;
 // a macOS .app folder or a Linux .desktop file starts a program).
 const RUNNABLE =
-  /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|jsx|jsxbin|wsf|wsh|hta|msi|msp|scr|cpl|lnk|url|reg|jar|py|pyw|sh|command|scpt|applescript|appref-ms|application|gadget|inf|pif|scf|app|pkg|appimage|desktop)$/i;
+  /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|jsx|jsxbin|wsf|wsh|hta|msi|msp|scr|cpl|lnk|url|reg|jar|py|pyw|pyz|pyzw|msc|chm|jnlp|sh|command|terminal|tool|workflow|scpt|applescript|appref-ms|application|gadget|inf|pif|scf|app|pkg|appimage|desktop)$/i;
 // A name as Windows opens it: trailing spaces and dots don't count ("x.py. " opens x.py), nor a ::$DATA stream.
 export const asOpened = (p: unknown): string =>
   String(p ?? '')

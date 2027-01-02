@@ -19,6 +19,7 @@ import {
   insideRoots,
   asOpened,
   runnable,
+  realTarget,
   commandShell,
   uid,
 } from './util.ts';
@@ -307,6 +308,22 @@ const INTERPRETERS = {
     const plain = bare.replace(/[-_.]?\d+([._]\d+)*w?$/, (v) => (v.endsWith('w') ? 'w' : ''));
     return [bare, plain, plain.replace(/w$/, '')].some((n) => INTERPRETER_NAMES.test(n));
   },
+};
+
+/** The file to open with a program, as its full path (so one named like an option is never read as one): only a file
+ *  that is there. null for anything else: an option, a web address, a folder, a relative path (from where?) or a file on
+ *  another computer. */
+function ordinaryFile(file: unknown): string | null {
+  const given = String(file ?? '');
+  if (!path.isAbsolute(given) || /^[\\/]{2}/.test(given)) return null;
+  const full = path.resolve(given);
+  return fs.statSync(full, { throwIfNoEntry: false })?.isFile() ? full : null;
+}
+/** Opening a program with this "file" could do more than open a file: it runs code, or isn't a file at all. */
+const opensMoreThanAFile = (file: unknown): boolean => {
+  if (!file) return false;
+  const full = ordinaryFile(file);
+  return !full || runnable(file) || runnable(realTarget(full) ?? full);
 };
 
 // board_tags: deleting a tag deletes; renaming one changes how every task with it reads
@@ -777,13 +794,20 @@ const TOOLS: ToolDef[] = [
   {
     name: 'launch_program',
     group: 'programs',
-    // Plain launches are low risk; extra arguments, runnable files or shells need a yes.
+    // Low: a program the scan found, one set in Settings or a Start Menu app, opened as it is or with an ordinary file.
+    // Extra arguments, runnable files, shells, and a program given by its path or only found on the PATH need a yes.
     // Judged on the program it really starts: the same one launchProgram picks.
     risk: ({ program, file, args }: LaunchArgs) => {
-      if ((args && args.length) || (file && runnable(file))) return 'high';
+      if ((args && args.length) || opensMoreThanAFile(file)) return 'high';
       const target = launchTarget(program, !!file);
-      const exe = target ? target.exe || target.shortcut : '';
-      return [asOpened(program), asOpened(exe)].some((p) => INTERPRETERS.test(path.basename(p))) ? 'high' : 'low';
+      // (nothing found: nothing starts, but a path may name a file made before the launch)
+      if (!target) return /[\\/]/.test(String(program)) || INTERPRETERS.test(asOpened(program)) ? 'high' : 'low';
+      if (target.exe !== undefined && target.onPath) return 'high';
+      return [asOpened(program), asOpened(target.exe || target.shortcut)].some((p) =>
+        INTERPRETERS.test(path.basename(p)),
+      )
+        ? 'high'
+        : 'low';
     },
     description:
       'Start a program by name or id (e.g. "blender", "premiere", "comfyui", "LM Studio", any Start Menu app). Optionally open a file with it.',
@@ -795,7 +819,9 @@ const TOOLS: ToolDef[] = [
       },
       ['program'],
     ),
-    run: async ({ program, file, args }: LaunchArgs) => ({ text: await launchProgram(program, { file, args }) }),
+    run: async ({ program, file, args }: LaunchArgs) => ({
+      text: await launchProgram(program, { file: ordinaryFile(file) ?? file, args }),
+    }),
   },
   {
     name: 'open_path',
@@ -1029,10 +1055,12 @@ const TOOLS: ToolDef[] = [
   {
     name: 'blender_open',
     group: 'blender',
-    risk: 'low',
+    risk: ({ file }: { file?: string }) => (opensMoreThanAFile(file) ? 'high' : 'low'),
     description: 'Open Blender with its window, optionally loading a .blend file.',
     parameters: obj({ file: str('Optional .blend file') }),
-    run: async ({ file }: { file?: string }) => ({ text: await launchProgram('blender', { file }) }),
+    run: async ({ file }: { file?: string }) => ({
+      text: await launchProgram('blender', { file: ordinaryFile(file) ?? file }),
+    }),
   },
   // ---------- Adobe ----------
   {
@@ -1056,11 +1084,13 @@ const TOOLS: ToolDef[] = [
   {
     name: 'premiere_open',
     group: 'adobe',
-    risk: 'low',
+    risk: ({ file }: { file?: string }) => (opensMoreThanAFile(file) ? 'high' : 'low'),
     description:
       'Open Premiere Pro, optionally with a project (.prproj) or media file. For timeline editing use ffmpeg, or add a Premiere MCP server.',
     parameters: obj({ file: str('Optional .prproj or media file') }),
-    run: async ({ file }: { file?: string }) => ({ text: await launchProgram('premiere', { file }) }),
+    run: async ({ file }: { file?: string }) => ({
+      text: await launchProgram('premiere', { file: ordinaryFile(file) ?? file }),
+    }),
   },
   // ---------- Maya ----------
   {
@@ -1090,10 +1120,12 @@ const TOOLS: ToolDef[] = [
   {
     name: 'maya_open',
     group: 'maya',
-    risk: 'low',
+    risk: ({ file }: { file?: string }) => (opensMoreThanAFile(file) ? 'high' : 'low'),
     description: 'Open Maya with its window, optionally loading a scene (.ma/.mb) or model file.',
     parameters: obj({ file: str('Optional scene or model file') }),
-    run: async ({ file }: { file?: string }) => ({ text: await launchProgram('maya', { file }) }),
+    run: async ({ file }: { file?: string }) => ({
+      text: await launchProgram('maya', { file: ordinaryFile(file) ?? file }),
+    }),
   },
   // ---------- Houdini ----------
   {
@@ -1123,10 +1155,12 @@ const TOOLS: ToolDef[] = [
   {
     name: 'houdini_open',
     group: 'houdini',
-    risk: 'low',
+    risk: ({ file }: { file?: string }) => (opensMoreThanAFile(file) ? 'high' : 'low'),
     description: 'Open Houdini with its window, optionally loading a .hip file.',
     parameters: obj({ file: str('Optional .hip file') }),
-    run: async ({ file }: { file?: string }) => ({ text: await launchProgram('houdini', { file }) }),
+    run: async ({ file }: { file?: string }) => ({
+      text: await launchProgram('houdini', { file: ordinaryFile(file) ?? file }),
+    }),
   },
   // ---------- Substance 3D ----------
   {
@@ -1189,7 +1223,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'substance_open',
     group: 'substance',
-    risk: 'low',
+    risk: ({ file }: { file?: string }) => (opensMoreThanAFile(file) ? 'high' : 'low'),
     description:
       'Open Substance 3D Painter, Designer or Sampler, optionally with a file. Painter starts with remote scripting on, so a Substance Painter MCP server can drive it.',
     parameters: obj(
@@ -1202,7 +1236,8 @@ const TOOLS: ToolDef[] = [
     run: async ({ app, file }: { app: string; file?: string }) => {
       if (!['painter', 'designer', 'sampler'].includes(app))
         throw new Error('app must be painter, designer or sampler.');
-      return { text: await launchProgram(app, { file, args: app === 'painter' ? ['--enable-remote-scripting'] : [] }) };
+      const args = app === 'painter' ? ['--enable-remote-scripting'] : [];
+      return { text: await launchProgram(app, { file: ordinaryFile(file) ?? file, args }) };
     },
   },
   // ---------- CAD and 3D printing ----------

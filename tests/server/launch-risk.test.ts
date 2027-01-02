@@ -28,7 +28,58 @@ describe('launch risk', () => {
     }
     // a program that only looks a bit like one is still a plain launch
     expect(riskOf('launch_program', { program: 'photoshop' })).toBe('low');
-    expect(riskOf('launch_program', { program: 'notepad' })).toBe('low');
+  });
+
+  it('a program given by its path, or only found on the PATH, needs a yes', () => {
+    const dir = ensureDir(dataPath('fake-programs'));
+    for (const name of ['run.bat', 'tool.exe', 'tool']) {
+      const p = path.join(dir, name);
+      // (one that isn't there yet could be made before the launch)
+      expect(riskOf('launch_program', { program: p }), name).toBe('high');
+      fs.writeFileSync(p, '');
+      expect(riskOf('launch_program', { program: p }), name).toBe('high');
+      expect(riskOf('launch_program', { program: ` ${p} ` }), name).toBe('high');
+    }
+    // found on the PATH, and nowhere else
+    const onPath = `zz-path-tool${process.platform === 'win32' ? '.exe' : ''}`;
+    fs.writeFileSync(path.join(dir, onPath), '');
+    const was = process.env.PATH;
+    process.env.PATH = `${dir}${path.delimiter}${was}`;
+    try {
+      expect(launchTarget('zz-path-tool', false)).toMatchObject({ onPath: true });
+      expect(riskOf('launch_program', { program: 'zz-path-tool' })).toBe('high');
+    } finally {
+      process.env.PATH = was;
+    }
+  });
+
+  it('opens an ordinary file that is there without asking, and nothing else as a "file"', () => {
+    const dir = ensureDir(dataPath('fake-files'));
+    const picture = path.join(dir, 'picture.psd');
+    fs.writeFileSync(picture, '');
+    for (const [tool, args] of [
+      ['launch_program', { program: 'photoshop' }],
+      ['blender_open', {}],
+      ['premiere_open', {}],
+      ['maya_open', {}],
+      ['houdini_open', {}],
+      ['substance_open', { app: 'painter' }],
+    ] as const) {
+      const risk = (file?: string) => riskOf(tool, file === undefined ? args : { ...args, file });
+      expect(risk(), tool).toBe('low');
+      expect(risk(picture), tool).toBe('low');
+      // an option, a folder, a file that isn't there, a relative path, one on another computer, a web address
+      for (const file of [
+        '/s',
+        '--run',
+        dir,
+        path.join(dir, 'missing.psd'),
+        'picture.psd',
+        '\\\\pc\\share\\a.psd',
+        'https://example.com/a.psd',
+      ])
+        expect(risk(file), `${tool} ${file}`).toBe('high');
+    }
   });
 
   it('a script handed to a program needs a yes, Adobe scripts too', () => {
