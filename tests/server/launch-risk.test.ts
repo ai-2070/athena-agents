@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { riskOf } from '../../server/tools.ts';
 import { launchTarget } from '../../server/programs.ts';
 import { dataPath, ensureDir } from '../../server/util.ts';
+import { until } from './wait.ts';
 
 describe('launch risk', () => {
   it('an interpreter with a trailing space is still an interpreter', () => {
@@ -103,6 +104,28 @@ describe('a program path set in Settings', () => {
     saveSettings({ paths: { blender: exe } });
     try {
       expect(launchTarget('blender', false)).toMatchObject({ exe, onPath: false });
+    } finally {
+      saveSettings({ paths: { blender: '' } });
+    }
+  });
+});
+
+describe('a program that is a script', () => {
+  it('runs in its own folder, where the files it needs are', async () => {
+    const { saveSettings } = await import('../../server/store.ts');
+    const { launchProgram } = await import('../../server/programs.ts');
+    const dir = ensureDir(dataPath('fake comfy'));
+    const win = process.platform === 'win32';
+    const script = path.join(dir, win ? 'run_nvidia_gpu.bat' : 'run.sh');
+    fs.writeFileSync(script, win ? '@echo off\r\necho here> ran.txt\r\n' : '#!/bin/sh\necho here > ran.txt\n');
+    fs.chmodSync(script, 0o755);
+    saveSettings({ paths: { blender: script } });
+    try {
+      for (const program of ['blender', script]) {
+        fs.rmSync(path.join(dir, 'ran.txt'), { force: true });
+        await launchProgram(program);
+        await until(() => fs.existsSync(path.join(dir, 'ran.txt')));
+      }
     } finally {
       saveSettings({ paths: { blender: '' } });
     }

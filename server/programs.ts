@@ -1496,7 +1496,10 @@ export async function launchProgram(
     await new Promise<void>((resolve, reject) => {
       let child: ReturnType<typeof spawnCommand>;
       try {
-        child = spawnCommand(target.exe, extra, { detached: true, stdio: 'ignore', windowsHide: false });
+        // (a script, as ComfyUI's run_nvidia_gpu.bat is, looks for its files beside it)
+        const own = /\.(bat|cmd|sh)$/i.test(target.exe) && (!target.onPath || path.isAbsolute(key));
+        const cwd = own ? path.dirname(target.exe) : undefined;
+        child = spawnCommand(target.exe, extra, { cwd, detached: true, stdio: 'ignore', windowsHide: false });
       } catch (e) {
         // (Windows can refuse a file that isn't a program right away)
         return reject(new Error(`${target.name} didn't start: ${(e as Error).message}`));
