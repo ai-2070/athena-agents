@@ -228,9 +228,11 @@ async function api<T>(
 // Reading works signed in (better limits) or through Reddit's public JSON.
 async function read<T>(path: string): Promise<T> {
   const acc = Object.values(load().reddit || {})[0];
-  if (acc) return api<T>(acc.id, 'GET', path);
   const [p, q] = path.split('?');
-  return fetchJSON<T>(`https://www.reddit.com${p}.json${q ? `?${q}` : ''}`, { headers: { 'user-agent': userAgent() } });
+  // (raw_json: text as it was written, not with &amp; and &lt; in it)
+  const query = `?${q ? `${q}&` : ''}raw_json=1`;
+  if (acc) return api<T>(acc.id, 'GET', `${p}${query}`);
+  return fetchJSON<T>(`https://www.reddit.com${p}.json${query}`, { headers: { 'user-agent': userAgent() } });
 }
 
 const brief = (p: RedditPost): RedditBrief => ({

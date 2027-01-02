@@ -11,7 +11,8 @@ import { allTools, callTool, toolDefs } from '../../server/tools.ts';
 import { forget, recentEvents, remember } from '../../server/automations/events.ts';
 import { buildSystemPrompt } from '../../server/engines/index.ts';
 import { newAgent } from '../../server/library.ts';
-import type { AccountsFile } from '../../server/social.ts';
+import { projectData } from '../../server/store.ts';
+import type { AccountsFile, OutboxItem } from '../../server/social.ts';
 
 interface Call {
   method: string;
@@ -78,14 +79,14 @@ beforeEach(() => {
       return json({
         json: { errors: [], data: { name: 't3_new', url: 'https://www.reddit.com/r/test/comments/new/' } },
       });
-    if (url.endsWith('/r/test/about/rules') || url.endsWith('/r/test/about/rules.json'))
+    if (/\/r\/test\/about\/rules(\.json)?\?raw_json=1$/.test(url))
       return json({
         rules: [
           { kind: 'link', short_name: 'No spam', description: 'Self-promotion once a week at most.' },
           { kind: 'all', short_name: 'Be kind', description: '' },
         ],
       });
-    if (url.endsWith('/r/test/about') || url.endsWith('/r/test/about.json'))
+    if (/\/r\/test\/about(\.json)?\?raw_json=1$/.test(url))
       return json({
         kind: 't5',
         data: {
@@ -272,8 +273,8 @@ describe("a subreddit's rules", () => {
     accounts();
     const r = await reddit.subredditRules('r/test');
     expect(calls.map((c) => c.url).sort()).toEqual([
-      'https://oauth.reddit.com/r/test/about',
-      'https://oauth.reddit.com/r/test/about/rules',
+      'https://oauth.reddit.com/r/test/about/rules?raw_json=1',
+      'https://oauth.reddit.com/r/test/about?raw_json=1',
     ]);
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
     expect(r).toMatchObject({
@@ -294,8 +295,8 @@ describe("a subreddit's rules", () => {
     accounts({ withReddit: false });
     const r = await reddit.subredditRules('test');
     expect(calls.map((c) => c.url).sort()).toEqual([
-      'https://www.reddit.com/r/test/about.json',
-      'https://www.reddit.com/r/test/about/rules.json',
+      'https://www.reddit.com/r/test/about.json?raw_json=1',
+      'https://www.reddit.com/r/test/about/rules.json?raw_json=1',
     ]);
     expect(r.rules).toHaveLength(2);
   });
@@ -372,6 +373,40 @@ describe('the Outbox, one decision at a time', () => {
       link: 'https://old.example/a',
     });
     expect(() => social.editPost(q.id, { parts: ['not a link'] })).toThrow(/web address/);
+  });
+
+  it('takes text or a link for a Reddit post, not both', async () => {
+    accounts();
+    const post = { platform: 'reddit' as const, subreddit: 'test', title: 'Look' };
+    const before = social.listPosts().length;
+    await expect(social.draftPost({ ...post, text: 'Read this', link: 'https://a.example/' })).rejects.toThrow(
+      /not both/,
+    );
+    await expect(social.draftPost({ ...post, link: 'a.example' })).rejects.toThrow(/web address/);
+    expect(social.listPosts()).toHaveLength(before);
+    expect(calls.some((c) => c.url.endsWith('/api/submit'))).toBe(false);
+  });
+
+  it('posts a Reddit draft from before that has both as text with the link in it', async () => {
+    accounts();
+    const old = async () => {
+      const p = await social.draftPost({ platform: 'reddit', subreddit: 'test', title: 'Look', text: 'Read this' });
+      const file = projectData('outbox', `${p.id}.json`);
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as OutboxItem;
+      fs.writeFileSync(file, JSON.stringify({ ...saved, reddit: { ...saved.reddit, link: 'https://a.example/x' } }));
+      return p.id;
+    };
+    const submitted = () => calls.filter((c) => c.url.endsWith('/api/submit')).map((c) => c.body);
+    // (as the page sends it: the words in the box)
+    expect((await social.approvePost(await old(), { parts: ['Read this'] })).status).toBe('posted');
+    expect((await social.approvePost(await old())).status).toBe('posted');
+    for (const body of submitted())
+      expect(body).toMatchObject({ kind: 'self', text: 'Read this\n\nhttps://a.example/x' });
+    expect(submitted()).toHaveLength(2);
+    expect(social.editPost(await old(), { parts: ['See https://a.example/x now'] })).toMatchObject({
+      parts: ['See https://a.example/x now'],
+      reddit: { link: '' },
+    });
   });
 
   it("can't be changed, rejected or removed while it is being posted", async () => {

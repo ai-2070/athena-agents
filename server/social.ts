@@ -547,6 +547,12 @@ export async function draftPost({
       if (!/^\w{2,21}$/.test(sr)) throw new Error('Which subreddit? For example LocalLLaMA.');
       if (!String(title).trim()) throw new Error('A Reddit post needs a title.');
       if (!body && !link) throw new Error('Add the post text or a link.');
+      // (Reddit takes one of them: the other would be lost)
+      if (body && link && body !== String(link).trim())
+        throw new Error(
+          'A Reddit post has text or shares a link, not both. Put the link in the text, or leave the text out.',
+        );
+      if (link) link = linkAddress(link);
     }
     const fid = isComment ? '' : String(flairId || '').trim();
     const ftext = isComment ? '' : String(flairText || '').trim();
@@ -723,12 +729,25 @@ function editedParts(item: OutboxItem, parts: unknown[]): string[] {
   ];
 }
 
-/** A Reddit link post's text is its link: an edit of it changes the link that is posted. */
-function syncRedditLink(item: OutboxItem): void {
-  if (item.platform !== 'reddit' || item.reddit?.kind !== 'post' || !item.reddit.link) return;
-  const url = item.parts.join('\n').trim();
+function linkAddress(text: string): string {
+  const url = text.trim();
   if (!/^https?:\/\/\S+$/i.test(url)) throw new Error('A link post is one web address (https://…).');
-  item.reddit.link = url;
+  return url;
+}
+
+/** Puts these parts in a Reddit post as it is posted. A link post's text is its link: an edit of it changes the link.
+ *  One drafted with text and a link, when that was possible, becomes a text post with the link in it. */
+function syncRedditLink(item: OutboxItem, parts: string[]): void {
+  const was = item.parts.join('\n').trim();
+  item.parts = parts;
+  const link = item.platform === 'reddit' && item.reddit?.kind === 'post' ? item.reddit.link : '';
+  if (!item.reddit || !link) return;
+  const text = parts.join('\n').trim();
+  if (was === link.trim()) item.reddit.link = linkAddress(text);
+  else {
+    if (!text.includes(link)) item.parts = [[text, link].filter(Boolean).join('\n\n')];
+    item.reddit.link = '';
+  }
 }
 
 // Publishing takes a while: the post is saved in the project it is in, whichever project is open by then.
@@ -753,9 +772,8 @@ async function approveIn(key: string, id: string, edits: ApproveEdits | null): P
     throw new Error('There is nothing to post: write something first.');
   publishing.add(key);
   if (edits?.images && item.images) item.images = item.images.filter((p) => edits.images!.includes(p));
-  item.parts = parts;
   try {
-    if (edits?.parts) syncRedditLink(item);
+    syncRedditLink(item, parts);
     if (isGatewayPlatform(item.platform)) {
       if (edits?.gateway && !item.sentParts) Object.assign(item, gatewayFields(item.platform, edits.gateway));
       if (!item.gateway) throw refusal('Choose the chat it goes to first.');
@@ -920,10 +938,7 @@ export function editPost(
   assertNotBusy(item);
   if (item.status === 'posted') throw new Error('This post is already posted.');
   // (what is already posted of a thread stays as it was posted)
-  if (body.parts) {
-    item.parts = editedParts(item, body.parts);
-    syncRedditLink(item);
-  }
+  if (body.parts) syncRedditLink(item, editedParts(item, body.parts));
   if (body.images && item.images) item.images = item.images.filter((p) => body.images!.includes(p));
   if (body.title != null && item.reddit) item.reddit.title = String(body.title).trim();
   if (body.gateway && isGatewayPlatform(item.platform)) {

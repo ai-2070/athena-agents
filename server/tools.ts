@@ -1819,7 +1819,7 @@ const TOOLS: ToolDef[] = [
         subreddit: str('Subreddit, e.g. LocalLLaMA'),
         title: str('Post title'),
         text: str('Post body (markdown)'),
-        link: str('Or a link to share instead of text'),
+        link: str('Or a link to share instead of text (never both: put a link that goes with text in the text)'),
         account: str('Which of your Reddit accounts'),
         flair_id: str("The flair's template id (up to 36 characters)"),
         flair_text: str('The flair text (up to 64 characters)'),
