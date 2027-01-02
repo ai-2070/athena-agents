@@ -21,7 +21,7 @@ import { splitContent } from '../toolimages.ts';
 import type { Agent } from '../../shared/types.ts';
 import type { EngineRunArgs, EngineResult } from './index.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
-import { NotSent } from './cli.ts';
+import { NotSent, SessionGone } from './cli.ts';
 import { sceneDir } from '../scene/history.ts';
 import { buildsScenes } from '../scene/tools.ts';
 
@@ -196,6 +196,11 @@ const secretsInEnv = (version: string | null | undefined): boolean => {
   return !!m && (Number(m[1]) > 0 || Number(m[2]) >= 136);
 };
 
+// Names that say how programs run, or which account Codex uses. An MCP server's value for one is only that server's:
+// in Codex's own environment it would change Codex, and the commands it runs would miss theirs.
+const SYSTEM_NAME =
+  /^(path|pathext|home|homedrive|homepath|userprofile|user|username|logname|shell|comspec|systemroot|systemdrive|windir|(local)?appdata|programdata|programfiles.*|temp|tmp|tmpdir|pwd|term|lang|lc_.*|tz|xdg_.*|(https?|all|no|ftp)_proxy|ssl_cert_.*|node_.*|python.*|ld_.*|dyld_.*|rust_.*|codex_.*|openai_.*)$/i;
+
 /** Codex's arguments, and the variables its environment needs (the MCP servers' keys). */
 export function codexLaunch(
   agent: Agent,
@@ -243,7 +248,10 @@ export function codexLaunch(
     if (cfg.type === 'stdio') {
       args.push('-c', `mcp_servers.${name}.command=${tpath(cfg.command)}`);
       args.push('-c', `mcp_servers.${name}.args=[${(cfg.args || []).map(tstr).join(',')}]`);
-      const vars = Object.entries(cfg.env || {});
+      // (one that is already set to the same value is passed on as it is, and stays for the commands too)
+      const all = Object.entries(cfg.env || {});
+      const own = all.filter(([k, v]) => SYSTEM_NAME.test(k) && process.env[k] !== String(v));
+      const vars = all.filter((e) => !own.includes(e));
       // (a variable is passed on by its own name: two servers that want different values for one name keep theirs on the command line)
       const clash = vars.some(
         ([k, v]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) || (taken.has(k) && taken.get(k) !== String(v)),
@@ -251,11 +259,13 @@ export function codexLaunch(
       if (byEnv && vars.length && !clash) {
         for (const [k, v] of vars) {
           taken.set(k, String(v));
+          if (process.env[k] === String(v)) continue;
           env[k] = String(v);
           hidden.push(k);
         }
         args.push('-c', `mcp_servers.${name}.env_vars=[${vars.map(([k]) => JSON.stringify(k)).join(',')}]`);
-      } else if (vars.length) args.push('-c', `mcp_servers.${name}.env=${ttable(cfg.env || {})}`);
+        if (own.length) args.push('-c', `mcp_servers.${name}.env=${ttable(Object.fromEntries(own))}`);
+      } else if (all.length) args.push('-c', `mcp_servers.${name}.env=${ttable(cfg.env || {})}`);
     } else {
       args.push('-c', `mcp_servers.${name}.url=${tstr(cfg.url)}`);
       const headers = Object.entries(cfg.headers || {});
@@ -300,6 +310,11 @@ export function codexArgs(
   return codexLaunch(agent, opts).args;
 }
 
+/** What Codex itself said went wrong. Its stderr only when it never got going: later on that is also where its MCP
+ *  servers' troubles go (a refused token of theirs isn't Codex's login). */
+export const codexError = (error: string, stderr: string, begun: boolean): string => error || (begun ? '' : stderr);
+export const NOT_SIGNED_IN = /\b401\b|unauthorized|not (logged|signed) in|\blog ?in\b/i;
+
 export async function run({
   agent,
   chat,
@@ -337,7 +352,9 @@ export async function run({
   // (cast: TypeScript can't see the callback below set it)
   let usage = null as CodexUsage | null;
 
+  let begun = false;
   const handle = (ev: CodexEvent) => {
+    if (ev.type !== 'error') begun = true;
     // (turn.started, and warnings, can come before the message is kept; a thought, a step or a failed turn come after)
     if ((ev.type?.startsWith('item.') && ev.item?.type !== 'error') || ev.type === 'turn.failed') heard?.();
     if (ev.type === 'thread.started' && ev.thread_id) chat.sessionId = ev.thread_id;
@@ -434,12 +451,19 @@ export async function run({
   if (signal.aborted) throw new Error('Stopped.');
   // A failed turn is a failure even when it said something first ("I'll look at the files"): that is not its answer.
   if (!answer || turnFailed || code !== 0) {
-    if (/401|Unauthorized|not logged in|login/i.test(lastError + stderr))
-      throw new Error('Codex is not signed in. Open Settings > General > OpenAI Codex > Sign in (runs "codex login").');
-    throw new Error(
+    const msg =
       lastError ||
-        `Codex exited (${code}) ${answer ? 'before it finished' : 'without an answer'}.${stderr ? `\n${stderr.trim().slice(-1200)}` : ''}`,
-    );
+      `Codex exited (${code}) ${answer ? 'before it finished' : 'without an answer'}.${stderr ? `\n${stderr.trim().slice(-1200)}` : ''}`;
+    const own = codexError(lastError, stderr, begun);
+    // A resumed session that no longer exists: a new one, with the chat so far.
+    if (!begun && chat.sessionId && /no rollout found|(thread|conversation|session) not found/i.test(own)) {
+      chat.sessionId = null;
+      chat.reseed = true;
+      throw new SessionGone(msg);
+    }
+    if (NOT_SIGNED_IN.test(own))
+      throw new Error('Codex is not signed in. Open Settings > General > OpenAI Codex > Sign in (runs "codex login").');
+    throw new Error(msg);
   }
   return { text: answer, tokens: usage ? (usage.input_tokens || 0) + (usage.output_tokens || 0) : 0 };
 }

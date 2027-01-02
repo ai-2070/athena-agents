@@ -64,6 +64,28 @@ describe('codex args', () => {
     expect(c).toContain('shell_environment_policy.exclude=["ATHENA_MCP_SECRET_GH_0","SERVICE_KEY"]');
   });
 
+  it("keeps an MCP server's own PATH or OpenAI key out of Codex and its commands, and the server still gets it", () => {
+    saveServer('paths', {
+      type: 'stdio',
+      command: 'node',
+      args: ['server.js'],
+      env: { PATH: '/only/for/the/server', OPENAI_API_KEY: 'sk-server', Service_Key: 's3cret' },
+    });
+    const agent = newAgent({ name: 'Coder', engine: 'codex', mcpServers: ['paths'] });
+    const { args, env } = codexLaunch(agent, { version: '0.166.0' });
+    expect(env).toEqual({ Service_Key: 's3cret' });
+    const c = overrides(args);
+    expect(c).toContain('mcp_servers.paths.env={PATH="/only/for/the/server",OPENAI_API_KEY="sk-server"}');
+    expect(c).toContain('mcp_servers.paths.env_vars=["Service_Key"]');
+    expect(c).toContain('shell_environment_policy.exclude=["Service_Key"]');
+    // the same value as is set anyway: passed on from there, and the commands keep it
+    saveServer('paths', { type: 'stdio', command: 'node', args: [], env: { PATH: process.env.PATH! } });
+    const same = codexLaunch(agent, { version: '0.166.0' });
+    expect(same.env).toEqual({});
+    expect(overrides(same.args)).toContain('mcp_servers.paths.env_vars=["PATH"]');
+    expect(same.args.join(' ')).not.toContain('shell_environment_policy');
+  });
+
   it("keeps the backslashes in a local server's arguments, and writes its command as a path", () => {
     saveServer('scripted', {
       type: 'stdio',

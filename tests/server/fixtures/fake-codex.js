@@ -4,10 +4,24 @@ const say = (ev) => process.stdout.write(JSON.stringify(ev) + '\n');
 process.stdin.resume();
 process.stdin.on('data', () => {});
 process.stdin.on('end', () => {
+  const resumed = process.argv[process.argv.indexOf('resume') + 1];
+  if (process.env.FAKE_CODEX_MODE === 'gone' && process.argv.includes('resume')) {
+    process.stderr.write(`Error: thread/resume failed: no rollout found for thread id ${resumed} (code -32600)\n`);
+    process.exit(1);
+  }
+  if (process.env.FAKE_CODEX_MODE === 'signedout') {
+    process.stderr.write('Error: Not logged in. Run codex login\n');
+    process.exit(1);
+  }
   say({ type: 'thread.started', thread_id: 'th-1' });
   if (process.env.FAKE_CODEX_MODE === 'fail') {
     say({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: "I'll inspect the files." } });
     say({ type: 'turn.failed', error: { message: 'stream disconnected' } });
+    process.exit(1);
+  }
+  if (process.env.FAKE_CODEX_MODE === 'limit') {
+    process.stderr.write('ERROR rmcp: MCP server docs: 401 Unauthorized, login required\n');
+    say({ type: 'turn.failed', error: { message: "You've hit your usage limit." } });
     process.exit(1);
   }
   if (process.env.FAKE_CODEX_MODE === 'tasks') {

@@ -29,6 +29,20 @@ beforeAll(() => {
     `#!/bin/sh\nexec "${process.execPath}" "${path.join(pkg, 'codex.js')}" "$@"\n`,
     { mode: 0o755 },
   );
+  // a hermes that no longer has the conversation it is asked to go on with
+  const hermes = path.join(pkg, 'hermes.js');
+  fs.writeFileSync(
+    hermes,
+    `process.stdin.resume(); process.stdin.on('end', () => {
+      if (process.argv.includes('--resume')) { console.log('Session not found: old'); process.exit(1); }
+      console.log(JSON.stringify({ type: 'text', text: 'Hi.', session_id: 'h-1' }));
+      console.log(JSON.stringify({ type: 'result', text: 'Hi.', exit_code: 0, session_id: 'h-1' }));
+    });`,
+  );
+  fs.writeFileSync(path.join(bin, 'hermes.cmd'), npmShim('node_modules\\@openai\\codex\\bin\\hermes.js'));
+  fs.writeFileSync(path.join(bin, 'hermes'), `#!/bin/sh\nexec "${process.execPath}" "${hermes}" "$@"\n`, {
+    mode: 0o755,
+  });
   oldPath = process.env.PATH || '';
   process.env.PATH = `${bin}${path.delimiter}${oldPath}`;
   clearWhichCache();
@@ -79,6 +93,42 @@ describe('npm-installed Codex', () => {
     const chat = await ask();
     expect(chat.items.at(-1)).toMatchObject({ type: 'error', text: expect.stringContaining('stream disconnected') });
   });
+  it('says its own error, not one of an MCP server about a login', async () => {
+    process.env.FAKE_CODEX_MODE = 'limit';
+    expect((await ask()).items.at(-1)).toMatchObject({ type: 'error', text: "You've hit your usage limit." });
+    process.env.FAKE_CODEX_MODE = 'signedout';
+    expect((await ask()).items.at(-1)).toMatchObject({
+      type: 'error',
+      text: expect.stringContaining('Codex is not signed in'),
+    });
+  });
+
+  it('starts a new session with the chat so far when Codex no longer has the old one', async () => {
+    delete process.env.FAKE_CODEX_MODE;
+    const agent = newAgent({ name: 'Coder', engine: 'codex', toolGroups: [] });
+    const chat = chats.create(agent.id, 'Test');
+    await startRun(agent, chat, 'Fix it', { depth: 0 }).promise;
+    expect(chat.sessionId).toBe('th-1');
+    chat.sessionId = 'th-gone';
+    process.env.FAKE_CODEX_MODE = 'gone';
+    await startRun(agent, chat, 'And now?', { depth: 0 }).promise;
+    expect(chat.items.some((i) => i.type === 'error')).toBe(false);
+    expect(chat.items.filter((i) => i.type === 'assistant')).toHaveLength(2);
+    expect(chat.sessionId).toBe('th-1');
+    expect(chat.reseed).toBeUndefined();
+  });
+
+  it('so does Hermes', async () => {
+    const agent = newAgent({ name: 'Runner', engine: 'hermes', toolGroups: [] });
+    const chat = chats.create(agent.id, 'Test');
+    await startRun(agent, chat, 'Hello', { depth: 0 }).promise;
+    expect(chat.sessionId).toBe('h-1');
+    chat.sessionId = 'old';
+    await startRun(agent, chat, 'Again', { depth: 0 }).promise;
+    expect(chat.items.some((i) => i.type === 'error')).toBe(false);
+    expect(chat.sessionId).toBe('h-1');
+  });
+
   it('keeps every task batch outcome in saved MCP results', async () => {
     process.env.FAKE_CODEX_MODE = 'tasks';
     const chat = await ask();

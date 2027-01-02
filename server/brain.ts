@@ -13,6 +13,7 @@ import { apiErrorMessage } from './apiresponse.ts';
 import { ask as askOpencode, status as opencodeStatus } from './engines/opencode.ts';
 import { BRAIN_HERMES_TOOLSETS } from './engines/hermes.ts';
 import { loginOverridesUnset } from './engines/claude.ts';
+import { NOT_SIGNED_IN, codexError } from './engines/codex.ts';
 import type { FetchError } from './util.ts';
 import type {
   Agent,
@@ -350,10 +351,12 @@ export async function think(
     });
     let answer = '';
     let err = '';
+    let begun = false;
     for (const line of r.stdout.split('\n')) {
       if (!line.trim().startsWith('{')) continue;
       try {
         const ev = JSON.parse(line) as CodexLine;
+        if (ev.type !== 'error') begun = true;
         if (ev.type === 'item.completed' && ev.item?.type === 'agent_message')
           answer += (answer ? '\n\n' : '') + (ev.item.text || '');
         else if (ev.type === 'turn.failed') err = ev.error?.message || 'Codex failed.';
@@ -364,7 +367,7 @@ export async function think(
     }
     if (!answer)
       throw new Error(
-        /login|auth|401/i.test(err + r.stderr)
+        NOT_SIGNED_IN.test(codexError(err, r.stderr, begun))
           ? 'Codex is not signed in (Settings > General > OpenAI Codex > Sign in).'
           : `Codex didn't answer (${(err || r.stderr || '').trim().slice(-300)})`,
       );

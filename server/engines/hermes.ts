@@ -6,7 +6,7 @@ import { effortFor } from '../../shared/effort.ts';
 import type { Agent, EngineStatus, HermesProfile } from '../../shared/types.ts';
 import type { EngineRunArgs, EngineResult } from './index.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
-import { NotSent } from './cli.ts';
+import { NotSent, SessionGone } from './cli.ts';
 
 /** A row of `hermes profile list`. */
 export type { HermesProfile } from '../../shared/types.ts';
@@ -84,10 +84,13 @@ export async function run({ agent, chat, text, signal, onEvent, systemPrompt }: 
   if (signal.aborted) onAbort();
   let buf = '';
   let stderr = '';
+  // what it printed that isn't one of its JSON lines
+  let said = '';
   // (cast: TypeScript can't see the callback below set it)
   let result = null as HermesMsg | null;
   let toolN = 0;
 
+  const asked = chat.sessionId;
   const handle = (msg: HermesMsg) => {
     if (msg.session_id) chat.sessionId = msg.session_id;
     if (msg.type === 'system' && msg.model) onEvent({ kind: 'model', model: msg.model });
@@ -123,7 +126,10 @@ export async function run({ agent, chat, text, signal, onEvent, systemPrompt }: 
     while ((nl = buf.indexOf('\n')) !== -1) {
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
-      if (!line.startsWith('{')) continue;
+      if (!line.startsWith('{')) {
+        if (said.length < 20_000) said += `${line}\n`;
+        continue;
+      }
       try {
         handle(JSON.parse(line) as HermesMsg);
       } catch {
@@ -152,6 +158,16 @@ export async function run({ agent, chat, text, signal, onEvent, systemPrompt }: 
   }
   signal.removeEventListener('abort', onAbort);
   if (signal.aborted) throw new Error('Stopped.');
+  // A resumed session that no longer exists: a new one, with the chat so far.
+  if (
+    asked &&
+    (!result || !!result.exit_code) &&
+    /session not found|no session found/i.test(said + stderr + (result?.text ?? ''))
+  ) {
+    chat.sessionId = null;
+    chat.reseed = true;
+    throw new SessionGone(`Hermes no longer has this conversation (${asked}).`);
+  }
   if (!result)
     throw new Error(`Hermes exited (${code}) without an answer.${stderr ? `\n${stderr.trim().slice(-1500)}` : ''}`);
   if (result.exit_code && result.exit_code !== 0)
