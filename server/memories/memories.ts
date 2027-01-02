@@ -38,8 +38,24 @@ import type { Agent, MemoryCategory, MemoryListing, MemoryRecord, VectorMemorySt
 export type { MemoryHit };
 export { BRAIN_OWNER, ownerName, isOwner };
 
-/** Above this similarity a new memory is the same fact as an old one: the old one is refreshed instead. */
+/** Above this similarity a new memory can be the same fact as an old one: the old one is refreshed instead. */
 const SAME_FACT = 0.95;
+
+// To the model "port 8080" and "port 8081", or "tabs over spaces" and "spaces over tabs", are nearly the same, so the
+// words decide: the same ones in the same order, apart from little words and where the sentence starts ("In
+// TypeScript, …" or "… in TypeScript"). Keeping a fact twice costs a line; taking a new one for an old one loses it.
+const LITTLE = new Set(['a', 'an', 'the', 'is', 'are', 'am', 'be', 'also', 'that']);
+const factWords = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[("'“‘[]+|[.,;:!?)"'”’\]]+$/g, ''))
+    .filter((w) => w && !LITTLE.has(w));
+export function sameFact(a: string, b: string): boolean {
+  const x = factWords(a);
+  const y = factWords(b);
+  return x.length === y.length && (!x.length || x.some((_, from) => y.every((w, i) => w === x[(from + i) % x.length])));
+}
 
 const fail = (message: string, status = 400) => Object.assign(new Error(message), { status });
 const pidOf = (pid?: string): string => pid || activeProject().id;
@@ -166,21 +182,20 @@ export async function saveMemory(owner: string, text: unknown, opts: SaveOptions
   const now = Date.now();
   const same = records.find((r) => isLive(r) && r.hash === hash);
   if (same) return { record: refresh(owner, records, same.id, now, pid), status: 'same' };
-  // the same fact in other words: the closest live memory by meaning (when it's on, and the model and index are
+  // the same fact said a little differently: a live memory close in meaning, with the same words (when it's on, and the model and index are
   // there; while it's off nothing is loaded, and the index catches up when it opens)
   const on = projectMemoryOn(pid);
   const vector = on ? ((await embed([clean], 'passage', 30_000))?.[0] ?? null) : null;
   if (vector) {
     const index = await openIndex(pid);
-    const near = index ? vectorSearch(index, [owner], vector, 1)[0] : undefined;
     // (a correction close to the fact it replaces is still kept: the old one is marked replaced below)
-    if (
-      near &&
-      near.score >= SAME_FACT &&
-      !opts.replaces?.includes(near.id) &&
-      records.some((r) => r.id === near.id && isLive(r))
-    )
-      return { record: refresh(owner, readRecords(owner, pid), near.id, Date.now(), pid), status: 'same' };
+    const near = (index ? vectorSearch(index, [owner], vector, 5) : []).find(
+      (n) =>
+        n.score >= SAME_FACT &&
+        !opts.replaces?.includes(n.id) &&
+        records.some((r) => r.id === n.id && isLive(r) && sameFact(r.text, clean)),
+    );
+    if (near) return { record: refresh(owner, readRecords(owner, pid), near.id, Date.now(), pid), status: 'same' };
   }
   const fresh = readRecords(owner, pid);
   // (the same fact saved meanwhile, by capture or another agent, while this one waited for the model)

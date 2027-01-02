@@ -315,6 +315,30 @@ describe('vector memory', () => {
     expect('vectorMemory' in c || 'learnFromTasks' in c).toBe(false);
   });
 
+  it('keeps a new fact that only reads like an old one', async () => {
+    const a = newAgent({ name: 'Close calls' });
+    // (the fake model gives both the same vector)
+    expect((await memories.saveMemory(a.id, 'The user prefers tabs over spaces.', { by: 'user' })).status).toBe(
+      'added',
+    );
+    expect((await memories.saveMemory(a.id, 'The user prefers spaces over tabs.', { by: 'auto' })).status).toBe(
+      'added',
+    );
+    // (found past the closer one that differs)
+    expect((await memories.saveMemory(a.id, 'Over tabs the user prefers spaces', { by: 'auto' })).status).toBe('same');
+    expect(memories.listMemories(a.id).live).toBe(2);
+    for (const [x, y, same] of [
+      ['The server runs on port 8080.', 'The server runs on port 8081.', false],
+      ["Anna's address is anna@x.example", "Anna's address is anne@x.example", false],
+      ['The office is in Rome.', 'The office was in Rome.', false],
+      ['Anna manages Ben.', 'Ben manages Anna.', false],
+      ['The user likes tea.', 'The user does not like tea.', false],
+      ['The launch is on 12 March.', 'Launch: on 12 March', true],
+      ['In Rust, the user prefers tabs.', 'The user prefers tabs in Rust', true],
+    ] as const)
+      expect(memories.sameFact(x, y), `${x} / ${y}`).toBe(same);
+  });
+
   it('keeps a correction that reads almost the same as the fact it replaces', async () => {
     const a = newAgent({ name: 'Corrected' });
     const old = (await memories.saveMemory(a.id, 'Deploys are on Fridays.', { by: 'user' })).record;
