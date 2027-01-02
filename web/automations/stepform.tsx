@@ -28,7 +28,7 @@ import type {
   BoardStatus,
   DraftStep,
 } from '../../shared/types.ts';
-import { ChecksEditor, Select, TagsBox, TextBox } from './fields.tsx';
+import { ChecksEditor, NumberField, Select, TagsBox, TextBox } from './fields.tsx';
 import type { AutomationProject } from './project.ts';
 
 export const TRIGGERS: { value: TriggerKind; label: string; icon: string }[] = [
@@ -115,17 +115,22 @@ export function StepForm({
 
 type ScheduleStep = Extract<AutomationStep, { kind: 'trigger.schedule' }>;
 /** When it runs. The editor is made once for the step, so it reads the step and how to change it as they are now: its
- *  name may have changed since. */
+ *  name may have changed since. It is made again when the schedule changed other than here (another tab, the Brain). */
 function ScheduleBox({ step, set }: { step: ScheduleStep; set: (s: AutomationStep) => void }) {
   const now = useRef({ step, set });
   now.current = { step, set };
+  const schedule = JSON.stringify(step.config.schedule);
+  const made = useRef({ schedule, version: 0 });
+  if (made.current.schedule !== schedule) made.current = { schedule, version: made.current.version + 1 };
   return (
     <DomNode
       make={() => {
         // (the editor changes its own copy in place)
         const item = { schedule: structuredClone(step.config.schedule) };
-        const changed = () =>
+        const changed = () => {
+          made.current.schedule = JSON.stringify(item.schedule);
           now.current.set({ ...now.current.step, config: { schedule: structuredClone(item.schedule) } });
+        };
         return scheduleEditor(item, changed, {
           inputLabel: 'Words for this run (optional)',
           inputHint: 'Steps can use them as {{input}}.',
@@ -133,7 +138,7 @@ function ScheduleBox({ step, set }: { step: ScheduleStep; set: (s: AutomationSte
           manual: false,
         });
       }}
-      deps={[step.id]}
+      deps={[step.id, made.current.version]}
     />
   );
 }
@@ -198,15 +203,13 @@ function Settings({
             onChange={(v) => put({ has: v === 'yes' })}
           />
           {c.has ? (
-            <Field label="At least">
-              <input
-                type="number"
-                min={1}
-                max={1000}
-                value={c.atLeast}
-                onChange={(e) => put({ atLeast: Math.max(1, Math.round(Number(e.target.value)) || 1) })}
-              />
-            </Field>
+            <NumberField
+              label="At least"
+              min={1}
+              max={1000}
+              value={c.atLeast}
+              onChange={(atLeast) => put({ atLeast })}
+            />
           ) : null}
           <Field label="In these columns" hint="None picked: every task that isn't done." group="automation-columns">
             <ChipSet

@@ -2,7 +2,7 @@
 // steps, running one by hand, and moving the picture around.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { state } from '../../web/core.ts';
+import { connectEvents, state } from '../../web/core.ts';
 import * as page from '../../web/views/automations.tsx';
 import { starterGraph } from '../../shared/automations/graph.ts';
 import { replay } from '../../shared/automations/replay.ts';
@@ -78,11 +78,28 @@ const run: AutomationRun = {
 let requests: { method: string; url: string; body: Record<string, unknown> }[];
 let el: HTMLElement;
 let enabled: boolean;
+// what is saved now, past what the tests start with, and who is in the project
+let elsewhere: Partial<Automation>;
+let who: { id: string; name: string }[];
+// the server's events, sent by the test
+let socket: { onmessage?: (m: { data: string }) => void } = {};
+const serverEvent = (ev: object) => act(async () => socket.onmessage?.({ data: JSON.stringify({ ts: 0, ...ev }) }));
 beforeEach(() => {
   document.body.innerHTML = '<div id="modal-root"></div><div id="toasts"></div><section id="view"></section>';
   el = document.getElementById('view')!;
   requests = [];
   enabled = false;
+  elsewhere = {};
+  who = [{ id: 'a1', name: 'Reviewer' }];
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      constructor() {
+        socket = this as typeof socket;
+      }
+    },
+  );
+  connectEvents();
   location.hash = '';
   state.data = { project: { id: 'p1', name: 'P' }, agents: [] } as unknown as AppState;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -91,8 +108,7 @@ beforeEach(() => {
     requests.push({ method, url, body });
     const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
     const { graph: _graph, steps: _steps, ...listed } = run;
-    if (url.includes('task-board-people'))
-      return json({ agents: [{ id: 'a1', name: 'Reviewer' }], teams: [{ id: 't1', name: 'Crew' }] });
+    if (url.includes('task-board-people')) return json({ agents: who, teams: [{ id: 't1', name: 'Crew' }] });
     if (url === '/api/routines') return json([{ id: 'r1', name: 'Tidy' }]);
     if (url.startsWith('/api/automation-events')) return json(events);
     if (url.startsWith('/api/webhooks-setup')) return json({ listening: true });
@@ -120,7 +136,7 @@ beforeEach(() => {
     }
     if (url === '/api/automations/au1/run') return json(run);
     if (url === '/api/automations' && method === 'POST') return json({ ...saved, ...body, id: 'au9' });
-    if (url === '/api/automations/au1') return json({ ...saved, enabled, ...body });
+    if (url === '/api/automations/au1') return json({ ...saved, enabled, ...elsewhere, ...body });
     return new Response('{"error":"no"}', { status: 404 });
   });
 });
@@ -250,6 +266,97 @@ describe('building one', () => {
     expect((sent('PUT')[0].body.graph as AutomationGraph).edges[0]).toEqual({ from: 'trigger', to: 'check' });
   });
 
+  it('an open step follows its schedule and tags when they change elsewhere', async () => {
+    const at = (times: string[]): AutomationGraph => ({
+      ...review,
+      steps: [
+        { id: 'trigger', kind: 'trigger.schedule', config: { schedule: { type: 'daily', times } } },
+        {
+          id: 'make',
+          kind: 'action.create_task',
+          config: {
+            title: 'Tidy',
+            description: '',
+            assignee: '',
+            priority: 'normal',
+            status: 'todo',
+            tags: [times[0]],
+          },
+        },
+      ] as AutomationGraph['steps'],
+      edges: [{ from: 'trigger', to: 'make' }],
+    });
+    elsewhere = { graph: at(['09:00']) };
+    await open('au1');
+    await click(card('trigger'));
+    expect(el.querySelector('[data-time-picker]')?.textContent).toContain('09:00 AM');
+    elsewhere = { graph: at(['18:00']), perDay: 7 };
+    await serverEvent({ type: 'automations', id: 'au1' });
+    await settle();
+    expect(el.querySelector('[data-time-picker]')?.textContent).toContain('06:00 PM');
+    await click(card('make'));
+    expect(boxOf('Tags').value).toBe('18:00');
+    await type(boxOf('Tags'), '18:00, late');
+    expect(boxOf('Tags').value).toBe('18:00, late');
+    await click(button('Save'));
+    const body = sent('PUT')[0].body as { graph: AutomationGraph };
+    expect(Object.keys(body)).toEqual(['graph']);
+    expect(body.graph.steps[0].config).toMatchObject({ schedule: { times: ['18:00'] } });
+  });
+
+  it('an agent made meanwhile counts as there', async () => {
+    who = [];
+    await open('au1');
+    expect(card('ask')?.textContent).toContain('Needs a look');
+    who = [{ id: 'a1', name: 'Reviewer' }];
+    await serverEvent({ type: 'agents', id: 'a1' });
+    await settle(220);
+    expect(card('ask')?.textContent).not.toContain('Needs a look');
+  });
+
+  it('shows the version put back from History, in place of changes not saved yet', async () => {
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
+      const version = { id: 'v1', at: Date.now(), by: 'you', changes: ['its name'] };
+      if (url === '/api/versions/automation/au1')
+        return json({ kind: 'automation', id: 'au1', name: 'Reviews', current: 'now', versions: [version] });
+      if (url === '/api/versions/automation/au1/v1') return json({ ...version, name: 'Reviews', text: 'then' });
+      if (url === '/api/versions/automation/au1/v1/restore') {
+        elsewhere = { name: 'As it was' };
+        return json({ name: 'As it was' });
+      }
+      return ok(url, init);
+    });
+    await open('au1');
+    const name = () => el.querySelector<HTMLInputElement>('input[aria-label="Name"]')!;
+    await type(name(), 'My edit');
+    await click([...el.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Settings'));
+    await click(button('History'));
+    await click([...document.querySelectorAll('.modal button')].find((b) => b.textContent?.includes('its name')));
+    await click(button('Restore this version', document));
+    await click(button('Restore', document));
+    await settle();
+    expect(name().value).toBe('As it was');
+    expect(button('Save').disabled).toBe(true);
+  });
+
+  it('keeps what you change while it saves, as not saved yet', async () => {
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const answer = await ok(url, init);
+      if (init.method === 'PUT') await new Promise((r) => setTimeout(r, 15));
+      return answer;
+    });
+    await open('au1');
+    await type(el.querySelector<HTMLInputElement>('input[aria-label="Name"]')!, 'Reviews 2');
+    await act(async () => button('Save').click());
+    await type(el.querySelector<HTMLInputElement>('input[aria-label="Name"]')!, 'Reviews 3');
+    await settle();
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Name"]')!.value).toBe('Reviews 3');
+    expect(el.textContent).toContain('Unsaved changes');
+  });
+
   it('switching on saves what is on the page; the limits are kept in range', async () => {
     await open('au1');
     await click([...el.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Settings'));
@@ -258,7 +365,7 @@ describe('building one', () => {
     await act(async () => limit.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
     expect(limit.value).toBe('200');
     await click(el.querySelector('.toggle-text'));
-    expect(sent('PUT')[0].body).toMatchObject({ enabled: true, perDay: 200, graph: review });
+    expect(sent('PUT')[0].body).toEqual({ enabled: true, perDay: 200 });
   });
 });
 
@@ -290,6 +397,24 @@ describe('runs', () => {
     expect(sent('POST')).toMatchObject([{ url: '/api/automations/au1/run', body: { eventId: 'ev1' } }]);
     expect(el.textContent).toContain('What it did');
   });
+});
+
+it('a run that ended while nothing was connected shows its end once it is back', async () => {
+  const ok = globalThis.fetch;
+  let status = 'running';
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) =>
+    url === '/api/automation-runs/ar1' ? new Response(JSON.stringify({ ...run, status })) : ok(url, init),
+  );
+  await open('au1');
+  await click([...el.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Runs'));
+  await click(el.querySelector('[data-run="ar1"]'));
+  expect(el.textContent).toContain('Running');
+  status = 'done';
+  const back = () => act(async () => (socket as { onopen?: () => void }).onopen?.());
+  await back();
+  await back();
+  await settle();
+  expect(el.textContent).not.toContain('Running');
 });
 
 describe('a test', () => {

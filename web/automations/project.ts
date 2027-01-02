@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { rpc } from '../client/rpc.ts';
 import { usePeople } from '../taskboard.tsx';
-import { useAppState, useServerEvents } from '../ui/react.tsx';
+import { useAppState, useReconnect, useServerEvents } from '../ui/react.tsx';
 import type { Names } from '../../shared/automations/describe.ts';
 import type { AutomationContext } from '../../shared/automations/validate.ts';
 import type { BoardPeople, RoutineListing } from '../../shared/types.ts';
@@ -30,6 +30,7 @@ export function useAutomationProject(): AutomationProject | null {
   );
   useEffect(load, [load]);
   useServerEvents((ev) => ev.type === 'routines' && load());
+  useReconnect(load);
   return useMemo(() => {
     if (!people || !routines) return null;
     const names = new Map<string, string>([

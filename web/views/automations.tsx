@@ -11,8 +11,11 @@ import { RunList, RunSteps, useRun, useRuns } from '../automations/runs.tsx';
 import { StartPanel } from '../automations/start.tsx';
 import type { StartWith } from '../automations/start.tsx';
 import { TestResult } from '../automations/test.tsx';
+import { NumberField } from '../automations/fields.tsx';
 import { StepForm } from '../automations/stepform.tsx';
 import { rpc } from '../client/rpc.ts';
+import { changedFields, rebase } from '../draft.ts';
+import { useUnsaved } from '../unsaved.ts';
 import { Webhooks } from './webhook-list.tsx';
 import { ago, attempt, confirmBox, navigate, toast } from '../core.ts';
 import { EmptyState } from '../emptystate.tsx';
@@ -20,7 +23,7 @@ import { deletedButton, openHistory } from '../history.tsx';
 import { Button, ButtonLink } from '../ui/button.tsx';
 import { Field, Switch, Tabs } from '../ui/controls.tsx';
 import { Pill } from '../ui/marks.tsx';
-import { DomNode, Icon, ProjectScoped, reactPage, useServerEvents } from '../ui/react.tsx';
+import { DomNode, Icon, ProjectScoped, reactPage, useReconnect, useServerEvents } from '../ui/react.tsx';
 import { Plate } from '../ui/surface.tsx';
 import { STEP_ICON, graphSummary, stepTitle } from '../../shared/automations/describe.ts';
 import { addStep, removeStep, starterGraph, stepsFrom, triggerOf } from '../../shared/automations/graph.ts';
@@ -56,6 +59,7 @@ function AutomationsList() {
     clearTimeout(timer.current);
     timer.current = setTimeout(reload, 150);
   });
+  useReconnect(reload);
   const create = () => navigate(`#/automations/${NEW}`);
   if (!list) return <p className="text-dim">Loading automations…</p>;
   return (
@@ -210,6 +214,7 @@ function AutomationEditor({ id, recipe }: { id: string; recipe?: string }) {
   useEffect(load, [load]);
   // the Brain, another tab or a restored version changed it
   useServerEvents((ev) => ev.type === 'automations' && load());
+  useReconnect(load);
   if (saved === 'gone')
     return (
       <p>
@@ -252,18 +257,18 @@ function Editor({
   const isNew = !id;
   const was = JSON.stringify(draftOf(saved));
   const [draft, setDraft] = useState(() => draftOf(saved));
-  const dirty = JSON.stringify(draft) !== was;
-  // what was saved elsewhere shows here, unless you are changing it
-  const base = useRef(was);
+  const edits = changedFields(draft, draftOf(saved));
+  const dirty = Object.keys(edits).length > 0;
+  const settled = useUnsaved(() => dirty);
+  const latest = useRef(draft);
+  latest.current = draft;
+  // what was saved elsewhere shows here, apart from what you are changing
+  const base = useRef(saved);
   useEffect(() => {
-    if (base.current === was) return;
-    setDraft((d) => (JSON.stringify(d) === base.current ? draftOf(saved) : d));
-    base.current = was;
+    const before = draftOf(base.current);
+    base.current = saved;
+    if (JSON.stringify(before) !== was) setDraft((d) => rebase(d, before, draftOf(saved)));
   }, [was, saved]);
-  useEffect(() => {
-    window.onbeforeunload = () => (dirty ? true : undefined);
-    return () => void (window.onbeforeunload = null);
-  }, [dirty]);
 
   const { graph } = draft;
   const [panel, setPanel] = useState<Panel>('steps');
@@ -282,20 +287,24 @@ function Editor({
   const save = async (more: { enabled?: boolean } = {}): Promise<Automation | null> => {
     if (!draft.name.trim()) return (toast('Give the automation a name', 'warn'), null);
     setBusy(true);
-    const body = { ...draft, ...more };
     const out = await attempt(
-      () => (isNew ? rpc.automations.create(body) : rpc.automations.change({ ...body, id })),
+      () => (isNew ? rpc.automations.create({ ...draft, ...more }) : rpc.automations.change({ ...edits, ...more, id })),
       more.enabled ? 'Automation on' : isNew ? 'Automation added' : 'Saved',
     );
+    // what you changed while it saved: still an edit, but a new one's page opens again as the saved one's
+    const since = changedFields(latest.current, draft);
+    if (out && isNew && Object.keys(since).length)
+      await attempt(() => rpc.automations.change({ ...since, id: out.id }));
     setBusy(false);
     if (!out) return null;
-    base.current = JSON.stringify(draftOf(out));
-    setDraft(draftOf(out));
-    onSaved(out);
     if (isNew) {
-      window.onbeforeunload = null;
+      settled();
       navigate(`#/automations/${out.id}`);
+      return out;
     }
+    base.current = out;
+    setDraft((d) => rebase(d, draft, draftOf(out)));
+    onSaved(out);
     return out;
   };
   const toggle = async (on: boolean) => {
@@ -338,8 +347,17 @@ function Editor({
       danger: true,
     });
     if (!ok || !(await attempt(() => rpc.automations.remove({ id }), 'Deleted'))) return;
-    window.onbeforeunload = null;
+    settled();
     navigate('#/automations');
+  };
+
+  // put back from History: shown as it is now (changes not saved yet are dropped)
+  const showRestored = async () => {
+    const now = await attempt(() => rpc.automations.get({ id }));
+    if (!now) return;
+    base.current = now;
+    setDraft(draftOf(now));
+    onSaved(now);
   };
 
   const step =
@@ -575,7 +593,7 @@ function Editor({
                         type="button"
                         variant="ghost"
                         size="small"
-                        onClick={() => void openHistory('automation', id)}
+                        onClick={() => void openHistory('automation', id, { onRestored: () => void showRestored() })}
                       >
                         <Icon name="history" size={13} />
                         History
@@ -593,36 +611,6 @@ function Editor({
         </Plate>
       </div>
     </div>
-  );
-}
-
-/** A whole number; what is typed is kept inside its limits when you leave the box. */
-function NumberField({
-  label,
-  hint,
-  min,
-  max,
-  value,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  min: number;
-  max: number;
-  value: number;
-  onChange: (n: number) => void;
-}) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const done = () => {
-    const n = Math.min(max, Math.max(min, Math.round(Number(text))));
-    if (text.trim() && Number.isFinite(n)) onChange(n);
-    setText(String(text.trim() && Number.isFinite(n) ? n : value));
-  };
-  return (
-    <Field label={label} hint={hint}>
-      <input type="number" min={min} max={max} value={text} onChange={(e) => setText(e.target.value)} onBlur={done} />
-    </Field>
   );
 }
 

@@ -1,5 +1,5 @@
 // The boxes the steps' settings are made of: a text that can name things, a choice, and what is checked.
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { assigneeChoices } from '../taskboard.tsx';
 import type { Choice } from '../taskboard.tsx';
@@ -148,7 +148,8 @@ export function TagsBox({
   value: string[];
   onChange: (v: string[]) => void;
 }) {
-  // (its own text while you type: "a, " mustn't lose its comma)
+  // (its own text while you type: "a, " mustn't lose its comma. Tags changed elsewhere show instead of it)
+  const [typed, setTyped] = useState('');
   const clean = (text: string) =>
     [
       ...new Set(
@@ -158,9 +159,44 @@ export function TagsBox({
           .filter(Boolean),
       ),
     ].slice(0, 20);
+  const shown = clean(typed).join('\n') === value.join('\n') ? typed : value.join(', ');
   return (
     <Field label={label} hint="Separate several with commas.">
-      <input defaultValue={value.join(', ')} placeholder="None" onChange={(e) => onChange(clean(e.target.value))} />
+      <input
+        value={shown}
+        placeholder="None"
+        onChange={(e) => (setTyped(e.target.value), onChange(clean(e.target.value)))}
+      />
+    </Field>
+  );
+}
+
+/** A whole number; what is typed is kept inside its limits when you leave the box. */
+export function NumberField({
+  label,
+  hint,
+  min,
+  max,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (n: number) => void;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const done = () => {
+    const n = Math.min(max, Math.max(min, Math.round(Number(text))));
+    if (text.trim() && Number.isFinite(n)) onChange(n);
+    setText(String(text.trim() && Number.isFinite(n) ? n : value));
+  };
+  return (
+    <Field label={label} hint={hint}>
+      <input type="number" min={min} max={max} value={text} onChange={(e) => setText(e.target.value)} onBlur={done} />
     </Field>
   );
 }

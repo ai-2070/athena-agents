@@ -6,7 +6,7 @@ import { rpc } from '../client/rpc.ts';
 import { taskHref } from '../taskboard.tsx';
 import { Button, ButtonLink } from '../ui/button.tsx';
 import { Pill } from '../ui/marks.tsx';
-import { DomNode, Icon, useServerEvents } from '../ui/react.tsx';
+import { DomNode, Icon, useReconnect, useServerEvents } from '../ui/react.tsx';
 import { stepTitle } from '../../shared/automations/describe.ts';
 import { outline } from '../../shared/automations/graph.ts';
 import type { AutomationGraph, AutomationRun, AutomationRunListing, AutomationStepRun } from '../../shared/types.ts';
@@ -37,6 +37,7 @@ export function useRuns(automationId: string): AutomationRunListing[] | null {
     clearTimeout(timer.current);
     timer.current = setTimeout(load, 150);
   });
+  useReconnect(() => void (automationId && load()));
   return runs;
 }
 
@@ -54,6 +55,7 @@ export function useRun(id: string | null): AutomationRun | null {
   }, [id]);
   useEffect(load, [load]);
   useServerEvents((ev) => ev.type === 'automation-run' && ev.id === id && load());
+  useReconnect(load);
   return run?.id === id ? run : null;
 }
 
