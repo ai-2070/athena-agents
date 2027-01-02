@@ -129,6 +129,20 @@ describe('the text of each kind', () => {
     expect(read.notes.join(' ')).toContain('serial number');
   });
 
+  it('leaves out how Japanese words are read, and counts an empty text', async () => {
+    const parts = unzipSync(
+      xlsx(
+        { S: '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>' },
+        [],
+      ),
+    );
+    parts['xl/sharedStrings.xml'] = strToU8(
+      '<sst><si><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="1"/></si><si/><si><r><t>大</t></r><rPh sb="0" eb="1"><t>オオ</t></rPh><r><t>阪</t></r></si></sst>',
+    );
+    const read = await documentText('excel', zipSync(parts));
+    expect(read.text).toBe('--- Sheet: S ---\n東京\t\t大阪');
+  });
+
   it('reads a workbook whose elements carry a prefix', async () => {
     const read = await documentText('excel', prefixedXlsx());
     expect(read.sheets).toEqual(['Report']);

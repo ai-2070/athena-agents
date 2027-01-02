@@ -583,10 +583,17 @@ function columnIndex(letters: string): number {
   return index - 1;
 }
 
+/** The text without its phonetic guides. */
+function spoken(fragment: string): string {
+  const [start, ...guides] = fragment.split(/<(?:\w+:)?rPh\b/);
+  return start + guides.map((g) => /<\/(?:\w+:)?rPh>([\s\S]*)$/.exec(g)?.[1] ?? '').join('');
+}
+
 // SpreadsheetML's elements may carry a prefix (<x:row>, <x:c>), as files written with the Open XML SDK have them.
-/** Every <t>'s text in a fragment, run after run (a rich-text string's pieces). */
+/** Every <t>'s text in a fragment, run after run (a rich-text string's pieces). Not how it is read aloud (<rPh>, which
+ *  Japanese workbooks keep beside the words). */
 const runsText = (fragment: string) =>
-  [...fragment.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)<\/(?:\w+:)?t>/g)].map((m) => xmlText(m[1]!)).join('');
+  [...spoken(fragment).matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)<\/(?:\w+:)?t>/g)].map((m) => xmlText(m[1]!)).join('');
 
 /**
  * An Excel workbook's text: each sheet under its name, a row per line, cells split by tabs. Values are what Excel
@@ -604,9 +611,12 @@ export function excelText(bytes: Uint8Array): { text: string; sheets: string[]; 
   const workbook = parts.get('xl/workbook.xml');
   if (workbook === undefined) throw new DocumentError('it has no workbook in it.');
   const targets = relationTargets(parts.get('xl/_rels/workbook.xml.rels') ?? '', 'xl');
-  const shared = [...(parts.get('xl/sharedStrings.xml') ?? '').matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(
-    (m) => runsText(m[1]!),
-  );
+  // (an empty one closes itself: it counts too, as cells name theirs by its place)
+  const shared = [
+    ...(parts.get('xl/sharedStrings.xml') ?? '').matchAll(
+      /<(?:\w+:)?si\s*\/>|<(?:\w+:)?si(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?si>/g,
+    ),
+  ].map((m) => runsText(m[1] ?? ''));
   const sheets: string[] = [];
   const notes: string[] = [];
   const out: string[] = [];

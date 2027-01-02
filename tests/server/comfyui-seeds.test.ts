@@ -11,6 +11,12 @@ import { callTool } from '../../server/tools.ts';
 import type { ToolAgent } from '../../server/tools.ts';
 
 const sent: ApiWorkflow[] = [];
+const seedInput = (options: object) => ({ input: { required: { seed: ['INT', options] } } });
+const objectInfo = {
+  KSampler: seedInput({ default: 0, min: 0, max: 2 ** 64 }),
+  SmallSeed: seedInput({ default: 0, min: 1, max: 9 }),
+  OddSeed: { input: { optional: { noise_seed: ['INT', { min: -1, max: 3 }] } } },
+};
 let server: http.Server;
 beforeAll(async () => {
   server = http.createServer(async (req, res) => {
@@ -32,6 +38,7 @@ beforeAll(async () => {
           },
         }),
       );
+    if (req.url === '/object_info') return res.end(JSON.stringify(objectInfo));
     res.end('{}');
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
@@ -134,6 +141,31 @@ describe('running a workflow', () => {
     expect(r.text).toContain('{"3.seed":777}');
     expect(r.text).toMatch(/no negative prompt to set .*so the negative text was not used/);
     expect(sent.at(-1)?.['6'].inputs.text).toBe('a dog');
+  });
+});
+
+describe('a random seed', () => {
+  it('stays within what each node takes, also through a node that hands it on', async () => {
+    saveApiWorkflow('small-seeds', {
+      1: { class_type: 'SmallSeed', inputs: { seed: 5 } },
+      2: { class_type: 'OddSeed', inputs: { noise_seed: ['4', 0] } },
+      3: { class_type: 'KSampler', inputs: { seed: ['4', 0], positive: ['6', 0] } },
+      4: { class_type: 'PrimitiveInt', inputs: { value: 7 } },
+      5: { class_type: 'KSampler', inputs: { seed: 1, positive: ['6', 0] } },
+      6: text('a cat'),
+    });
+    let biggest = 0;
+    for (let i = 0; i < 12; i++) {
+      await runWorkflow({ workflow: 'small-seeds' });
+      const used = sent.at(-1)!;
+      expect(used['1']!.inputs.seed).toBeGreaterThanOrEqual(1);
+      expect(used['1']!.inputs.seed).toBeLessThanOrEqual(9);
+      expect([0, 1, 2, 3]).toContain(used['4']!.inputs.value);
+      biggest = Math.max(biggest, used['5']!.inputs.seed as number);
+    }
+    // (one with room for it still gets a big one)
+    expect(biggest).toBeGreaterThan(2 ** 32);
+    expect(biggest).toBeLessThan(2 ** 48);
   });
 });
 

@@ -196,6 +196,15 @@ async function objectInfo(url: string): Promise<ObjectInfo> {
   return data;
 }
 
+/** A random seed every one of these inputs takes. Without limits, or ones that leave nothing: below 2^48. */
+function randomSeed(inputs: (InputOptions | undefined)[]): number {
+  const limits = (k: 'min' | 'max') =>
+    inputs.map((o) => o?.[k]).filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+  const low = Math.ceil(Math.max(0, ...limits('min')));
+  const high = Math.floor(Math.min(2 ** 48 - 1, ...limits('max')));
+  return low <= high ? low + Math.floor(Math.random() * (high - low + 1)) : Math.floor(Math.random() * 2 ** 48);
+}
+
 // ---------- editor files ----------
 // The conversion follows ComfyUI's own frontend (graphToPrompt in src/utils/executionUtil.ts and ExecutableNodeDTO in
 // src/lib/litegraph/src/subgraph): widget values by name, then links over them; editor-only nodes resolved away;
@@ -729,8 +738,12 @@ export async function runWorkflow({
   // Where the seeds are: a seed input with a number, or the number in the node a seed input is linked to (a
   // primitive or seed node feeding the sampler)
   const seedAt: [string, string][] = [];
-  const addSeed = (id: string, k: string) => {
+  // the inputs each one reaches: its own, and those it is linked to
+  const usedBy = new Map<string, [string, string][]>();
+  const addSeed = (id: string, k: string, by: [string, string] = [id, k]) => {
     if (!seedAt.some(([i, key]) => i === id && key === k)) seedAt.push([id, k]);
+    const key = `${id}.${k}`;
+    usedBy.set(key, [...(usedBy.get(key) ?? [[id, k]]), by]);
   };
   for (const [id, n] of Object.entries(api))
     for (const k of ['seed', 'noise_seed']) {
@@ -739,12 +752,22 @@ export async function runWorkflow({
       else if (Array.isArray(v) && typeof v[0] === 'string' && api[v[0]]) {
         const src = api[v[0]]!;
         const key = ['seed', 'noise_seed', 'value', 'int'].find((x) => typeof src.inputs[x] === 'number');
-        if (key) addSeed(v[0], key);
+        if (key) addSeed(v[0], key, [id, k]);
       }
     }
-  if (randomizeSeed)
-    for (const [id, k] of seedAt)
-      if (!(`${id}.${k}` in inputs)) api[id]!.inputs[k] = Math.floor(Math.random() * 2 ** 48);
+  const random = randomizeSeed ? seedAt.filter(([id, k]) => !(`${id}.${k}` in inputs)) : [];
+  if (random.length) {
+    // (some nodes take smaller seeds than others, and ComfyUI refuses the whole workflow over one past its limit)
+    const info = await objectInfo(url).catch(() => null);
+    halt();
+    for (const [id, k] of random)
+      api[id]!.inputs[k] = randomSeed(
+        (usedBy.get(`${id}.${k}`) ?? []).map(([node, input]) => {
+          const def = info?.[api[node]!.class_type]?.input;
+          return (def?.required?.[input] ?? def?.optional?.[input])?.[1];
+        }),
+      );
+  }
   // the seeds as sent, so a picture worth keeping can be made again
   const seeds: ComfySeed[] = seedAt.map(([id, k]) => ({
     node: id,
