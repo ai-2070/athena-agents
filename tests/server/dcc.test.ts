@@ -346,6 +346,45 @@ describe('tool groups', () => {
   });
 });
 
+describe('openscad_render', () => {
+  it('runs code in the workspace, so it finds the files next to it, and leaves nothing behind', async () => {
+    const base = fs.mkdtempSync(path.join(os.homedir(), 'scad-'));
+    const workspace = path.join(base, 'workspace');
+    fs.mkdirSync(path.join(workspace, 'parts'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'parts', 'wheel.scad'), 'WHEEL');
+    // a stand-in for OpenSCAD: it reads the include from the folder of the file it was given, and writes the output
+    const script = path.join(base, 'fake.cjs');
+    fs.writeFileSync(
+      script,
+      `const fs = require('fs'), path = require('path');
+const [, out, src] = process.argv.slice(2);
+const name = /<(.+)>/.exec(fs.readFileSync(src, 'utf8'))[1];
+fs.writeFileSync(out, fs.readFileSync(path.join(path.dirname(src), name)));`,
+    );
+    const win = process.platform === 'win32';
+    const exe = path.join(base, win ? 'openscad.cmd' : 'openscad');
+    fs.writeFileSync(
+      exe,
+      win ? `@"${process.execPath}" "${script}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    saveSettings({ paths: { openscad: exe } });
+    const agent: ToolAgent = {
+      id: 'scad-agent',
+      name: 'Scad',
+      toolGroups: ['cad'],
+      autonomy: 'full',
+      workspace,
+      knowledge: { folders: [] },
+    };
+    const r = await callTool(agent, 'openscad_render', { code: 'include <parts/wheel.scad>', output: 'out.stl' });
+    saveSettings({ paths: { openscad: '' } });
+    expect(r.text).toContain('Saved');
+    expect(fs.readFileSync(path.join(workspace, 'out.stl'), 'utf8')).toBe('WHEEL');
+    expect(fs.readdirSync(workspace).sort()).toEqual(['out.stl', 'parts']);
+  });
+});
+
 describe('scadReads()', () => {
   it('finds the files code reads, not what is in comments and strings', () => {
     expect(

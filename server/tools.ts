@@ -23,6 +23,7 @@ import {
   commandShell,
   uid,
 } from './util.ts';
+import type { RunResult } from './util.ts';
 import * as assetLib from './assets.ts';
 import type { AssetSource, AssetKind } from './assets.ts';
 import {
@@ -1276,22 +1277,23 @@ const TOOLS: ToolDef[] = [
       // on Windows openscad.com is the console version, so its messages come back
       const exe = [sibling(main, 'openscad.com')].find(exists) || main;
       if (!input && !code) throw new Error('Give a .scad file (input) or OpenSCAD code (code).');
-      let src: string;
-      if (code) {
-        src = tmpFile('model.scad');
-        fs.writeFileSync(src, code);
-      } else src = readablePath(ctx, input);
-      // the files the model reads in (include, use, import, surface) are held to the same folders as the model
       const out = writablePath(ctx, output);
+      // (code goes in a file in the workspace while it runs: OpenSCAD looks for what it includes from there)
+      const own = code ? path.join(fs.realpathSync(ensureDir(workspaceOf(ctx.agent))), `.openscad-${uid()}.scad`) : '';
+      const src = own || readablePath(ctx, input);
+      // the files the model reads in (include, use, import, surface) are held to the same folders as the model
       const args = openscadArgs({ input: src, output: out, defines });
-      const base = code ? workspaceOf(ctx.agent) : path.dirname(src);
-      scadFilesInside(ctx, fs.readFileSync(src, 'utf8'), [base]);
+      const base = path.dirname(src);
+      scadFilesInside(ctx, code || fs.readFileSync(src, 'utf8'), [base]);
       // (a value given for a variable is code too)
       scadFilesInside(ctx, args.filter((_, i) => args[i - 1] === '-D').join(';\n'), [base]);
-      const r = await run(exe, args, {
-        timeout: 15 * 60_000,
-        signal: ctx.signal,
-      });
+      let r: RunResult;
+      try {
+        if (own) fs.writeFileSync(own, code!, { flag: 'wx' });
+        r = await run(exe, args, { timeout: 15 * 60_000, signal: ctx.signal });
+      } finally {
+        if (own) fs.rmSync(own, { force: true });
+      }
       const ok = r.code === 0 && exists(out);
       return {
         text: `${ok ? `Saved ${out}` : `OpenSCAD failed (exit ${r.code})`}\n${truncate(r.stderr.trim(), 6000)}`,
