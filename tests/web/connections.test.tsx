@@ -124,6 +124,33 @@ describe('the Outbox', () => {
     expect(count.textContent).toBe('281/280');
   });
 
+  it('a double click saves one draft, and a failed save can be tried again', async () => {
+    await openOutbox();
+    const ok = globalThis.fetch;
+    let fail = true;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const answer = await ok(url, init);
+      await new Promise((r) => setTimeout(r, 10));
+      return url === '/api/outbox' && init.method === 'POST' && fail
+        ? new Response('{"error":"Not now."}', { status: 500 })
+        : answer;
+    });
+    const text = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="New post"]')!;
+    await type(text, 'Hello');
+    const drafts = () => requests.filter((r) => r.url === '/api/outbox' && r.method === 'POST').length;
+    const twice = () =>
+      act(async () => btn(el, 'Save to Outbox').click()).then(() => act(async () => btn(el, 'Save to Outbox').click()));
+    await twice();
+    await settle();
+    expect(drafts()).toBe(1);
+    expect(text.value).toBe('Hello');
+    fail = false;
+    await twice();
+    await settle();
+    expect(drafts()).toBe(2);
+    expect(text.value).toBe('');
+  });
+
   it('sends a chat app message only once its chat is chosen', async () => {
     posts = [post({ platform: 'telegram', accountLabel: 'Telegram', images: undefined })];
     await openOutbox();
@@ -333,6 +360,32 @@ describe('Connections', () => {
       x: { clientId: 'new-id' },
     });
   });
+
+  it("keeps the other app's half-filled form on Save, and your own when saving fails", async () => {
+    await openConnections('#/settings?tab=connections&sub=accounts');
+    const box = (placeholder: string) => el.querySelector<HTMLInputElement>(`input[placeholder^="${placeholder}"]`)!;
+    const save = (n: number) =>
+      act(async () =>
+        [...el.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === 'Save')[n].click(),
+      );
+    await type(box('Your Reddit username'), 'ada');
+    await type(box('Client ID from your X app'), 'new-id');
+    await type(box('Client Secret'), 'x-secret');
+    await save(0);
+    await settle();
+    expect(box('Your Reddit username').value).toBe('ada');
+    // (a saved secret leaves the box)
+    expect(box('Client Secret').value).toBe('');
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) =>
+      init.method === 'PUT' ? new Response('{"error":"Disk is full."}', { status: 500 }) : ok(url, init),
+    );
+    await save(1);
+    await settle();
+    expect(document.getElementById('toasts')!.textContent).toContain('Disk is full.');
+    expect(box('Your Reddit username').value).toBe('ada');
+  });
+
   it('links Telegram and Discord to their gateways instead of asking for tokens or webhooks', async () => {
     await openConnections('#/settings?tab=connections&sub=accounts');
     expect(el.textContent).toContain('Set it up in Gateways');

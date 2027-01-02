@@ -11,8 +11,9 @@ import { Dot, Pill } from '../ui/marks.tsx';
 import type { PillTone } from '../ui/marks.tsx';
 import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Switch, SwitchRow } from '../ui/controls.tsx';
 import { SelectControl } from '../ui/select.tsx';
-import { DomNode, Icon, useAppState, useServerEvents } from '../ui/react.tsx';
+import { DomNode, Icon, useAppState, useReconnect, useServerEvents } from '../ui/react.tsx';
 import { logo } from '../icons.ts';
+import { mergeNames } from '../draft.ts';
 import type { DotTone } from '../ui/classes.ts';
 import type {
   GatewayChatListing,
@@ -73,6 +74,7 @@ export function GatewaysTab() {
   useServerEvents((ev: ServerEvent) => {
     if (GATEWAY_EVENTS.has(ev.type)) void load().catch(() => {});
   });
+  useReconnect(() => void load().catch(() => {}));
   if (!list) return null;
   const open = view && view.kind !== 'edit' ? list.find((g) => g.id === view.id) : null;
   // (undefined: a new one; null: the one being edited is gone)
@@ -263,6 +265,17 @@ function GatewayForm({
   const [target, setTarget] = useState(targetValue(g?.target ?? { kind: 'brain' }));
   const [users, setUsers] = useState((g?.users ?? []).join(', '));
   const [channels, setChannels] = useState((g?.channels ?? []).join(', '));
+  // who it was opened with, to tell what you changed from who was let in meanwhile ("Let them in")
+  const opened = useRef({ users: g?.users ?? [], channels: g?.channels ?? [] });
+  useEffect(() => {
+    if (!g) return;
+    const was = opened.current;
+    opened.current = { users: g.users, channels: g.channels };
+    const follow = (text: string, before: string[], now: string[]) =>
+      before.join() === now.join() ? text : mergeNames(ids(text), before, now).join(', ');
+    setUsers((text) => follow(text, was.users, g.users));
+    setChannels((text) => follow(text, was.channels, g.channels));
+  }, [g]);
   const [needsYou, setNeedsYou] = useState(g?.needsYou ?? false);
   const [homeChat, setHomeChat] = useState(g?.homeChat ?? '');
   const [homeChoices, setHomeChoices] = useState<{ value: string; label: string }[]>([]);

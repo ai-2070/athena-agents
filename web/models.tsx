@@ -1374,7 +1374,7 @@ function ModelPicker({ anchor, cur, apply, title, local, engines, providers, ope
       );
   } else if (tab === 'hermes') body = <HermesBody cur={cur} close={close} onPick={pick} onChanged={refresh} />;
   else if (tab === 'pi' || tab === 'omp' || tab === 'openclaw' || tab === 'opencode')
-    body = <CliBody engine={tab} cur={cur} close={close} onPick={pick} onChanged={refresh} />;
+    body = <CliBody key={tab} engine={tab} cur={cur} close={close} onPick={pick} onChanged={refresh} />;
   else body = <CodexBody cur={cur} close={close} onPick={pick} onChanged={refresh} />;
 
   const shownTabs: ModelTab[] = favList.length

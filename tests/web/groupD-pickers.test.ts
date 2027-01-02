@@ -104,6 +104,27 @@ describe('model picker: models on this PC', () => {
     expect(picked).toEqual([{ engine: 'eve', provider: 'lmstudio', model: 'my-model', effort: '' }]);
   });
 
+  it("another CLI's tab never shows the models of the one before while its own are looked up", async () => {
+    let answer = () => {};
+    serve((_m, path) =>
+      path === '/models?engine=pi' ? { body: [{ id: 'pi/model', name: 'Only on pi' }] } : { body: [] },
+    );
+    const now = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url === '/api/models?engine=omp') await new Promise<void>((r) => (answer = r));
+      return now(url, init);
+    });
+    openModelPicker(document.body, { engine: 'pi', model: '' }, () => {});
+    await settle();
+    const menu = document.querySelector('.model-menu')!;
+    expect(menu.textContent).toContain('Only on pi');
+    tabNamed('OMP').click();
+    await settle();
+    expect(menu.textContent).not.toContain('Only on pi');
+    answer();
+    await settle();
+  });
+
   it('offers a custom server only once its address is set', async () => {
     serve(() => ({ body: [] }));
     openModelPicker(document.body, { engine: 'eve', provider: 'openrouter', model: 'x/y' }, () => {});

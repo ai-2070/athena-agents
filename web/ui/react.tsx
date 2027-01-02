@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DependencyList, ReactNode } from 'react';
 import { createAppRoot } from './root.tsx';
-import { h, mount, onEvent, onState, state } from '../core.ts';
+import { h, mount, onEvent, onReconnect, onState, state } from '../core.ts';
 import { release } from '../release.ts';
 import { agentPictureUrl, GLYPH_PICTURE_CLASS, PICTURE_CLASS } from '../agentface.ts';
 import type { FaceOf } from '../agentface.ts';
@@ -44,6 +44,14 @@ export function useServerEvents(fn: (ev: ServerEvent) => void): void {
   const latest = useRef(fn);
   latest.current = fn;
   useEffect(() => onEvent((ev) => latest.current(ev)), []);
+}
+
+/** Runs fn when the live events come back after they dropped (the server restarted, the PC slept): what was missed
+ *  meanwhile isn't sent again, so what builds on events loads again. */
+export function useReconnect(fn: () => void): void {
+  const latest = useRef(fn);
+  latest.current = fn;
+  useEffect(() => onReconnect(() => latest.current()), []);
 }
 
 /** A plain-DOM piece (a file preview, markdown, the 3D viewer) inside a React page. make() runs again

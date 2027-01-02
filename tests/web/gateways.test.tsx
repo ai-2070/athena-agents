@@ -2,7 +2,7 @@
 // token sent on its own, then turned on), and a failed message's Retry. Plus the sidebar's lines.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { state } from '../../web/core.ts';
+import { connectEvents, state } from '../../web/core.ts';
 import * as settings from '../../web/views/setup.tsx';
 import { gatewayStatusLinks } from '../../web/gateway-status.ts';
 import type { AppState, GatewayChatListing, GatewayListing, GatewayMessage } from '../../shared/types.ts';
@@ -65,7 +65,19 @@ let requests: { method: string; url: string; body: unknown }[];
 let list: GatewayListing[];
 let chatsNow: GatewayChatListing[];
 let el: HTMLElement;
+// the server's events, sent by the test
+let socket: { onmessage?: (m: { data: string }) => void } = {};
+const serverEvent = (ev: object) => act(async () => socket.onmessage?.({ data: JSON.stringify({ ts: 0, ...ev }) }));
 beforeEach(() => {
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      constructor() {
+        socket = this as typeof socket;
+      }
+    },
+  );
+  connectEvents();
   document.body.innerHTML = '<div id="modal-root"></div><div id="toasts"></div><section id="view"></section>';
   el = document.getElementById('view')!;
   state.data = {
@@ -144,6 +156,26 @@ describe('Settings › Gateways', () => {
     expect(JSON.stringify(save.body)).not.toContain('SECRET-TOKEN');
     expect(requests.find((r) => r.url === '/api/gateways/g2/tokens')?.body).toEqual({ botToken: 'SECRET-TOKEN' });
     expect(requests.find((r) => r.url === '/api/gateways/g2/enabled')?.body).toEqual({ enabled: true });
+  });
+
+  it('keeps someone let in while the form is open, with what you changed there', async () => {
+    list = [gateway({ users: ['1', '2'] })];
+    await open('#/settings?tab=gateways&instance=g1');
+    const users = () =>
+      [...el.querySelectorAll<HTMLInputElement>('input.code')].find(
+        (i) => i.value.includes('2') || i.value.includes('3'),
+      )!;
+    await type(users(), '2, 3');
+    list = [gateway({ users: ['1', '2', '7'] })];
+    await serverEvent({ type: 'gateways', id: 'g1' });
+    await settle();
+    expect(users().value).toBe('2, 7, 3');
+    await act(async () => button('Save').click());
+    await settle();
+    expect(requests.find((r) => r.url === '/api/gateways' && r.method === 'POST')?.body).toMatchObject({
+      id: 'g1',
+      users: ['2', '7', '3'],
+    });
   });
 
   it("shows a bot's messages from its link, and retries a failed one", async () => {

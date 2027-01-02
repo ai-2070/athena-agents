@@ -177,6 +177,23 @@ describe('Library page', () => {
     expect(document.getElementById('toasts')!.textContent).toContain('Brand Guardian joined your team');
   });
 
+  it('says so when someone hired into a team could not be put on it', async () => {
+    location.hash = '#/library?branch=t1';
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url !== '/api/workflows/t1') return ok(url, init);
+      return init.method === 'PUT'
+        ? new Response('{"error":"Disk is full."}', { status: 500 })
+        : new Response(JSON.stringify({ id: 't1', name: 'Thumbs', members: [], steps: [] }));
+    });
+    await open();
+    await click(el.querySelector<HTMLButtonElement>('.card .btn.small')!);
+    await settle();
+    const said = document.getElementById('toasts')!.textContent;
+    expect(said).toContain('was hired, but isn’t on the Thumbs team yet');
+    expect(said).not.toContain('joined');
+  });
+
   it.each([{ effort: 'high' }, { effort: '' }])(
     'keeps effort "$effort" when hiring with Venice',
     async ({ effort }) => {

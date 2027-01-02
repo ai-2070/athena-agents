@@ -146,8 +146,12 @@ function Questions() {
 function Compose({ accounts, added }: { accounts: string[]; added: () => void }) {
   const [text, setText] = useState('');
   const [account, setAccount] = useState(accounts[0]);
+  const [busy, setBusy] = useState(false);
   const save = async () => {
-    if (await attempt(() => rpc.outbox.draft({ platform: 'x', account, text }), 'Added to the Outbox')) {
+    setBusy(true);
+    const ok = await attempt(() => rpc.outbox.draft({ platform: 'x', account, text }), 'Added to the Outbox');
+    setBusy(false);
+    if (ok) {
       setText('');
       added();
     }
@@ -170,7 +174,7 @@ function Compose({ accounts, added }: { accounts: string[]; added: () => void })
             options={accounts.map((a) => ({ value: a, label: `@${a}` }))}
           />
           <span className="hint flex-1 min-w-0" />
-          <Button variant="ghost" size="small" onClick={() => void save()}>
+          <Button variant="ghost" size="small" disabled={busy} onClick={() => void save()}>
             <Icon name="save" size={13} />
             Save to Outbox
           </Button>

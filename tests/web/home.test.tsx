@@ -117,6 +117,28 @@ describe('the Overview page', () => {
     expect(location.hash).toBe('#/agents/a2/c9');
   });
 
+  it('sends a task once, however fast you press Send', async () => {
+    await open();
+    const box = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Task"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'Fix the build');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const before = requests.length;
+    const press = () =>
+      act(async () => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const answer = await ok(url, init);
+      await new Promise((r) => setTimeout(r, 10));
+      return answer;
+    });
+    await press();
+    await press();
+    await settle();
+    expect(requests.slice(before).filter((r) => r.method === 'POST' && r.url.endsWith('/chats'))).toHaveLength(1);
+  });
+
   it('shows programs and activity, adding new activity as it happens', async () => {
     await open();
     expect(el.textContent).toContain('running · http://127.0.0.1:8188');

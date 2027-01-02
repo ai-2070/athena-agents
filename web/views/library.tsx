@@ -75,8 +75,8 @@ async function hire(payload: HirePayload, name: string): Promise<Agent | undefin
             prompt: steps.length ? 'Continue from this:\n{{prev}}' : '{{input}}',
           },
         ];
-      await rpc.workflows.change({ ...wf, id: branch }).catch(() => {});
-      toast(`${name} joined the ${wf.name} team`);
+      if (await attempt(() => rpc.workflows.change({ ...wf, id: branch }))) toast(`${name} joined the ${wf.name} team`);
+      else toast(`${name} was hired, but isn’t on the ${wf.name} team yet: add it on the Station.`, 'warn');
       return a;
     }
   }

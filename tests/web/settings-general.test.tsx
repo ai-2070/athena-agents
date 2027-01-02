@@ -198,6 +198,33 @@ describe('General & keys', () => {
     expect(document.getElementById('toasts')!.textContent).toContain('nope');
   });
 
+  it('keeps what you typed when Codex is checked again, or a switch could not be saved', async () => {
+    await open();
+    await type(fieldInput('Claude Code model'), 'opus');
+    await act(async () => button('Recheck').click());
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(fieldInput('Claude Code model').value).toBe('opus');
+    refuse = '/api/settings';
+    await act(async () => switchFor('The Brain approves').querySelector<HTMLElement>('[role="switch"]')!.click());
+    await settle();
+    expect(fieldInput('Claude Code model').value).toBe('opus');
+    expect(el.textContent).toContain('Unsaved changes');
+  });
+
+  it('keeps a pasted key that could not be saved', async () => {
+    await open();
+    const row = [...el.querySelectorAll('.ai-key')].find(
+      (r) => r.querySelector('label')?.textContent === 'OpenRouter key',
+    )!;
+    await type(row.querySelector('input')!, 'sk-or-1');
+    refuse = '/api/secrets';
+    await act(async () =>
+      [...row.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Save')!.click(),
+    );
+    await settle();
+    expect(row.querySelector('input')!.value).toBe('sk-or-1');
+  });
+
   it('session search starts off and saves at once', async () => {
     await open();
     const row = switchFor('Search all sessions');

@@ -48,20 +48,14 @@ export function ConnectionsTab() {
 
 function AccountsPanel() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  // a new number re-creates the forms from what the server has (after a save)
-  const [version, setVersion] = useState(0);
   const load = useCallback(
-    () =>
-      Promise.all([rpc.settings.get(), rpc.accounts.list()]).then(([s, accounts]) => {
-        setLoaded({ ...s, accounts });
-        setVersion((v) => v + 1);
-      }),
+    () => Promise.all([rpc.settings.get(), rpc.accounts.list()]).then(([s, accounts]) => setLoaded({ ...s, accounts })),
     [],
   );
   useEffect(() => void load(), [load]);
   useServerEvents((ev) => ev.type === 'accounts' && void load());
   if (!loaded) return null;
-  return <AccountsForms key={version} loaded={loaded} reload={load} />;
+  return <AccountsForms loaded={loaded} reload={load} />;
 }
 
 function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promise<unknown> }) {
@@ -77,22 +71,34 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
   const saved = (s: { set: boolean; hint?: string } | undefined, otherwise: string) =>
     s?.set ? `saved (${s.hint})` : otherwise;
 
+  // a new number draws that form again from what is saved: only once its own Save went through, so a form half filled in
+  // stays through the other one's Save, an account that connects, and a save that failed
+  const [xVersion, setXVersion] = useState(0);
+  const [rdVersion, setRdVersion] = useState(0);
   const saveX = async () => {
-    await attempt(async () => {
+    const ok = await attempt(async () => {
       await rpc.settings.save({ x: { clientId: x.current.clientId.trim() } });
       if (x.current.secret.trim()) await rpc.settings.setKey({ key: 'xClientSecret', value: x.current.secret.trim() });
+      return true;
     }, 'X app saved');
+    if (!ok) return;
+    x.current.secret = '';
     await reload();
+    setXVersion((n) => n + 1);
   };
   const saveReddit = async () => {
-    await attempt(async () => {
+    const ok = await attempt(async () => {
       await rpc.settings.save({
         reddit: { clientId: rd.current.clientId.trim(), username: rd.current.username.trim().replace(/^\/?u\//, '') },
       });
       if (rd.current.secret.trim())
         await rpc.settings.setKey({ key: 'redditClientSecret', value: rd.current.secret.trim() });
+      return true;
     }, 'Reddit app saved');
+    if (!ok) return;
+    rd.current.secret = '';
     await reload();
+    setRdVersion((n) => n + 1);
   };
 
   return (
@@ -196,7 +202,7 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
               </li>
             </ol>
           </div>
-          <FieldRow label="Client ID" size="lg">
+          <FieldRow key={`id${xVersion}`} label="Client ID" size="lg">
             <input
               className="code"
               defaultValue={settings.x.clientId}
@@ -205,6 +211,7 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
             />
           </FieldRow>
           <FieldRow
+            key={`secret${xVersion}`}
             label="Client Secret"
             hint="Only if X shows one (confidential client). Stored on this PC only."
             size="lg"
@@ -307,7 +314,7 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
               </li>
             </ol>
           </div>
-          <FieldRow label="Client ID" size="lg">
+          <FieldRow key={`id${rdVersion}`} label="Client ID" size="lg">
             <input
               className="code"
               defaultValue={settings.reddit?.clientId || ''}
@@ -315,7 +322,7 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
               onChange={(e) => (rd.current.clientId = e.target.value)}
             />
           </FieldRow>
-          <FieldRow label="Secret" hint="Stored on this PC only." size="lg">
+          <FieldRow key={`secret${rdVersion}`} label="Secret" hint="Stored on this PC only." size="lg">
             <input
               className="code"
               type="password"
@@ -324,7 +331,12 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
               onChange={(e) => (rd.current.secret = e.target.value)}
             />
           </FieldRow>
-          <FieldRow label="Your Reddit username" hint="Reddit asks apps to say who runs them." size="lg">
+          <FieldRow
+            key={`name${rdVersion}`}
+            label="Your Reddit username"
+            hint="Reddit asks apps to say who runs them."
+            size="lg"
+          >
             <input
               className="font-mono"
               defaultValue={settings.reddit?.username || ''}

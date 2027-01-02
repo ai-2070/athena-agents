@@ -89,17 +89,14 @@ const lines = (text: string) =>
 export function GeneralTab() {
   const data = useAppState();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  // a new number re-creates the inputs from what the server has (after a key is saved, or a switch failed)
-  const [version, setVersion] = useState(0);
-  const load = useCallback(() => rpc.settings.get().then((r) => (setLoaded(r), setVersion((v) => v + 1))), []);
   // a key saved or removed: only which keys are set changes, and what you typed elsewhere stays in the form
   const loadSecrets = useCallback(
     () => rpc.settings.get().then((r) => setLoaded((was) => (was ? { ...was, secrets: r.secrets } : r))),
     [],
   );
-  useEffect(() => void load(), [load]);
+  useEffect(() => void rpc.settings.get().then(setLoaded), []);
   if (!loaded || !data) return null;
-  return <GeneralForm key={version} loaded={loaded} data={data} reload={load} reloadSecrets={loadSecrets} />;
+  return <GeneralForm loaded={loaded} data={data} reloadSecrets={loadSecrets} />;
 }
 
 /** Takes out of `patch` what `sent` saved, unless it was changed again while the save went. */
@@ -116,12 +113,10 @@ export function retireSaved(patch: Patch, sent: Patch): void {
 function GeneralForm({
   loaded,
   data,
-  reload,
   reloadSecrets,
 }: {
   loaded: Loaded;
   data: AppState;
-  reload: () => Promise<unknown>;
   reloadSecrets: () => Promise<unknown>;
 }) {
   const { settings: s, secrets } = loaded;
@@ -155,7 +150,7 @@ function GeneralForm({
         title={<IconLabel icon="cpu">Engines on this PC</IconLabel>}
         description="The programs your agents can run on. They are found by themselves."
       >
-        <Engines data={data} reload={reload} />
+        <Engines data={data} />
       </Section>
 
       <Section
@@ -210,7 +205,7 @@ function GeneralForm({
         </div>
       </Section>
 
-      <KeepAwakeSection initial={s.keepAwake ?? 'off'} status={data.awake} reload={reload} />
+      <KeepAwakeSection initial={s.keepAwake ?? 'off'} status={data.awake} />
 
       <Section
         title={<IconLabel icon="brain">The Brain's model</IconLabel>}
@@ -235,7 +230,6 @@ function GeneralForm({
           initial={s.brainApproves !== false}
           on="The Brain approves for you"
           off="Every request comes to you"
-          reload={reload}
           title="The Brain approves"
           description="When an agent or team asks permission, the Brain allows routine, on-task work by itself and only passes the risky or unclear requests (deleting, pushing, sending, secrets, anything outside the project) to Needs you. Workflow checkpoints and Outbox posts and DMs always wait for you."
         />
@@ -244,7 +238,6 @@ function GeneralForm({
           initial={s.brainFollowsUp !== false}
           on="The Brain keeps assigned work going"
           off="Only explicit goals get completion checks"
-          reload={reload}
           title="The Brain follows up"
           description="The Brain checks agent and team assignments after each turn and follows up while work advances. When the result is verified, it reports completion. Missing access, a decision, an error, or repeated lack of progress: it stops and tells you what is needed. No command is required. Off: only /goal requests get these checks."
         />
@@ -253,7 +246,6 @@ function GeneralForm({
           initial={s.brainAnyGitHub === true}
           on="The Brain may install skills from any GitHub link"
           off="The Brain installs only from links you give"
-          reload={reload}
           title="Install skills from any GitHub link"
           description="Off: the Brain installs skills only from GitHub repos you named in the Brain chat yourself. On: also from links it finds in files, pages or agents' answers. Skills are instructions your agents follow, so only turn this on if you trust where those links come from."
         />
@@ -263,7 +255,7 @@ function GeneralForm({
         title={<IconLabel icon="plug">What the Brain may do</IconLabel>}
         description="The Brain builds teams, hires agents, hands out work and keeps the board, routines and skills in order. It can also use the tools of every MCP server that is on (Composio, OOMOL, GitHub…) itself: check an inbox, find a file, send one message you asked for. Bigger work still goes to an agent or team."
       >
-        <BrainAccessRow initial={s.brainAccess} reload={reload} />
+        <BrainAccessRow initial={s.brainAccess} />
         <BrainGrantsRow />
       </Section>
 
@@ -296,7 +288,6 @@ function GeneralForm({
           initial={s.sessionSearch === true}
           on="Every agent, team and the Brain can search all sessions"
           off="Agents search only their own chats and their teams"
-          reload={reload}
           title="Search all sessions"
           description="On: every agent, every team member and the Brain get search_sessions and read_session, to find and read what was said and done in any agent chat, team thread or Brain conversation in this project. Off: agents can only look up their own chats and the teams they belong to. Chats with people writing in from Telegram, Discord and other gateways are never included."
         />
@@ -313,7 +304,6 @@ function GeneralForm({
           initial={s.agentTui === true}
           on="Agent windows open in the terminal"
           off="Agent windows open in the chat"
-          reload={reload}
           title="Use the terminal by default"
           description="On: an agent's window opens on its own program's terminal screen (Claude Code, Codex, Hermes, pi, oh-my-pi, OpenClaw or opencode) instead of the chat. API-model agents have no terminal, so they always open in the chat."
         />
@@ -584,13 +574,15 @@ const BRAIN_ACCESS: Record<BrainAccess, { said: string; about: string }> = {
 };
 
 /** How freely the Brain acts, with all its tools; saves on its own. When saving fails it shows what is really set again. */
-function BrainAccessRow({ initial, reload }: { initial: BrainAccess; reload: () => Promise<unknown> }) {
+function BrainAccessRow({ initial }: { initial: BrainAccess }) {
   const [value, setValue] = useState<BrainAccess>(initial === 'ask' || initial === 'read' ? initial : 'full');
+  const real = useRef(value);
   const change = async (next: BrainAccess) => {
     setValue(next);
     const saved = await attempt(() => rpc.settings.save({ brainAccess: next }), BRAIN_ACCESS[next].said);
-    if (saved) refreshSoon(0);
-    else await reload();
+    if (!saved) return setValue(real.current);
+    real.current = next;
+    refreshSoon(0);
   };
   return (
     <Row title="Access" titleId="brain-access-label" description={BRAIN_ACCESS[value].about}>
@@ -703,18 +695,11 @@ export function awakeSaid(mode: KeepAwake, status: KeepAwakeStatus | undefined):
 
 /** Keep computer awake: for the whole app, not one project. Saves on its own; when saving fails it shows what is
  *  really set again. */
-function KeepAwakeSection({
-  initial,
-  status,
-  reload,
-}: {
-  initial: KeepAwake;
-  status: KeepAwakeStatus | undefined;
-  reload: () => Promise<unknown>;
-}) {
+function KeepAwakeSection({ initial, status }: { initial: KeepAwake; status: KeepAwakeStatus | undefined }) {
   const [value, setValue] = useState<KeepAwake>(initial);
   // one save at a time, and the last pick is saved last: quick clicks can't leave an older choice on the server
   const wanted = useRef(initial);
+  const saved = useRef(initial);
   const saving = useRef(false);
   const change = async (next: KeepAwake) => {
     setValue(next);
@@ -727,9 +712,11 @@ function KeepAwakeSection({
         sent = wanted.current;
         const said = KEEP_AWAKE.find((k) => k.value === sent)!.said;
         if (!(await attempt(() => rpc.settings.save({ keepAwake: sent }), said))) {
-          await reload();
+          wanted.current = saved.current;
+          setValue(saved.current);
           return;
         }
+        saved.current = sent;
       } while (wanted.current !== sent);
       refreshSoon(0);
     } finally {
@@ -786,7 +773,6 @@ function SavedSwitch({
   initial,
   on,
   off,
-  reload,
   title,
   description,
 }: {
@@ -794,18 +780,20 @@ function SavedSwitch({
   initial: boolean;
   on: string;
   off: string;
-  reload: () => Promise<unknown>;
   title: string;
   description?: ReactNode;
 }) {
   const [value, setValue] = useState(initial);
+  // (what it goes back to when saving fails: loading the page's settings again would drop what is typed elsewhere)
+  const real = useRef(initial);
   const change = async (next: boolean) => {
     setValue(next);
     const change: SettingsChange = {};
     change[field] = next;
     const saved = await attempt(() => rpc.settings.save(change), next ? on : off);
-    if (saved) refreshSoon(0);
-    else await reload();
+    if (!saved) return setValue(real.current);
+    real.current = next;
+    refreshSoon(0);
   };
   return <SwitchRow checked={value} onChange={(v) => void change(v)} title={title} description={description} />;
 }
@@ -954,7 +942,7 @@ function SecretField({
   const id = `secret-${k}`;
   const store = async () => {
     if (!value.trim()) return toast('Paste the key first', 'warn');
-    await attempt(() => rpc.settings.setKey({ key: k, value: value.trim() }), 'Saved');
+    if (!(await attempt(() => rpc.settings.setKey({ key: k, value: value.trim() }), 'Saved'))) return;
     setValue('');
     refreshSoon(0);
     await reload();
@@ -1128,11 +1116,12 @@ const CLIS: {
   },
 ];
 
-function Engines({ data, reload }: { data: AppState; reload: () => Promise<unknown> }) {
+function Engines({ data }: { data: AppState }) {
   const cc = data.engines['claude-code'];
   const cx: Partial<EngineStatus['codex']> = data.engines.codex || {};
   const [installing, setInstalling] = useState(false);
-  const later = (ms: number) => setTimeout(() => void reload(), ms);
+  // (the engines show from the app's state: asked again once the server has had a moment to look)
+  const later = (ms: number) => setTimeout(() => refreshSoon(0), ms);
   const install = async () => {
     setInstalling(true);
     await attempt(

@@ -262,15 +262,19 @@ function QuickTask({ d }: { d: AppState }) {
     agents.some((a) => a.id === quick.agentId) ? quick.agentId : agents[0].id,
   );
   const box = useRef<HTMLTextAreaElement>(null);
-  const send = () =>
-    attempt(async () => {
-      const t = text.trim();
-      if (!t || !agentId) return;
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    const t = text.trim();
+    if (busy || !t || !agentId) return;
+    setBusy(true);
+    await attempt(async () => {
       const chat = await rpc.agents.chats.create({ id: agentId });
       await rpc.agents.chats.send({ id: agentId, chatId: chat.id, text: t });
       quick.text = '';
       navigate(`#/agents/${agentId}/${chat.id}`);
     });
+    setBusy(false);
+  };
   return (
     <Plate className="panel">
       <div className="panel-head">
@@ -297,7 +301,9 @@ function QuickTask({ d }: { d: AppState }) {
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <span className="hint">Opens a new chat with that agent.</span>
-        <Button onClick={() => void send()}>Send</Button>
+        <Button disabled={busy} onClick={() => void send()}>
+          Send
+        </Button>
       </div>
     </Plate>
   );
