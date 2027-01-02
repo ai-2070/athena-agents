@@ -355,6 +355,8 @@ export async function eveTool(
         agentId: agent.id,
         agentName: agent.name,
         data: { tool: name, args, runId: run.id, outcomeCheck: true },
+        // (what happened has to be looked at, however late)
+        timeoutMs: null,
       });
     }
     return result;

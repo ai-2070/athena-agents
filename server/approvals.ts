@@ -20,7 +20,8 @@ export interface ApprovalRequest {
   agentName?: string;
   data?: Record<string, unknown>;
   editable?: unknown;
-  timeoutMs?: number;
+  /** How long it waits (30 minutes when left out); for a saved request (operationId), null: until it is answered. */
+  timeoutMs?: number | null;
   operationId?: string;
 }
 
@@ -34,7 +35,8 @@ export type Reviewer = (item: Approval) => Promise<BrainVerdict>;
 interface Pending {
   item: Approval;
   resolve: (decision: ApprovalDecision) => void;
-  timer: ReturnType<typeof setTimeout>;
+  /** null: it waits until it is answered */
+  timer: ReturnType<typeof setTimeout> | null;
   /** The Brain is still looking at it: not shown to you yet. */
   reviewing: boolean;
   durable?: DurableApprovalRecord;
@@ -66,6 +68,15 @@ export function cancelDurableApproval(operationId: string, message: string): voi
   if (saved && !saved.decision) finish(saved.id, { approved: false, message });
 }
 
+/** Ends the wait when it runs out. (A timer can't wait longer than about 24 days: one without an end gets none.) */
+function expiryTimer({ id, expiresAt }: DurableApprovalRecord): Pending['timer'] {
+  const ms = Math.max(1, expiresAt - Date.now());
+  if (ms > 2 ** 31 - 1) return null;
+  const timer = setTimeout(() => finish(id, { approved: false, message: 'The approval expired.' }), ms);
+  timer.unref();
+  return timer;
+}
+
 function restoreDurable(record: DurableApprovalRecord) {
   if (record.decision) return;
   if (pending.has(record.id)) {
@@ -78,11 +89,7 @@ function restoreDurable(record: DurableApprovalRecord) {
     record.item.brainNote = 'The review was interrupted. Please check this request.';
     writeJSON(durableFile(record.id), record);
   }
-  const timer = setTimeout(
-    () => finish(record.id, { approved: false, message: 'The approval expired.' }),
-    Math.max(1, record.expiresAt - Date.now()),
-  );
-  timer.unref();
+  const timer = expiryTimer(record);
   record.item.projectId ??= record.projectId;
   pending.set(record.id, { item: record.item, resolve: () => {}, timer, reviewing: false, durable: record });
   if (record.expiresAt <= Date.now()) finish(record.id, { approved: false, message: 'The approval expired.' });
@@ -135,15 +142,12 @@ export function ensureDurableApproval(operationId: string, request: ApprovalRequ
     fingerprint,
     item,
     projectId: activeProject().id,
-    expiresAt: Date.now() + (request.timeoutMs ?? 30 * 60_000),
+    // (no end: a date far enough, that JSON keeps)
+    expiresAt: request.timeoutMs === null ? Number.MAX_SAFE_INTEGER : Date.now() + (request.timeoutMs ?? 30 * 60_000),
     reviewing,
   };
   writeJSON(durableFile(id), record);
-  const timer = setTimeout(
-    () => finish(id, { approved: false, message: 'The approval expired.' }),
-    Math.max(1, record.expiresAt - Date.now()),
-  );
-  timer.unref();
+  const timer = expiryTimer(record);
   pending.set(id, { item, resolve: () => {}, timer, reviewing, durable: record });
   if (reviewing) void brainReview(id);
   else askUser(id);
@@ -189,16 +193,8 @@ export function requestApproval(request: ApprovalRequest): Promise<ApprovalDecis
       };
     });
   }
-  const {
-    kind = 'tool',
-    title,
-    detail = '',
-    agentId = null,
-    agentName = '',
-    data = {},
-    editable = null,
-    timeoutMs = 30 * 60_000,
-  } = request;
+  const { kind = 'tool', title, detail = '', agentId = null, agentName = '', data = {}, editable = null } = request;
+  const timeoutMs = request.timeoutMs ?? 30 * 60_000;
   const id = uid('ap');
   return new Promise((resolve) => {
     const item: Approval = {
@@ -267,7 +263,7 @@ async function brainReview(id: string) {
 function finish(id: string, decision: ApprovalDecision): boolean {
   const p = pending.get(id);
   if (!p) return false;
-  clearTimeout(p.timer);
+  if (p.timer) clearTimeout(p.timer);
   if (p.durable) writeJSON(durableFile(id), { ...p.durable, item: p.item, reviewing: false, decision });
   pending.delete(id);
   p.resolve(decision);

@@ -89,6 +89,8 @@ describe('Eve tool outcomes in a live run', () => {
     const review = listApprovals().find((item) => item.data.runId === run.runId);
     expect(review).toMatchObject({ kind: 'workflow', data: { outcomeCheck: true } });
     expect(durableApproval(`reconcile:${operation.id}`)?.decision).toBeUndefined();
+    // it waits for you, however long that takes
+    expect(durableApproval(`reconcile:${operation.id}`)!.expiresAt - Date.now()).toBeGreaterThan(365 * 86_400_000);
 
     prepareEveRecovery();
     expect(listApprovals().filter((item) => item.data.runId === run.runId)).toEqual([review]);

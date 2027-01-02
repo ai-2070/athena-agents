@@ -71,6 +71,7 @@ function checkOutcomes(runId: string) {
           agentId: agent.id,
           agentName: agent.name,
           data: { tool: operation.name, args: operation.args, runId, outcomeCheck: true },
+          timeoutMs: null,
         });
       if (approval.decision?.approved) saveOperation({ ...operation, status: 'cancelled' });
     }
