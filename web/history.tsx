@@ -336,7 +336,7 @@ function DeletedDialog({ kinds, initial, onRestored, close }: DeletedProps) {
                   {it.kind === 'skill' ? (
                     <SkillMark slug={it.id} />
                   ) : (
-                    <div className="skill-ico">
+                    <div className="skill-ico border border-accent/25">
                       <Icon name={it.kind === 'team' ? 'users' : 'bot'} size={16} />
                     </div>
                   )}

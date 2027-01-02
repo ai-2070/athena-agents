@@ -115,7 +115,10 @@ describe('Library page', () => {
   it('narrows the agents by search, by group and to the starter team', async () => {
     await open();
     const titles = () => [...el.querySelectorAll('.card-title')].map((t) => t.textContent);
-    expect(titles()).toEqual(['Brand Guardian', 'Agent 1', 'Agent 2']);
+    // (every division is a shelf of its own, so its agents stand together)
+    expect(titles()).toEqual(['Brand Guardian', 'Agent 2', 'Agent 1']);
+    const shelves = () => [...el.querySelectorAll('.cards h2')].map((t) => t.textContent);
+    expect(shelves()).toEqual(['Engineering2', 'Design1']);
     expect([...el.querySelectorAll('[aria-label="Group"] button')].map((b) => b.textContent)).toEqual([
       'All',
       'Starter team',
@@ -130,6 +133,7 @@ describe('Library page', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(titles()).toEqual(['Brand Guardian']);
+    expect(shelves()).toEqual([]); // what a search finds is one list
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       set.call(search, '');
@@ -140,6 +144,7 @@ describe('Library page', () => {
     expect(buttons('Design')[0].classList.contains('on')).toBe(true);
     await click(buttons('Starter team')[0]);
     expect(titles()).toEqual(['Agent 2']);
+    expect(shelves()).toEqual(['Starter team1']);
     await click(buttons('All')[0]);
     expect(titles()).toHaveLength(3);
   });

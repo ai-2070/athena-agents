@@ -5,11 +5,12 @@ import { Plate } from '../ui/surface.tsx';
 import { Bone, Skeleton } from '../ui/skeleton.tsx';
 import { Button, ButtonLink, IconButton } from '../ui/button.tsx';
 import { Pill } from '../ui/marks.tsx';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { h, attempt, navigate, md, modal, toast, refreshSoon, confirmBox } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { Chips, SearchBox, Segmented, Tabs } from '../ui/controls.tsx';
+import { EmptyState } from '../emptystate.tsx';
 import { domButton } from '../ui/dom.ts';
 import { Icon, reactPage, useAppState } from '../ui/react.tsx';
 import { ProgramGlyph } from '../ui/programmark.tsx';
@@ -37,6 +38,7 @@ let lastQuery = '';
 let lastGroup = '';
 /** The chip for the agents the Home page's "Add Athena team" hires (not a group id: those are folder names). */
 const STARTER = ':starter';
+const STARTER_LABEL = 'Starter team';
 
 const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 // Opened from a Station branch (#/library?branch=id): new hires join that branch.
@@ -97,20 +99,10 @@ async function preview(a: LibraryAgentListing, doHire: () => unknown) {
   });
 }
 
-/** A tab with nothing in it: one line, and what to do about it. */
-function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-4 py-12 text-center">
-      <p className="m-0 max-w-[48ch] text-dim">{children}</p>
-      {action}
-    </div>
-  );
-}
-
 // A card reads the same on Agents, here and on Skills: mark, name and a line about it; what it does; its actions.
 const CARD_TITLE = 'card-title text-[15px]';
 const CARD_META = 'mt-0.5 text-[12.5px] text-dim';
-const CARD_TOP = 'card-top items-center [&_.avatar]:size-10 [&_.avatar]:rounded-[10px] [&_.avatar]:text-[20px]';
+const CARD_TOP = 'card-top metope items-center [&_.avatar]:size-10 [&_.avatar]:text-[20px]';
 const CARD_FOOT = 'card-foot border-t border-line pt-4';
 
 /** A row that scrolls sideways (on a phone) opens with the picked choice in sight. */
@@ -130,7 +122,7 @@ function LibrarySkeleton() {
   return (
     <Skeleton label="Loading library…">
       <p className="lede max-w-[68ch]">{LEDE}</p>
-      <div className="flex gap-7 border-b border-line px-4 pt-2 pb-3.5">
+      <div className="flex gap-7 border-b border-line px-4 pt-2 pb-3.5 overflow-hidden">
         {TAB_W.map((w, i) => (
           <Bone key={i} className={`h-4 ${w}`} />
         ))}
@@ -141,14 +133,14 @@ function LibrarySkeleton() {
       </div>
       <div className="mt-3 flex flex-wrap gap-2 max-sm:h-8 max-sm:overflow-hidden">
         {CHIP_W.map((w, i) => (
-          <Bone key={i} className={`h-8 rounded-full ${w}`} />
+          <Bone key={i} className={`h-8 rounded-ctl ${w}`} />
         ))}
       </div>
       <div className="cards mt-6">
         {Array.from({ length: 8 }, (_, i) => (
           <Plate key={i} className="card hover:shadow-none">
             <div className="card-top">
-              <Bone className="size-10 rounded-[10px]" />
+              <Bone className="size-10 rounded-ctl" />
               <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
                 <Bone className={`h-4 ${TITLE_W[i % TITLE_W.length]}`} />
                 <Bone className="h-3 w-16" />
@@ -314,6 +306,74 @@ function Card({ top, sub, foot }: { top: ReactNode; sub?: ReactNode; foot: React
   );
 }
 
+// ---------- the shelves ----------
+/** A rolled scroll from its end, 12px across: the turns of the roll, wound around a knob. */
+const ROLL = 'M4.7 0A4.45 4.45 0 0 1 -4.2 0A3.95 3.95 0 0 1 3.7 0A3.3 3.3 0 0 1 -2.9 0A2.6 2.6 0 0 1 2.3 0';
+const ROLL_D = 12;
+/** Six to a pile: three, two on them, one on top. */
+const PILE = [3, 2, 1].flatMap((count, row) =>
+  Array.from({ length: count }, (_, i) => [ROLL_D / 2 + (row * ROLL_D) / 2 + i * ROLL_D, ROLL_D * (0.5 + row * 0.866)]),
+);
+const PILE_H = ROLL_D * (1 + 2 * 0.866);
+
+/** What lies on a division's shelf: a scroll for each of its agents, its knob in the agent's colour. */
+const Scrolls = memo(function Scrolls({ colors }: { colors: readonly (string | undefined)[] }) {
+  const piles = Math.ceil(colors.length / 6);
+  const gap = ROLL_D * 3 + 7;
+  const last = colors.length % 6 || 6;
+  const width = (piles - 1) * gap + Math.min(last, 3) * ROLL_D;
+  const height = PILE_H + 1;
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none block flex-none max-sm:hidden"
+      width={width + 1}
+      height={height}
+      viewBox={`-0.5 0 ${width + 1} ${height}`}
+    >
+      {colors.map((c, i) => {
+        const [x, up] = PILE[i % 6]!;
+        return (
+          <g key={i} transform={`translate(${(Math.floor(i / 6) * gap + x!).toFixed(1)} ${(height - up!).toFixed(1)})`}>
+            <circle r={ROLL_D / 2 - 0.4} fill="var(--stone)" stroke="var(--stone-edge)" strokeWidth=".9" />
+            <path d={ROLL} fill="none" stroke="var(--stone-edge)" strokeWidth=".7" />
+            <circle r="1.5" style={{ fill: c || 'var(--color-gilt)' }} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+});
+
+/** A division of the library: its name carved over a shelf with its agents' scrolls. Their cards follow in the grid. */
+function Shelf({ label, agents }: { label: string; agents: LibraryAgentListing[] }) {
+  return (
+    <div className="col-span-full flex flex-col not-first:mt-7">
+      <div className="flex min-h-9 items-end justify-between gap-6 pr-1">
+        <h2 className="section m-0 pb-2.5">
+          {label}
+          <span className="label tabular-nums">{agents.length}</span>
+        </h2>
+        <Scrolls colors={agents.map((a) => a.color)} />
+      </div>
+      <span aria-hidden="true" className="shelf-board" />
+      <span aria-hidden="true" className="dentils" />
+    </div>
+  );
+}
+
+/** The library as it stands: every division in turn, or the one that is picked. What a search finds is one list. */
+function shelvesOf(list: LibraryAgentListing[], group: string): { label: string; agents: LibraryAgentListing[] }[] {
+  if (group === STARTER) return list.length ? [{ label: STARTER_LABEL, agents: list }] : [];
+  const by = new Map<string, { label: string; agents: LibraryAgentListing[] }>();
+  for (const a of list) {
+    const shelf = by.get(a.group) ?? { label: a.groupLabel, agents: [] };
+    shelf.agents.push(a);
+    by.set(a.group, shelf);
+  }
+  return [...by.values()];
+}
+
 function Athena({ lib, overrides: ov, runsOn }: { lib: LibraryIndex; overrides: () => Overrides; runsOn: ReactNode }) {
   const [query, setQuery] = useState(lastQuery);
   const [group, setGroup] = useState(lastGroup);
@@ -323,6 +383,40 @@ function Athena({ lib, overrides: ov, runsOn }: { lib: LibraryIndex; overrides: 
   const list = lib.agents.filter(
     (a) => inGroup(a) && (!q || `${a.name} ${a.specialty} ${a.description} ${a.groupLabel}`.toLowerCase().includes(q)),
   );
+  const card = (a: LibraryAgentListing) => {
+    const doHire = () => hire({ source: 'library', slug: a.slug, overrides: ov() }, a.name);
+    return (
+      <Card
+        key={a.slug}
+        top={
+          <>
+            <div className="avatar" style={{ '--agent-color': a.color || 'var(--color-accent)' } as CSSProperties}>
+              {a.emoji}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className={CARD_TITLE}>{a.name}</div>
+              <div className={CARD_META}>{a.groupLabel}</div>
+            </div>
+          </>
+        }
+        sub={<div className="card-sub text-[13px]">{a.description}</div>}
+        foot={
+          <HireFoot onHire={doHire}>
+            {(go) => (
+              <>
+                <Button variant="ghost" size="small" onClick={go}>
+                  Hire
+                </Button>
+                <Button variant="plain" size="small" onClick={() => void preview(a, go)}>
+                  Read
+                </Button>
+              </>
+            )}
+          </HireFoot>
+        }
+      />
+    );
+  };
   return (
     <>
       {runsOn}
@@ -344,54 +438,26 @@ function Athena({ lib, overrides: ov, runsOn }: { lib: LibraryIndex; overrides: 
           className="max-sm:w-max max-sm:flex-nowrap"
           options={[
             { value: 'all', label: 'All' },
-            { value: STARTER, label: 'Starter team' },
+            { value: STARTER, label: STARTER_LABEL },
             ...groups.map(([value, label]) => ({ value, label })),
           ]}
           value={group || 'all'}
           onChange={(g) => setGroup((lastGroup = g === 'all' ? '' : g))}
         />
       </div>
-      <div className="mt-6">
-        <div className="cards">
-          {list.map((a) => {
-            const doHire = () => hire({ source: 'library', slug: a.slug, overrides: ov() }, a.name);
-            return (
-              <Card
-                key={a.slug}
-                top={
-                  <>
-                    <div
-                      className="avatar"
-                      style={{ '--agent-color': a.color || 'var(--color-accent)' } as CSSProperties}
-                    >
-                      {a.emoji}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className={CARD_TITLE}>{a.name}</div>
-                      <div className={CARD_META}>{a.groupLabel}</div>
-                    </div>
-                  </>
-                }
-                sub={<div className="card-sub text-[13px]">{a.description}</div>}
-                foot={
-                  <HireFoot onHire={doHire}>
-                    {(go) => (
-                      <>
-                        <Button variant="ghost" size="small" onClick={go}>
-                          Hire
-                        </Button>
-                        <Button variant="plain" size="small" onClick={() => void preview(a, go)}>
-                          Read
-                        </Button>
-                      </>
-                    )}
-                  </HireFoot>
-                }
-              />
-            );
-          })}
-          {!list.length ? <div className="empty col-span-full py-12">No agent matches.</div> : null}
-        </div>
+      {/* (one grid whatever is shown, so a card that was hired from keeps its Chat and Edit) */}
+      <div className="cards mt-7">
+        {q
+          ? list.map(card)
+          : shelvesOf(list, group).flatMap((s) => [
+              <Shelf key={`shelf:${s.label}`} label={s.label} agents={s.agents} />,
+              ...s.agents.map(card),
+            ])}
+        {!list.length ? (
+          <div className="col-span-full">
+            <EmptyState icon="search" title="No agent matches." />
+          </div>
+        ) : null}
       </div>
     </>
   );
@@ -400,9 +466,10 @@ function Athena({ lib, overrides: ov, runsOn }: { lib: LibraryIndex; overrides: 
 function Hermes({ lib, data }: { lib: LibraryIndex; data: AppState }) {
   if (!lib.hermes.length)
     return (
-      <Empty>
-        {data.engines.hermes.installed ? 'No Hermes profiles found.' : 'Hermes is not installed on this PC.'}
-      </Empty>
+      <EmptyState
+        icon="bot"
+        title={data.engines.hermes.installed ? 'No Hermes profiles found.' : 'Hermes is not installed on this PC.'}
+      />
     );
   const have = new Set(data.agents.filter((a) => a.engine === 'hermes').map((a) => a.hermesProfile || 'default'));
   return (
@@ -482,7 +549,7 @@ function Claude({ lib }: { lib: LibraryIndex }) {
           ))}
         </div>
       ) : (
-        <Empty>No Claude Code subagents found.</Empty>
+        <EmptyState icon="terminal" title="No Claude Code subagents found." />
       )}
     </>
   );
@@ -584,7 +651,7 @@ function Presets({ presets, reload }: { presets: PresetListing[]; reload: () => 
         Save any agent or team as a preset (its panel on the Station, or right-click it). Presets work in every project:
         each use makes fresh copies here.
       </p>
-      {!presets.length ? <p className="empty py-12">No presets yet.</p> : null}
+      {!presets.length ? <EmptyState icon="bookmark-plus" title="No presets yet." /> : null}
       {teamsP.length ? (
         <>
           <h2 className="section mt-2">{`Teams (${teamsP.length})`}</h2>

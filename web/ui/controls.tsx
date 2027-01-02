@@ -260,10 +260,10 @@ export function Section({
       className={`settings-section grid grid-cols-[minmax(0,15rem)_minmax(0,1fr)] items-start gap-x-12 gap-y-4 max-lg:grid-cols-1 ${className}`.trim()}
     >
       {/* (the title follows the scroll, under the sticky top bar, so a long panel keeps it in view) */}
-      <div className="min-w-0 lg:sticky lg:top-18 lg:pt-1">
+      <div className="min-w-0 lg:sticky lg:top-[84px] lg:pt-1">
         <h2
           id={titleId}
-          className={`m-0 text-[15px] leading-snug font-semibold tracking-tight text-ink ${headingClassName}`.trim()}
+          className={`m-0 font-brand text-[17px] leading-snug font-semibold tracking-[0.01em] text-ink ${headingClassName}`.trim()}
         >
           {title}
         </h2>
@@ -448,7 +448,7 @@ export function SearchBox({
       {value ? (
         <button
           type="button"
-          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-[5px] border-0 bg-transparent p-0 text-[11px] text-faint hover:bg-panel-2 hover:text-ink"
+          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent p-0 text-[11px] text-faint hover:bg-panel-2 hover:text-ink"
           aria-label="Clear the search"
           title="Clear"
           onClick={() => onChange('')}

@@ -8,14 +8,15 @@
   color: var(--color-dim);
 }
 h2.section {
-  font: 600 15px/1.3 var(--font-sans);
-  letter-spacing: -0.01em;
+  font: 600 17px/1.3 var(--font-brand);
+  letter-spacing: 0.01em;
   margin: 0 0 16px;
   display: flex;
   align-items: center;
   gap: 10px;
 }
 h2.section .label {
+  font-family: var(--font-sans);
   font-weight: 400;
 }
 .lede {
@@ -53,8 +54,8 @@ h2.section .label {
    web/ui/classes.ts, which Button/IconButton/Chip/Pill/Badge (web/ui/marks.tsx) and the plain-DOM
    factories (web/ui/dom.ts) build. The names stay on the elements as markers, styled by nothing here. */
 /* What is still plain DOM and still raised shares this: the model picker's chip, a sent attachment,
-   the chat windows' pills and the launcher. */
-:is(.model-chip, .model-latest, .pill-shadow, .cw-pill, .dock-launcher) {
+   the chat windows' buttons at the foot of the page and the launcher. */
+:is(.model-chip, .pill-shadow, .cw-pill, .dock-launcher) {
   box-shadow: var(--shadow-raised);
 }
 /* Composer model controls are flat, not pills. */
@@ -91,9 +92,9 @@ div.field > span:first-child {
   width: fit-content;
   max-width: 100%;
   padding: 3px;
-  background: light-dark(rgb(20 22 40 / 0.035), rgb(255 255 255 / 0.035));
+  background: light-dark(rgb(18 42 66 / 0.06), rgb(243 238 228 / 0.04));
   border: 1px solid var(--color-line);
-  border-radius: calc(var(--radius-ctl) + 3px);
+  border-radius: var(--radius-box);
 }
 .seg button {
   position: relative;
@@ -128,7 +129,7 @@ div.field > span:first-child {
   box-shadow:
     inset 0 1px 0 var(--glass-spec),
     0 0 0 1px var(--color-line-2),
-    0 1px 2px light-dark(rgb(20 22 40 / 0.08), transparent);
+    0 1px 2px light-dark(rgb(18 42 66 / 0.08), transparent);
 }
 .seg button:not(.on):not([data-checked]):not([data-pressed]):not(:disabled):hover {
   color: var(--color-ink);
@@ -227,7 +228,7 @@ div.field > span:first-child {
 .st-badge.lg .craft-icon {
   width: 24px;
   height: 24px;
-  border-radius: 5px;
+  border-radius: var(--radius-ctl);
 }
 .st-badge .app-icon {
   width: 12px;
@@ -248,14 +249,14 @@ div.field > span:first-child {
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--radius-ctl);
   color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
 }
 
 /* ---------- panels, cards, lists ---------- */
 .panel {
-  background: var(--color-panel);
+  background-color: var(--color-panel);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-box);
   padding: 24px;
@@ -273,8 +274,8 @@ div.field > span:first-child {
 }
 .panel-head h2 {
   margin: 0;
-  font: 600 15px/1.3 var(--font-sans);
-  letter-spacing: -0.01em;
+  font: 600 16px/1.3 var(--font-brand);
+  letter-spacing: 0.01em;
 }
 .panel-head .actions {
   margin-left: auto;
@@ -289,7 +290,7 @@ div.field > span:first-child {
   gap: 16px;
 }
 .card {
-  background: var(--color-panel);
+  background-color: var(--color-panel);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-box);
   padding: 20px;
@@ -366,13 +367,13 @@ a.card.clickable {
   overflow: hidden;
   background: var(--color-panel-2);
   border: 1px solid var(--color-line);
-  border-radius: 11px;
+  border-radius: var(--radius-box);
 }
 .avatar.lg {
   width: 56px;
   height: 56px;
   font-size: 28px;
-  border-radius: 14px;
+  border-radius: var(--radius-box);
 }
 .avatar::after {
   content: '';
@@ -504,9 +505,9 @@ a.card.clickable {
   max-width: 280px;
   max-height: 480px;
   overflow-y: auto;
-  padding: 4px;
+  padding: 6px 4px 4px;
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-ctl);
   animation: var(--animate-menu);
 }
 /* the dropdown (Base UI) goes in and out by transitions instead: Base UI keeps it on screen until its ending style is
@@ -537,6 +538,10 @@ a.card.clickable {
 .st-menu.dd[data-ending-style] {
   transition-duration: 0.1s;
 }
+/* opened by a right-click or a key, the menu takes the focus itself: a ring round all of it marks nothing */
+.st-menu:focus-visible {
+  outline: none;
+}
 .st-menu-head {
   padding: 6px 8px 4px;
   font: 500 12px var(--font-sans);
@@ -553,7 +558,7 @@ a.card.clickable {
   text-align: left;
   padding: 6px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-ctl);
   background: none;
   color: var(--color-ink);
   font-size: 13.5px;
@@ -570,7 +575,7 @@ a.card.clickable {
 .st-menu-item:hover,
 .st-menu-item[data-highlighted],
 .st-menu-item:focus-visible {
-  background: light-dark(rgb(20 22 40 / 0.06), rgb(255 255 255 / 0.09));
+  background: light-dark(rgb(18 42 66 / 0.08), rgb(232 210 160 / 0.13));
   color: var(--color-ink);
   outline: none;
 }
@@ -642,8 +647,8 @@ a.card.clickable {
   font: 500 11px var(--font-sans);
   color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  border-radius: 999px;
-  padding: 1px 8px;
+  border-radius: 2px;
+  padding: 1px 6px;
   margin-left: 6px;
 }
 
@@ -656,7 +661,7 @@ a.card.clickable {
   z-index: 10;
   max-height: 240px;
   overflow-y: auto;
-  padding: 6px;
+  padding: 7px 5px 5px;
   border-radius: var(--radius-box);
   animation: fade 0.12s;
 }
@@ -668,7 +673,7 @@ a.card.clickable {
   padding: 7px 10px;
   background: none;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-ctl);
   color: var(--color-ink);
   text-align: left;
   cursor: pointer;
@@ -678,7 +683,7 @@ a.card.clickable {
   width: 24px;
   height: 24px;
   font-size: 13px;
-  border-radius: 7px;
+  border-radius: var(--radius-ctl);
 }
 .tc-sopt .hint {
   white-space: nowrap;
@@ -687,7 +692,7 @@ a.card.clickable {
 }
 .tc-sopt.on,
 .tc-sopt:hover {
-  background: var(--color-panel-2);
+  background: light-dark(rgb(18 42 66 / 0.08), rgb(232 210 160 / 0.13));
   color: var(--color-ink);
 }
 .tc-act {
@@ -696,7 +701,7 @@ a.card.clickable {
   color: var(--color-icon);
   cursor: pointer;
   padding: 3px;
-  border-radius: 5px;
+  border-radius: var(--radius-ctl);
   display: inline-grid;
   place-items: center;
 }
@@ -786,6 +791,7 @@ a.card.clickable {
   margin: 0.8em 0 1em;
 }
 :where(.md) :where(table) {
+  background: var(--color-panel);
   border-collapse: collapse;
   font-size: 0.93em;
   line-height: 1.5;
@@ -877,12 +883,20 @@ a.card.clickable {
   align-self: flex-end;
   max-width: 720px;
   width: auto;
-  padding: 12px 16px;
+  padding: 13px 16px 11px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: var(--color-panel-2);
-  border: 1px solid var(--color-line);
-  border-radius: 14px;
+}
+/* what you wrote, in every chat: a tablet of the wall's own stone, with a gold line cut under its top edge. Answers have
+   no slab, so the two are told apart at a glance. */
+.msg.user,
+.tablet {
+  background: linear-gradient(var(--tablet-line), var(--tablet-line)) 0 3px / 100% 1px no-repeat var(--tablet);
+  --tablet: light-dark(#ffffff, #0d0c09);
+  --tablet-line: color-mix(in srgb, var(--color-gilt) 45%, transparent);
+  border: 1px solid light-dark(var(--color-line-2), color-mix(in srgb, var(--color-gilt) 30%, #000));
+  border-radius: var(--radius-box);
+  box-shadow: var(--shadow-card);
 }
 .msg.user .from {
   font: 500 12px var(--font-sans);
@@ -893,7 +907,7 @@ a.card.clickable {
   color: var(--color-red);
   border: 1px solid color-mix(in srgb, var(--color-red) 30%, var(--color-line));
   border-radius: var(--radius-box);
-  background: color-mix(in srgb, var(--color-red) 5%, transparent);
+  background: color-mix(in srgb, var(--color-red) 4%, var(--color-panel));
   padding: 10px 14px;
   white-space: pre-wrap;
   font-size: 13.5px;
@@ -986,7 +1000,7 @@ a.card.clickable {
 .tool.small {
   font-size: 12px;
   max-width: 100%;
-  border-radius: 9px;
+  border-radius: var(--radius-ctl);
 }
 .tool.small summary {
   padding: 6px 11px;
@@ -1010,7 +1024,7 @@ a.card.clickable {
   max-width: 320px;
   max-height: 320px;
   border: 1px solid var(--color-line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   cursor: zoom-in;
   display: block;
 }
@@ -1083,13 +1097,13 @@ a.card.clickable {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  border-radius: 9px;
+  border-radius: var(--radius-ctl);
   padding: 5px 8px 5px 11px;
   min-width: 0;
 }
 .queued-msg {
   color: var(--color-dim);
-  background: var(--color-panel-2);
+  background: var(--color-panel);
   border: 1px dashed var(--color-line-2);
 }
 .cmd-chip {
@@ -1142,7 +1156,7 @@ a.card.clickable {
   padding: 5px 8px;
   overflow: hidden;
   border: 1px solid var(--color-line-2);
-  border-radius: 9px;
+  border-radius: var(--radius-ctl);
   background: var(--color-panel);
   color: var(--color-ink);
   font-size: 12.5px;
@@ -1179,7 +1193,7 @@ a.att-chip.sent:hover {
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-ctl);
   background: none;
   color: var(--color-dim);
   cursor: pointer;
@@ -1206,6 +1220,14 @@ details.compaction > summary {
   font: 12px var(--font-sans);
   color: var(--color-accent-dim);
 }
+/* (a line either side: it is a break in the history, not something said) */
+details.compaction > summary::before,
+details.compaction > summary::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-line-2);
+}
 details.compaction > summary::-webkit-details-marker {
   display: none;
 }
@@ -1228,12 +1250,38 @@ details.compaction .hint.warn {
   opacity: 0.9;
 }
 
+/* a Rich answer's own pieces (web/chat/rich.tsx sets its colours, type and corners): what those don't reach. Tables and
+   fields are white stone, tags small plaques, and its buttons blocks like the app's. */
+.oc-rich :is(.openui-table-container, .openui-input, .openui-textarea, .openui-select-trigger) {
+  background-color: var(--color-panel);
+}
+.oc-rich .openui-tag {
+  border-radius: 2px;
+}
+.oc-rich .openui-button-base-primary {
+  box-shadow: var(--shadow-painted);
+}
+.oc-rich .openui-button-base-secondary {
+  background-color: var(--color-ghost);
+  box-shadow: var(--shadow-raised);
+}
+
 /* ---------- asking you: approvals and questions ---------- */
+/* a block of white stone under a painted band, in the colour of what waits; a thin line of the same paint below it */
+.approval,
+.question.in-chat,
+.question.waiting {
+  border: 1px solid color-mix(in srgb, var(--color-amber) 34%, var(--color-line-2));
+  background:
+    linear-gradient(var(--band), var(--band)) 0 3px / 100% 1px no-repeat,
+    var(--color-panel);
+  /* (amber as paint: the text's own is too brown to lay on in a band) */
+  --band: light-dark(#cf8a1f, var(--color-amber));
+  box-shadow: var(--shadow-card);
+}
 .approval {
-  border: 1px solid color-mix(in srgb, var(--color-amber) 40%, var(--color-line));
   border-radius: var(--radius-box);
-  background: color-mix(in srgb, var(--color-amber) 5%, var(--color-bg));
-  padding: 18px;
+  padding: 22px 18px 18px;
 }
 .approval .t {
   font-weight: 600;
@@ -1251,14 +1299,9 @@ details.compaction .hint.warn {
   flex-direction: column;
   gap: 12px;
 }
-.question.waiting {
-  border-color: color-mix(in srgb, var(--color-amber) 40%, var(--color-line));
-}
 .question.in-chat {
-  border: 1px solid color-mix(in srgb, var(--color-amber) 40%, var(--color-line));
   border-radius: var(--radius-box);
-  background: color-mix(in srgb, var(--color-amber) 5%, var(--color-bg));
-  padding: 16px;
+  padding: 20px 16px 16px;
 }
 .question p {
   margin: 0;
@@ -1278,16 +1321,16 @@ details.compaction .hint.warn {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 24px;
+  padding: 92px 30px 40px;
   backdrop-filter: none;
   animation: var(--animate-fade);
 }
 .modal {
   width: min(880px, 100%);
-  max-height: calc(var(--spacing-window) - 48px);
+  max-height: calc(var(--spacing-window) - 132px);
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: var(--radius-box);
   animation: var(--animate-pop);
 }
 /* the way out (a dialog opened with exit: true), the opening backwards */
@@ -1323,8 +1366,10 @@ details.compaction .hint.warn {
 }
 .modal-head h2 {
   margin: 0;
-  font-size: 17px;
+  font-family: var(--font-brand);
+  font-size: 18px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   flex: 1;
 }
 .modal-body {
@@ -1348,7 +1393,11 @@ details.compaction .hint.warn {
 /* on a phone the window takes nearly the whole width, and its buttons fill their rows */
 @media (max-width: 700px) {
   .modal-back {
-    padding: 12px;
+    padding: 52px 16px 24px;
+  }
+  .modal {
+    --gable: 30px;
+    max-height: calc(var(--spacing-window) - 76px);
   }
   .modal-head {
     padding: 14px 16px;
@@ -1401,22 +1450,17 @@ details.compaction .hint.warn {
    tiles, fields and buttons become soft see-through plates, and the surface itself blurs what is behind it.
    Light: milky white. Dark: true OLED black. */
 :root {
-  --glass-base: light-dark(rgb(255 255 255 / 0.56), rgb(0 0 0 / 0.64));
-  --glass-sheen: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.1));
-  --glass-edge: light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.12));
-  --glass-spec: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.08));
+  --glass-base: light-dark(rgb(249 251 253 / 0.94), rgb(0 0 0 / 0.86));
+  /* the gold line cut under the top edge of what floats: menus, suggestions, messages in the corner */
+  --gold-line: color-mix(in srgb, var(--color-gilt) 58%, transparent);
+  --glass-sheen: light-dark(rgb(255 255 255 / 0.75), rgb(214 179 106 / 0.05));
+  --glass-edge: light-dark(#a9b8c5, rgb(214 179 106 / 0.34));
+  --glass-spec: light-dark(rgb(255 255 255 / 0.95), rgb(243 238 228 / 0.08));
 }
 .glass-plate {
-  background: var(--color-panel);
+  background-color: var(--color-panel);
   border: 1px solid var(--color-line);
-  box-shadow: inset 0 1px 0 var(--glass-spec);
-}
-body:not(.station-mode) #view .glass-plate {
-  background-image: linear-gradient(
-    155deg,
-    light-dark(transparent, color-mix(in srgb, var(--glass-spec) 45%, transparent)),
-    transparent 55%
-  );
+  box-shadow: var(--shadow-card);
 }
 .st-panel,
 .st-menu,
@@ -1424,16 +1468,12 @@ body:not(.station-mode) #view .glass-plate {
 .modal,
 .dock,
 .glass:not(.modal-back) {
-  --color-bg: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.045));
-  --color-panel: light-dark(rgb(255 255 255 / 0.44), rgb(255 255 255 / 0.05));
-  --color-panel-2: light-dark(rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.1));
-  --color-raise: light-dark(rgb(255 255 255 / 0.92), rgb(255 255 255 / 0.14));
-  --color-line: light-dark(rgb(20 22 40 / 0.08), rgb(255 255 255 / 0.09));
-  --color-line-2: light-dark(rgb(20 22 40 / 0.15), rgb(255 255 255 / 0.18));
-  --color-ink: light-dark(#14151a, #f6f7f9);
-  --color-dim: light-dark(#4d4e59, rgb(255 255 255 / 0.68));
-  --color-faint: light-dark(#6a6b77, rgb(255 255 255 / 0.46));
-  --color-icon: light-dark(#73747f, rgb(255 255 255 / 0.54));
+  --color-bg: light-dark(#ffffff, rgb(243 238 228 / 0.045));
+  --color-panel: light-dark(rgb(255 255 255 / 0.8), rgb(243 238 228 / 0.05));
+  --color-panel-2: light-dark(rgb(214 225 234 / 0.6), rgb(243 238 228 / 0.1));
+  --color-raise: light-dark(#ffffff, rgb(243 238 228 / 0.14));
+  --color-line: light-dark(rgb(18 42 66 / 0.13), rgb(232 210 160 / 0.13));
+  --color-line-2: light-dark(rgb(18 42 66 / 0.24), rgb(232 210 160 / 0.26));
   border: 1px solid var(--glass-edge);
   background: linear-gradient(155deg, var(--glass-sheen) 0%, transparent 38%), var(--glass-base);
   -webkit-backdrop-filter: blur(32px) saturate(170%);
@@ -1441,11 +1481,25 @@ body:not(.station-mode) #view .glass-plate {
 }
 .st-panel {
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--radius-box);
   box-shadow:
     inset 0 1px 0 var(--glass-spec),
-    0 0 0 1px light-dark(rgb(20 22 40 / 0.06), rgb(0 0 0 / 0.7)),
-    0 40px 90px -24px light-dark(rgb(20 22 40 / 0.32), rgb(0 0 0 / 0.95));
+    0 0 0 1px light-dark(rgb(18 42 66 / 0.06), rgb(0 0 0 / 0.7)),
+    0 40px 90px -24px light-dark(rgb(18 42 66 / 0.32), rgb(0 0 0 / 0.95));
+}
+/* what stands on its own over the page (the Station's panel, the Brain chat, the chat windows, Needs you) has a cornice: the same row
+   of teeth as a dialog's */
+.st-panel::before,
+.dock::before,
+.cw::before,
+#drawer::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 5px;
+  pointer-events: none;
+  opacity: 0.55;
+  background: repeating-linear-gradient(90deg, var(--stone-edge) 0 5px, transparent 5px 9px);
 }
 /* the Brain chat: a gentler sheen (it is a big, mostly quiet surface), and the panel's shadow */
 .dock,
@@ -1453,12 +1507,19 @@ body:not(.station-mode) #view .glass-plate {
   --glass-sheen: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.045));
   box-shadow:
     inset 0 1px 0 var(--glass-spec),
-    0 0 0 1px light-dark(rgb(20 22 40 / 0.06), rgb(0 0 0 / 0.7)),
-    0 40px 90px -24px light-dark(rgb(20 22 40 / 0.32), rgb(0 0 0 / 0.95));
+    0 0 0 1px light-dark(rgb(18 42 66 / 0.06), rgb(0 0 0 / 0.7)),
+    0 40px 90px -24px light-dark(rgb(18 42 66 / 0.32), rgb(0 0 0 / 0.95));
 }
-/* a menu keeps its own radius and its scrolling (above); only its surface and shadow are glass */
-.tc-suggest {
-  background: light-dark(rgb(250 250 252 / 0.98), rgb(6 6 8 / 0.98));
+/* a menu keeps its own radius and its scrolling (above). It is a thin polished slab: solid, so what it covers
+   doesn't show between its rows, with a gold line under its top edge. */
+.st-menu,
+.tc-suggest,
+.toast.glass {
+  background:
+    linear-gradient(var(--gold-line), var(--gold-line)) 0 2px / 100% 1px no-repeat,
+    light-dark(#fdfeff, #070604);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .tc-sopt > .avatar {
   flex: none;
@@ -1471,14 +1532,14 @@ body:not(.station-mode) #view .glass-plate {
 .tc-suggest {
   box-shadow:
     inset 0 1px 0 var(--glass-spec),
-    0 0 0 1px light-dark(rgb(20 22 40 / 0.06), rgb(0 0 0 / 0.7)),
-    0 24px 60px -18px light-dark(rgb(20 22 40 / 0.3), rgb(0 0 0 / 0.9));
+    0 0 0 1px light-dark(rgb(18 42 66 / 0.06), rgb(0 0 0 / 0.7)),
+    0 24px 60px -18px light-dark(rgb(18 42 66 / 0.3), rgb(0 0 0 / 0.9));
 }
 .modal {
   box-shadow:
     inset 0 1px 0 var(--glass-spec),
-    0 0 0 1px light-dark(rgb(20 22 40 / 0.06), rgb(0 0 0 / 0.7)),
-    0 40px 90px -24px light-dark(rgb(20 22 40 / 0.32), rgb(0 0 0 / 0.95));
+    0 0 0 1px light-dark(rgb(18 42 66 / 0.06), rgb(0 0 0 / 0.7)),
+    0 40px 90px -24px light-dark(rgb(18 42 66 / 0.32), rgb(0 0 0 / 0.95));
 }
 /* no blur available, or asked not to see through things: a plain, nearly opaque sheet */
 @supports not (backdrop-filter: blur(1px)) {
@@ -1488,7 +1549,7 @@ body:not(.station-mode) #view .glass-plate {
   .modal,
   .dock,
   .glass:not(.modal-back) {
-    background: light-dark(rgb(250 250 252 / 0.97), rgb(6 6 8 / 0.98));
+    background: light-dark(rgb(248 250 252 / 0.97), rgb(5 4 2 / 0.98));
   }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -1500,7 +1561,7 @@ body:not(.station-mode) #view .glass-plate {
   .glass:not(.modal-back) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: light-dark(#fafafc, #060608);
+    background: light-dark(#f8fafc, #050402);
   }
 }
 /* buttons and fields keep the page's own shape; only their fill is glass */
@@ -1508,8 +1569,10 @@ body:not(.station-mode) #view .glass-plate {
 :is(.st-panel, .modal) :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):not(:focus) {
   box-shadow: inset 0 1px 0 var(--glass-spec);
 }
-/* A gentler sheen keeps the dialog header quiet. */
+/* A gentler sheen keeps the dialog header quiet, and the stone is nearly solid: what dims the page behind it would
+   turn it grey. */
 .modal {
+  --glass-base: light-dark(rgb(250 252 253 / 0.985), rgb(0 0 0 / 0.9));
   --glass-sheen: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.045));
 }
 /* a checkbox drawn by us (the browser's own is a stock blue square) */
@@ -1524,7 +1587,7 @@ input[type='checkbox'] {
   margin: 0 2px 0 0;
   cursor: pointer;
   border: 1px solid var(--color-line-2);
-  border-radius: 5px;
+  border-radius: var(--radius-ctl);
   background: var(--color-panel);
   box-shadow: inset 0 1px 0 var(--glass-spec);
   transition:
@@ -1553,7 +1616,7 @@ input[type='checkbox']:checked::after {
 .st-panel .list-row {
   padding: 10px 12px;
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-ctl);
   background: var(--color-panel);
   box-shadow: inset 0 1px 0 var(--glass-spec);
   transition:
@@ -1567,17 +1630,34 @@ input[type='checkbox']:checked::after {
   background: var(--color-panel-2);
   border-color: var(--color-line-2);
 }
-/* the Brain chat's composer (web/dock.tsx): one glass field, the text on top and its controls in a row under it */
+/* the message box of every chat: one block with the text on top and its controls in a row under it. It stands on a step,
+   like an altar, and the line under its top edge turns gold while you write (it is the box's only sign of focus). */
 .dock-composer {
   border: 1px solid var(--color-line-2);
-  border-radius: 12px;
-  background: var(--color-panel);
-  box-shadow: inset 0 1px 0 var(--glass-spec);
+  border-radius: var(--radius-box) var(--radius-box) 1px 1px;
+  background: linear-gradient(var(--fillet), var(--fillet)) 0 3px / 100% 1px no-repeat
+    light-dark(#ffffff, var(--color-panel));
+  --fillet: var(--color-line);
+}
+.dock-composer:focus-within {
+  --fillet: color-mix(in srgb, var(--color-gilt) 80%, transparent);
+}
+.dock-composer::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: -7px;
+  right: -7px;
+  height: 7px;
+  pointer-events: none;
+  border: 1px solid light-dark(#b9c5cf, #4a4130);
+  border-radius: 1px;
+  background: linear-gradient(var(--stone), var(--stone-shade));
 }
 /* no ring when the box has focus (the cursor is enough; it is the only thing you can type in here) */
 .dock-composer .dock-input {
   border: 0;
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--radius-box) var(--radius-box) 0 0;
   background: transparent;
   box-shadow: none;
   outline: none;
@@ -1617,7 +1697,7 @@ input[type='checkbox']:checked::after {
   text-align: left;
   cursor: pointer;
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-ctl);
   background: var(--color-panel);
   box-shadow: inset 0 1px 0 var(--glass-spec);
   color: var(--color-dim);

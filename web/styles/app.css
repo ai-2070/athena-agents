@@ -1,5 +1,7 @@
-/* Athena Agents: quiet white surfaces, hairline borders, one calm accent, Geist. Dark when the system is dark
-   (the overrides are in base.css). Built by scripts/build-web.ts into public/dist/app.css.
+/* Athena Agents: the page is one building. Light is painted marble at noon, dark is black-gloss pottery with incised
+   lines (true #000); Cinzel is carved into headings, Geist does the work. Dark when the system is dark (the overrides
+   are in base.css); the columns, friezes and pediments are in pantheon.css. Built by scripts/build-web.ts into
+   public/dist/app.css.
    Layers, lowest first: Tailwind's theme and reset with our element styles (base.css), the chats' OpenUI
    stylesheet (added by the build), the shared pieces (components.css), then utilities, which win over
    everything. */
@@ -11,6 +13,8 @@
 
 @import './base.css' layer(base);
 @import './components.css' layer(components);
+@import './pantheon.css' layer(components);
+@import './pantheon-pages.css' layer(components);
 
 /* static: every token is written out, since look.ts and inline styles use them too.
    These are the light values; base.css swaps them when the system is dark. */
@@ -19,24 +23,30 @@
   --color-white: #fff;
   --color-black: #000;
   /* surfaces, from the page outward: page, sidebar, map floor, cards and fields' resting colour, hover, lifted */
-  --color-bg: #ffffff;
-  --color-side: #f8f8fa;
-  --color-floor: #f3f3f6;
-  --color-panel: #fcfcfd;
-  --color-panel-2: #f3f3f6;
+  --color-bg: #f4f7f9;
+  --color-side: #eef2f5;
+  --color-floor: #eef2f5;
+  --color-panel: #ffffff;
+  --color-panel-2: #e9eef2;
   --color-raise: #ffffff;
-  /* a ghost control's fill: a hint of ink on white, a hint of white on black */
-  --color-ghost: light-dark(rgb(20 22 40 / 0.03), rgb(255 255 255 / 0.04));
-  --color-ghost-hover: light-dark(rgb(20 22 40 / 0.06), rgb(255 255 255 / 0.09));
+  /* a ghost control's fill: a dressed block of the same stone, a hint of white on black */
+  --color-ghost: light-dark(rgb(255 255 255 / 0.86), rgb(243 238 228 / 0.045));
+  --color-ghost-hover: light-dark(#ffffff, rgb(243 238 228 / 0.1));
   /* hairlines: between things, and around fields and buttons */
-  --color-line: #ebebef;
-  --color-line-2: #dcdce3;
+  --color-line: #d9e0e6;
+  --color-line-2: #b9c5cf;
   /* text: main, secondary, hints */
-  --color-ink: #1a1a1f;
-  --color-dim: #5b5b66;
-  --color-faint: #6b6b76;
+  --color-ink: #16202b;
+  --color-dim: #465463;
+  --color-faint: #5b6977;
   /* line icons (nav, icon buttons, menus): a step softer than the text beside them */
-  --color-icon: #71727e;
+  --color-icon: #566574;
+  /* the temple's paint, which no setting changes: triglyphs (Egyptian blue), the band under them (red ochre), gilding,
+     and the leaves of a wreath. In the dark they are the vase painter's: gold, clay, gold, olive */
+  --color-glyph: #1f5fae;
+  --color-taenia: #b8432a;
+  --color-gilt: #a97a1c;
+  --color-laurel: #447048;
   /* the accent: look.ts swaps these four for the colour picked in Settings > Appearance */
   --color-accent: #18688e;
   --color-accent-hover: #125574;
@@ -45,12 +55,12 @@
   --color-amber: #9c5a08;
   /* "on" status: stays green whatever accent colour is picked */
   --color-ok: #177a48;
-  --color-ice: #1f74a8;
+  --color-ice: #1b6a9b;
   --color-red: #c52a39;
   /* see-through panels over the map, and what dims the page behind a dialog */
-  --color-glass: rgb(255 255 255 / 0.8);
-  --color-glass-strong: rgb(255 255 255 / 0.94);
-  --color-scrim: rgb(20 22 34 / 0.34);
+  --color-glass: rgb(252 253 254 / 0.84);
+  --color-glass-strong: rgb(252 253 254 / 0.95);
+  --color-scrim: rgb(18 42 66 / 0.42);
 
   --font-brand: 'Cinzel', Georgia, 'Times New Roman', serif;
   --font-sans: 'Geist', 'Segoe UI', system-ui, sans-serif;
@@ -61,19 +71,28 @@
   /* semibold is the heaviest the page uses: bold type reads loud on white */
   --font-weight-bold: 600;
 
-  /* rounded-ctl: buttons, inputs, chips. rounded-box: panels, cards, dialogs */
-  --radius-ctl: 7px;
-  --radius-box: 12px;
-  --shadow-pop: 0 18px 44px -10px rgb(20 22 40 / 0.2), 0 4px 14px rgb(20 22 40 / 0.08), 0 0 0 1px rgb(20 22 40 / 0.05);
-  --shadow-card: 0 1px 2px rgb(20 22 40 / 0.04);
-  /* what buttons, chips, pills and badges lift off the page with: a lit top edge, a shaded bottom, two casts */
+  /* cut stone: rounded-ctl: buttons, inputs, chips. rounded-box: panels, cards, dialogs */
+  --radius-ctl: 3px;
+  --radius-box: 4px;
+  /* light falls from the upper left, so every shadow leans a little to the right */
+  --shadow-pop:
+    2px 18px 44px -12px rgb(18 42 66 / 0.3), 1px 4px 14px rgb(18 42 66 / 0.1), 0 0 0 1px rgb(18 42 66 / 0.07);
+  --shadow-card: 1px 2px 3px rgb(18 42 66 / 0.06);
+  /* what buttons, chips, pills and badges lift off the page with: a dressed block, lit on top and bevelled at the foot */
   --shadow-raised:
-    inset 0 1px 0 var(--glass-spec), inset 0 -1px 0 light-dark(rgb(20 22 40 / 0.04), rgb(0 0 0 / 0.18)),
-    0 1px 2px light-dark(rgb(20 22 40 / 0.12), rgb(0 0 0 / 0.3)),
-    0 3px 6px -3px light-dark(rgb(20 22 40 / 0.12), rgb(0 0 0 / 0.35));
-  --shadow-lift: 0 8px 24px -8px rgb(20 22 40 / 0.14), 0 1px 3px rgb(20 22 40 / 0.06);
+    inset 0 1px 0 var(--glass-spec), inset 0 -2px 0 light-dark(rgb(18 42 66 / 0.07), rgb(0 0 0 / 0.3)),
+    1px 1px 2px light-dark(rgb(18 42 66 / 0.1), rgb(0 0 0 / 0.3));
+  /* a painted block: a fine line cut just inside its edge */
+  --shadow-painted:
+    inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.34)), inset 0 -3px 0 rgb(0 0 0 / 0.1),
+    1px 1px 2px light-dark(rgb(18 42 66 / 0.24), rgb(0 0 0 / 0.3));
+  /* the same block pressed in */
+  --shadow-pressed: inset 0 2px 3px light-dark(rgb(18 42 66 / 0.18), rgb(0 0 0 / 0.5));
+  --shadow-lift: 3px 10px 26px -10px rgb(18 42 66 / 0.24), 1px 2px 4px rgb(18 42 66 / 0.07);
   --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
   --spacing-nav: 248px;
+  /* the top bar with its frieze: pages that fill the window leave this much out */
+  --spacing-topbar: 68px;
   /* what a page leaves empty at its foot so it scrolls clear of the floating "Ask the Brain" button (pb-dock);
      pages that add their own sticky or full-height parts use it too */
   --spacing-dock: 5rem;
@@ -100,6 +119,7 @@
   --animate-rise-in: rise-in 0.28s var(--ease-soft);
   --animate-cw-pop: cw-pop 0.26s var(--ease-soft);
   --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-raise: raise 0.5s var(--ease-soft) backwards;
 }
 
 /* keyframes, for animate-* above or animate-[name_0.2s_ease-out] */
@@ -208,6 +228,17 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+/* a column or a pediment set in place: it comes up from its foot */
+@keyframes raise {
+  from {
+    opacity: 0;
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
   }
 }
 @keyframes flash-find {

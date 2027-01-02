@@ -1,0 +1,83 @@
+/* The building's pieces that belong to one page each: an agent's picture in a metope, the inlaid strip over the agents,
+   the library's shelf, and the automation builder's paving, blocks and clamps. Imported into the components layer by
+   app.css, after pantheon.css. */
+
+/* ---------- an agent's picture stands in a metope ---------- */
+/* the square panel between two triglyphs: its ground painted in the agent's colour, a fine frame around it */
+.metope .avatar {
+  --ground: var(--agent-color, var(--color-accent));
+  margin: 3px;
+  border-color: color-mix(in srgb, var(--ground) 45%, var(--stone-edge));
+  border-radius: 2px;
+  outline: 1px solid light-dark(var(--color-line-2), color-mix(in srgb, var(--stone-edge) 60%, transparent));
+  outline-offset: 2px;
+  background: light-dark(color-mix(in srgb, var(--ground) 14%, #fff), color-mix(in srgb, var(--ground) 20%, #000));
+}
+
+/* ---------- a strip of inlaid marble ---------- */
+/* a channel cut in the block, set with coloured stones: one for each agent (--pieces), lighter and darker in turn */
+.inlay {
+  padding: 3px;
+  border: 1px solid var(--color-line-2);
+  border-radius: 2px;
+  background: light-dark(#dbe4ec, #000000);
+  box-shadow: inset 1px 2px 3px light-dark(rgb(18 42 66 / 0.18), transparent);
+}
+.inlay > * {
+  --piece: calc(100% / var(--pieces, 1));
+  background-image:
+    linear-gradient(90deg, light-dark(rgb(255 255 255 / 0.85), #000000) 1px, transparent 1px),
+    linear-gradient(90deg, light-dark(rgb(255 255 255 / 0.16), rgb(0 0 0 / 0.22)) 50%, transparent 50%),
+    linear-gradient(rgb(255 255 255 / 0.22), transparent 1px calc(100% - 1px), rgb(0 0 0 / 0.16));
+  background-size:
+    var(--piece) 100%,
+    calc(var(--piece) * 2) 100%,
+    100% 100%;
+}
+
+/* ---------- the library's shelf ---------- */
+/* a board with a lit top and a drawn edge; its teeth (.dentils) hang under it */
+.shelf-board {
+  height: 6px;
+  border-block: 1px solid color-mix(in srgb, var(--stone-edge) 80%, transparent);
+  background: linear-gradient(var(--stone), var(--stone-shade));
+}
+
+/* ---------- a cornice that stays in view ---------- */
+/* the agent's own bar, which sticks under the top bar: a slab with a row of teeth under it */
+.cornice {
+  border-bottom: 1px solid color-mix(in srgb, var(--stone-edge) 70%, transparent);
+  background: light-dark(#ffffff, #000000);
+  box-shadow: 0 9px 14px -9px light-dark(rgb(18 42 66 / 0.24), transparent);
+}
+.cornice::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 5px;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--stone-edge) 0 5px, transparent 5px 9px);
+  opacity: 0.45;
+}
+
+/* ---------- the automation builder ---------- */
+/* the floor the steps lie on is paved, its joints drawn */
+.paving {
+  --joint: light-dark(var(--color-line), color-mix(in srgb, var(--color-line) 72%, #000));
+  background-image:
+    linear-gradient(90deg, var(--joint) 1px, transparent 1px), linear-gradient(var(--joint) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+/* a step is a block of masonry: a margin cut around its face, a bevel at its foot */
+.ashlar {
+  box-shadow:
+    inset 0 0 0 3px var(--color-panel),
+    inset 0 0 0 4px light-dark(var(--color-line), rgb(214 179 106 / 0.2)),
+    1px 3px 6px -1px light-dark(rgb(18 42 66 / 0.18), rgb(0 0 0 / 0.6));
+}
+/* and blocks are held together by clamps of metal, cut like a butterfly */
+.clamp {
+  fill: var(--color-gilt);
+  stroke: light-dark(color-mix(in srgb, var(--color-gilt) 62%, #000), #000);
+  stroke-width: 0.75;
+}

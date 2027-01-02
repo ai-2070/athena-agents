@@ -57,7 +57,7 @@ export function AddStep({ onPick }: { onPick: (kind: AddableKind) => void }) {
         <button key={kind} type="button" data-kind={kind} className={ROW} onClick={() => onPick(kind)}>
           <span
             aria-hidden="true"
-            className="grid size-7 flex-none place-items-center rounded-[7px] border border-line bg-panel-2 text-dim"
+            className="grid size-7 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim"
           >
             <Icon name={STEP_ICON[kind]} size={14} />
           </span>

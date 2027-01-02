@@ -11,6 +11,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Toast } from '@base-ui/react/toast';
 import { iconButtonClass } from './classes.ts';
 import { Icon } from './icon.tsx';
+import { Pediment } from './temple.tsx';
 
 /** Ready-made DOM nodes to put inside a part of a dialog or toast. */
 export type Nodes = readonly Node[];
@@ -173,6 +174,7 @@ function DialogView({
             className={`modal${spec.narrow ? ' narrow' : spec.medium ? ' medium' : ''}`}
             initialFocus={firstFocus}
           >
+            <Pediment />
             <div className="modal-head">
               {spec.titleNode ? <Dialog.Title>{spec.titleNode}</Dialog.Title> : <Dialog.Title ref={title} />}
               {/* (the same close button as the Station's side panel) */}

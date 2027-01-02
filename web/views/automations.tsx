@@ -76,7 +76,7 @@ function AutomationsList() {
         </div>
       </div>
       {list.length ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4">
           {list.map((a) => (
             <AutomationCard key={a.id} a={a} />
           ))}
@@ -96,10 +96,10 @@ function AutomationsList() {
           if not, move it back with their comments.
         </EmptyState>
       )}
-      <h2 className="section mt-8 mb-4">Start from a recipe</h2>
+      <h2 className="section mt-10 mb-4">Start from a recipe</h2>
       <ul
         aria-label="Recipes"
-        className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3 p-0"
+        className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4 p-0"
       >
         {RECIPES.map((r) => (
           <RecipeCard key={r.id} r={r} />
@@ -112,11 +112,11 @@ function AutomationsList() {
 function RecipeCard({ r }: { r: Recipe }) {
   const trigger = triggerOf(r.graph)!;
   return (
-    <li data-recipe={r.id} className="flex flex-col gap-3 rounded-box border border-line p-4">
+    <li data-recipe={r.id} className="glass-plate flex flex-col gap-3 rounded-box p-4">
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className="grid size-9 flex-none place-items-center rounded-[8px] border border-line bg-panel-2 text-dim"
+          className="grid size-9 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim"
         >
           <Icon name={STEP_ICON[trigger.kind]} size={16} />
         </span>
@@ -154,11 +154,11 @@ function AutomationCard({ a }: { a: AutomationListing }) {
   const last = a.lastRun;
   const look = last ? runLook(last.status) : null;
   return (
-    <div className="card glass-plate gap-3 !rounded-[10px] !p-4 hover:shadow-none">
+    <div className="card glass-plate gap-3 !p-4 hover:shadow-none">
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className={`grid size-9 flex-none place-items-center rounded-[8px] border ${on ? 'border-accent/25 bg-accent/10 text-accent' : 'border-line bg-panel-2 text-dim'}`}
+          className={`grid size-9 flex-none place-items-center rounded-ctl border ${on ? 'border-accent/25 bg-accent/10 text-accent' : 'border-line bg-panel-2 text-dim'}`}
         >
           <Icon name={trigger ? STEP_ICON[trigger.kind] : 'zap'} size={16} />
         </span>

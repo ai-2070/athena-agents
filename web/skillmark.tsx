@@ -4,7 +4,7 @@ import { onThemeChange } from './theme.ts';
 import { ownColours, skillIcon, skillMark } from './skillicons.ts';
 import { DomNode } from './ui/react.tsx';
 
-const TILE = { lg: 'size-10 rounded-[10px]', md: 'size-9 rounded-[9px]', sm: 'size-7 rounded-[8px]' } as const;
+const TILE = { lg: 'size-10 rounded-ctl', md: 'size-9 rounded-ctl', sm: 'size-7 rounded-ctl' } as const;
 const GLYPH = { lg: 20, md: 17, sm: 14 } as const;
 
 export function SkillMark({ slug, size = 'lg' }: { slug: string; size?: keyof typeof TILE }) {
@@ -28,7 +28,7 @@ export function SkillMark({ slug, size = 'lg' }: { slug: string; size?: keyof ty
   return (
     <span
       aria-hidden="true"
-      className={`skill-ico flex-none ${TILE[size]}${plain ? ' border border-line bg-panel-2 text-ink' : ''}`}
+      className={`skill-ico flex-none ${TILE[size]}${plain ? ' border border-line bg-panel-2 text-ink' : ' border border-accent/25'}`}
     >
       <DomNode as="span" className="flex" make={() => skillIcon(slug, GLYPH[size])} deps={[slug, size, theme]} />
     </span>

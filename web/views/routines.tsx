@@ -89,7 +89,7 @@ function useTeams(): TeamListing[] | null {
 
 // a mention as a chip: a team in its own color (--c), a skill in the accent, crossed out once it's gone
 const CHIP =
-  'pill-shadow inline-flex items-center gap-1.5 py-0.5 px-2.5 rounded-full border border-line-2 text-[12px] whitespace-nowrap max-w-full overflow-hidden text-ellipsis [&_.ico-svg]:flex-none';
+  'pill-shadow inline-flex items-center gap-1.5 py-0.5 px-2 rounded-[2px] border border-line-2 text-[12px] whitespace-nowrap max-w-full overflow-hidden text-ellipsis [&_.ico-svg]:flex-none';
 const CHIP_KIND: Record<RoutineMentionKind, string> = {
   agent: '[&_.ico-svg]:text-dim',
   team: '[&_.ico-svg]:text-dim border-[color-mix(in_srgb,var(--c,var(--color-accent))_45%,var(--color-line))]',
@@ -191,7 +191,7 @@ function RoutinesList() {
         </Button>
       </div>
       {list.length ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
           {list.map((r) => (
             <RoutineCard key={r.id} r={r} teams={teams} />
           ))}
@@ -234,11 +234,10 @@ function RoutineCard({ r, teams }: { r: RoutineListing; teams: TeamListing[] }) 
     setRunning(false);
   };
   return (
-    <div
-      className={`card glass-plate hover:shadow-none gap-3 !rounded-[10px] !p-4 ${on ? '' : '[&>:not(:first-child)]:opacity-55'}`}
-    >
+    <div className="card glass-plate hover:shadow-none gap-3 !p-4">
       <div className="flex items-center gap-3">
-        <div className="skill-ico !h-9 !w-9 !rounded-[8px]">
+        {/* (off: the icon loses its colour; the words stay readable) */}
+        <div className={`skill-ico !h-9 !w-9 border ${on ? 'border-accent/25' : 'border-line bg-panel-2! text-dim!'}`}>
           <Icon name="repeat" size={16} />
         </div>
         <div className="flex-1 min-w-0">
@@ -491,12 +490,12 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
       <div className="mb-7 flex items-start gap-4">
         <span
           aria-hidden="true"
-          className="grid size-11 flex-none place-items-center rounded-[12px] border border-accent/25 bg-accent/10 text-accent"
+          className="grid size-11 flex-none place-items-center rounded-box border border-accent/25 bg-accent/10 text-accent"
         >
           <Icon name="repeat" size={20} />
         </span>
         <div className="min-w-0">
-          <h1 className="m-0 truncate text-[22px] leading-[1.2] font-semibold text-ink">
+          <h1 className="m-0 truncate font-brand text-[20px] leading-tight font-semibold tracking-[0.01em] text-ink">
             {isNew ? 'New routine' : name || 'Routine'}
           </h1>
           <p className="hint mt-1.5 mb-0">{description || 'Set the work, who does it and when it runs.'}</p>
@@ -522,6 +521,8 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
           <FormSection
             icon="list-checks"
             title="What to do"
+            // (on a phone the three buttons go under the words, which need the row)
+            className="max-sm:[&>div:first-child]:flex-wrap max-sm:[&>div:first-child>div:nth-child(2)]:basis-[calc(100%-2.75rem)]"
             hint={
               <>
                 Type <b className="font-semibold text-ink">@</b> to mention an agent, a team or a skill. Agents and
@@ -540,7 +541,7 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
             <textarea
               ref={ta}
               // the text box look as utilities: the pill editor shown in its place copies these classes
-              className="code min-h-45 w-full resize-y rounded-ctl border border-line-2 bg-bg px-3 py-[9px] font-mono text-[12.5px] leading-[1.55] text-ink shadow-card outline-none [transition:border-color_0.15s,box-shadow_0.15s] hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line-2))] focus:border-accent focus:[box-shadow:0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] empty:before:pointer-events-none empty:before:text-faint empty:before:content-[attr(data-placeholder)]"
+              className="code min-h-45 w-full resize-y rounded-ctl border border-line-2 bg-[light-dark(var(--color-white),var(--color-bg))] px-3 py-[9px] font-mono text-[12.5px] leading-[1.55] text-ink shadow-card outline-none [transition:border-color_0.15s,box-shadow_0.15s] hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line-2))] focus:border-accent focus:[box-shadow:0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] empty:before:pointer-events-none empty:before:text-faint empty:before:content-[attr(data-placeholder)]"
               rows={9}
               aria-label="What to do"
               value={text}
@@ -603,7 +604,7 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
               <div className="flex items-center gap-3">
                 <span
                   aria-hidden="true"
-                  className="grid size-8 flex-none place-items-center rounded-[9px] border border-line bg-panel-2 text-dim"
+                  className="grid size-8 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim"
                 >
                   <Icon name="calendar" size={15} />
                 </span>
@@ -677,7 +678,7 @@ type Who = (FaceOf & { color?: string }) | undefined;
 
 /** An agent's picture or emoji on its colour, or a team's icon: small, for a run's summary and its rows. */
 function TargetMark({ t, agent, small = false }: { t: RoutineRunTarget; agent: Who; small?: boolean }) {
-  const size = small ? 'size-6 rounded-[7px] text-[12px] ring-2 ring-panel' : 'size-8 rounded-[9px] text-[15px]';
+  const size = small ? 'size-6 rounded-ctl text-[12px] ring-2 ring-panel' : 'size-8 rounded-ctl text-[15px]';
   return t.kind === 'team' ? (
     <span className={`grid flex-none place-items-center border border-line bg-panel-2 text-dim ${size}`} title={t.name}>
       <Icon name="users" size={small ? 12 : 15} />
@@ -719,10 +720,9 @@ function Runs({ id, onLatest }: { id: string; onLatest?: (run: RoutineRun | null
   if (!runs) return null;
   if (!runs.length)
     return (
-      <div className="flex flex-col items-center gap-2 rounded-box border border-dashed border-line-2 px-6 py-10 text-center">
-        <Icon name="history" size={20} className="text-faint" />
-        <p className="m-0 text-[13.5px] text-dim">No runs yet. Use Run now, or set a schedule.</p>
-      </div>
+      <EmptyState icon="history" title="No runs yet.">
+        Use Run now, or set a schedule.
+      </EmptyState>
     );
   const agentOf = (t: RoutineRunTarget): Who => (t.kind === 'agent' ? d?.agents.find((a) => a.id === t.id) : undefined);
   const isOpen = (run: RoutineRun, i: number) => (open ? open.has(run.id) : i === 0);

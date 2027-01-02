@@ -28,7 +28,7 @@ export function skillPicker(
     'button',
     {
       class:
-        'pill-shadow inline-flex items-center gap-1.5 py-1 px-3 border border-dashed border-line-2 rounded-full text-dim cursor-pointer text-[12.5px] hover:text-ink hover:bg-ink/5',
+        'pill-shadow inline-flex items-center gap-1.5 py-1 px-3 border border-dashed border-line-2 rounded-[2px] text-dim cursor-pointer text-[12.5px] hover:text-ink hover:bg-ink/5',
       type: 'button',
       onclick: (e) => openMenu(e.currentTarget),
     },
@@ -48,7 +48,7 @@ export function skillPicker(
             'span',
             {
               class:
-                'pill-shadow inline-flex items-center gap-1.5 py-1 pr-1.5 pl-2.25 border border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-line))] rounded-full bg-accent/9 text-[12.5px] text-ink',
+                'pill-shadow inline-flex items-center gap-1.5 py-1 pr-1.5 pl-2.25 border border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-line))] rounded-[2px] bg-accent/9 text-[12.5px] text-ink',
               title: by.get(slug)?.description || slug,
             },
             skillIcon(slug, 13),
@@ -72,7 +72,7 @@ export function skillPicker(
               'span',
               {
                 class:
-                  'pill-shadow inline-flex items-center gap-1.5 py-1 px-2.25 border border-dashed border-line-2 rounded-full text-[12.5px] text-dim',
+                  'pill-shadow inline-flex items-center gap-1.5 py-1 px-2.25 border border-dashed border-line-2 rounded-[2px] text-[12.5px] text-dim',
                 title: `${by.get(x.slug)?.description || ''}\nComes from ${x.from}`,
               },
               skillIcon(x.slug, 13),

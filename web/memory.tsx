@@ -18,7 +18,7 @@ import type { MemoryInfo } from '../shared/types.ts';
 
 // an amber note above the editor (the same as the backup warnings in backup.ts)
 const WARN =
-  'm-0 flex items-start gap-1.5 rounded-[8px] border border-[color-mix(in_srgb,var(--color-amber)_30%,var(--color-line))] bg-amber/10 px-2.5 py-2 text-[13px] text-amber';
+  'm-0 flex items-start gap-1.5 rounded-ctl border border-[color-mix(in_srgb,var(--color-amber)_30%,var(--color-line))] bg-amber/10 px-2.5 py-2 text-[13px] text-amber';
 
 /** The Brain's memory goes by this owner (an agent's by its id). */
 export const BRAIN = 'brain';

@@ -44,6 +44,7 @@ import { guardPageDrops } from './attach.tsx';
 import { applyLook, applySavedLook } from './look.ts';
 import { autosizeTextareas } from './autosize.ts';
 import { followDesktopLinks } from './desktoplinks.ts';
+import { artEl, capital, laurel } from './ui/architecture.ts';
 import { navLimits, panelSwitch, sidebarPanel } from './navlimits.tsx';
 import { gatewayStatusLinks } from './gateway-status.ts';
 
@@ -127,12 +128,12 @@ const VIEW_FLUSH = 'w-full min-w-0 *:animate-[fade_0.35s_ease-out]';
 // icon shows its name beside it. Open, the links have the same padding as on every other page (the icons
 // ease over from their place in the strip).
 const NAV_LINK =
-  'group flex items-center gap-3 rounded-ctl px-3 py-2 text-[14px] leading-[1.3] font-medium [transition:background-color_0.15s,color_0.15s] in-[.nav-slim]:relative max-md:in-[.nav-slim]:justify-center max-md:in-[.nav-slim]:px-0 max-md:in-[.nav-slim.nav-wide]:justify-start max-md:in-[.nav-slim.nav-wide]:px-3 md:in-[.nav-slim]:w-8.5 md:in-[.nav-slim]:justify-start md:in-[.nav-slim]:px-[6px] md:in-[.nav-slim.nav-wide]:w-auto md:in-[.nav-slim.nav-wide]:px-3 md:in-[.nav-slim]:[transition:background-color_0.15s,color_0.15s,padding_0.45s_cubic-bezier(.22,.9,.25,1)]';
+  'group flex items-center gap-3 rounded-ctl px-3 py-2 [@media(max-height:760px)]:py-1.25 text-[14px] leading-[1.3] font-medium [transition:background-color_0.15s,color_0.15s] in-[.nav-slim]:relative max-md:in-[.nav-slim]:justify-center max-md:in-[.nav-slim]:px-0 max-md:in-[.nav-slim.nav-wide]:justify-start max-md:in-[.nav-slim.nav-wide]:px-3 md:in-[.nav-slim]:w-8.5 md:in-[.nav-slim]:justify-start md:in-[.nav-slim]:px-[6px] md:in-[.nav-slim.nav-wide]:w-auto md:in-[.nav-slim.nav-wide]:px-3 md:in-[.nav-slim]:[transition:background-color_0.15s,color_0.15s,padding_0.45s_cubic-bezier(.22,.9,.25,1)]';
 const NAV_LINK_OFF = 'text-dim hover:bg-ink/5 hover:text-ink';
-const NAV_LINK_ON = 'bg-ink/7 text-ink';
-const NAV_ICO = 'grid w-5 flex-none place-items-center text-center in-[.nav-slim]:group-hover:text-accent';
+const NAV_LINK_ON = 'nav-on';
+const NAV_ICO = 'nav-ico grid w-5 flex-none place-items-center text-center ';
 const NAV_ICO_OFF = 'text-icon group-hover:text-ink';
-const NAV_ICO_ON = 'text-accent';
+const NAV_ICO_ON = '';
 // the menu's own labels read in capitals (the text stays as written, so lookups and screen readers are unmoved)
 const NAV_TXT =
   'uppercase tracking-[0.025em] in-[.nav-slim]:[display:none] in-[.nav-slim]:group-hover:absolute in-[.nav-slim]:group-hover:left-[58px] in-[.nav-slim]:group-hover:z-90 in-[.nav-slim]:group-hover:block in-[.nav-slim]:group-hover:rounded-ctl in-[.nav-slim]:group-hover:border in-[.nav-slim]:group-hover:border-line in-[.nav-slim]:group-hover:bg-raise in-[.nav-slim]:group-hover:shadow-pop in-[.nav-slim]:group-hover:px-3 in-[.nav-slim]:group-hover:py-1.5 in-[.nav-slim]:group-hover:whitespace-nowrap in-[.nav-slim]:group-hover:text-ink in-[.nav-slim.nav-wide]:inline in-[.nav-slim.nav-wide]:group-hover:static in-[.nav-slim.nav-wide]:group-hover:border-0 in-[.nav-slim.nav-wide]:group-hover:bg-transparent in-[.nav-slim.nav-wide]:group-hover:p-0 in-[.nav-slim.nav-wide]:group-hover:shadow-none in-[.nav-slim.nav-wide]:group-hover:text-inherit md:in-[.nav-slim]:inline md:in-[.nav-slim]:whitespace-nowrap md:in-[.nav-slim]:opacity-0 md:in-[.nav-slim]:[transition:opacity_0.2s_ease] md:in-[.nav-slim]:group-hover:static md:in-[.nav-slim]:group-hover:border-0 md:in-[.nav-slim]:group-hover:bg-transparent md:in-[.nav-slim]:group-hover:p-0 md:in-[.nav-slim]:group-hover:text-inherit md:in-[.nav-slim.nav-wide]:opacity-100 md:in-[.nav-slim.nav-wide]:[transition:opacity_0.3s_ease_0.15s]';
@@ -418,7 +419,15 @@ function renderApprovals() {
     );
   }
   for (const c of approvalCards.values()) drawerBody.append(c.el);
-  if (!n) drawerBody.append(h('p.empty', 'Nothing needs you right now.'));
+  if (!n)
+    drawerBody.append(
+      h(
+        'div',
+        { class: 'py-8' },
+        artEl(laurel(), 'mx-auto w-28'),
+        h('p.empty', { class: 'py-4' }, 'Nothing needs you right now.'),
+      ),
+    );
   // Open the drawer when something new arrives.
   const fresh = list.filter((a) => !seenApprovals.has(a.id));
   if (fresh.length) {
@@ -446,6 +455,11 @@ function renderRunning() {
   pill.style.setProperty('--tone', pillStyle('warn')['--tone']);
 }
 
+// the sidebar is a column: its capital, and the slim one it has while it is folded to its icons
+document
+  .getElementById('nav-capital')!
+  .replaceChildren(artEl(capital('ionic', 38), 'wide'), artEl(capital('ionic', 26), 'narrow'));
+
 // the controls that live in public/index.html: they keep their names there, and get their look here
 const needsBtn = document.getElementById('needs-btn')!;
 needsBtn.className = buttonClass('ghost', 'small', 'flex-none');
@@ -459,7 +473,7 @@ needsBtn.onclick = () => drawer.classList.toggle('hidden');
 const projBtn = domButton({
   variant: 'ghost',
   size: 'small',
-  class: 'min-w-16 max-w-60 gap-1.5 [&_.proj-logo]:mr-0.5',
+  class: 'min-w-16 max-w-60 gap-1.5 max-[400px]:min-w-11 max-[400px]:px-2 [&_.proj-logo]:mr-0.5',
   onclick: (e) => openProjectMenu(e.currentTarget),
 });
 document.querySelector('.top-actions')!.prepend(projBtn);

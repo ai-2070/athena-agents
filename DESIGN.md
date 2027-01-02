@@ -1,4 +1,85 @@
-# DESIGN.md: the Brain chat
+# DESIGN.md: the temple
+
+The app is one building. Every part of the page is a part of a Greek temple, and it does that part's job: the sidebar
+holds the page up, the top bar lies across it, a dialog is a small temple of its own, and the Brain is the Pantheon's
+rotunda. Ornament sits on the structure (edges, tops, ends, empty rooms); the middle of things, where you read and
+press, stays plain. If a detail would sit behind text or compete with a control, it goes.
+
+## Two materials
+
+- **Light is painted marble at noon.** Greek temples were painted: blue triglyphs, a red band under them, gilding. The
+  stone is a cool Pentelic white, never cream. Shadows lean to the right, because the light comes from the upper left.
+- **Dark is black-gloss pottery.** True black (`#000`) for the page, the sidebar and the map, with incised gold lines,
+  bone-white text and a little clay. Surfaces are at most a few steps off black. No texture, no glow.
+
+| Token                                      | Light                             | Dark                              | For                                                 |
+| ------------------------------------------ | --------------------------------- | --------------------------------- | --------------------------------------------------- |
+| `bg` / `side` / `floor`                    | `#f4f7f9` / `#eef2f5` (both)      | `#000`                            | the page (on marble in light), the map              |
+| `panel` / `panel-2` / `raise`              | `#fff` / `#e9eef2` / `#fff`       | `#0a0a08` / `#171510` / `#211e18` | blocks laid on it                                   |
+| `ink` / `dim` / `faint`                    | `#16202b` / `#465463` / `#5b6977` | `#f3eee4` / `#b7af9f` / `#958d7d` | text                                                |
+| `glyph`                                    | `#1f5fae` Egyptian blue           | `#b08d4a`                         | triglyphs, painted backs of gables                  |
+| `taenia`                                   | `#b8432a` red ochre               | `#b4552f` clay                    | the band under a frieze, small bosses               |
+| `gilt`                                     | `#a97a1c`                         | `#d6b36a`                         | palmettes, volute eyes, fillets on hover, Greek key |
+| `laurel`                                   | `#447048`                         | `#93a763`                         | wreaths                                             |
+| `--stone`, `--stone-shade`, `--stone-edge` | white, blue grey, slate           | near black, brown, gold line      | what the drawings are made of (`pantheon.css`)      |
+
+**Paint is not the accent.** `glyph`, `taenia`, `gilt` and `laurel` are ornament and never change. The accent (picked in
+Settings > Appearance) is only for what you can press or have picked. Green is on, amber is waiting, red is failed.
+
+## Type
+
+Cinzel (`font-brand`) is carved into headings only: the page title (18px), section titles (16 to 17px), dialog titles,
+empty pages, the lanes, the wordmark, the clock. 600, letter-spacing `0.01em`. An item's own name on its page is 20px:
+carved for an agent or a routine, Geist for a task's title, which is a sentence you edit. Geist does everything else: labels,
+buttons, names, rows, text. Never Cinzel in a control, a label, data or running text, and never below 14px.
+
+## Shape
+
+Cut stone: `rounded-ctl` 3px, `rounded-box` 4px. Round is for what is round: dots, counts, switches, avatars of people.
+Pills are small plaques (2px). A ghost button is a dressed block, bevelled at its foot; a primary one is a painted block
+with a fine line cut inside its edge. Both go down 1px when pressed. A field is cut into the stone (inset shadow).
+
+## Ornament, and where it may go
+
+| Piece                                          | What it is                                                                       | Where                                                      |
+| ---------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `.entablature`, `.frieze`                      | triglyphs, the painted band, pegs (18px)                                         | the top bar; at most once more on a page                   |
+| `#nav` shaft, `.nav-capital`, `.nav-base`      | a round fluted column with an Ionic capital and an Attic base                    | the sidebar                                                |
+| `.nav-on`                                      | a painted band around the shaft                                                  | the page you are on                                        |
+| `<Capital order>`, `.lane-shaft`, `.lane-base` | Doric, Ionic, Corinthian, gilded, broken                                         | lanes: the order says how far a task is                    |
+| `<Pediment>`, `.modal::after`                  | gable with palmettes, two steps                                                  | dialogs                                                    |
+| `<Temple>` (in `EmptyState`)                   | a temple front, the page's icon in its doorway                                   | a page with nothing in it                                  |
+| `<Dome>`                                       | the Pantheon's dome from below: 5 rows of 28 coffers                             | the Brain chat's start, About                              |
+| `<Laurel>`                                     | a wreath                                                                         | nothing left to do, something finished                     |
+| fillet (`.panel`, `.card`, `.glass-plate`)     | a hairline 3px under the top edge; gold on hover                                 | every card and panel                                       |
+| `.meander`, `.tab-indicator`, `hr`             | Greek key, 7px                                                                   | the open tab, a break in a text                            |
+| `.dentils`, `.cornice`                         | a row of teeth, 5px                                                              | under a cornice: dialogs, floating windows, sticky bars    |
+| `.crepis`                                      | the two steps without the gable                                                  | the Overview's hall, which has a bay for each of its lists |
+| `.metope`                                      | a square double frame, its ground tinted in the agent's colour                   | an agent's picture on a card                               |
+| `.inlay`                                       | a channel set with coloured stones, one for each agent                           | the strip over the Agents page                             |
+| `.shelf-board`                                 | a board with a pile of scrolls on it, one for each agent                         | the Agent library's divisions                              |
+| `.paving`, `.ashlar`, `.clamp`                 | a paved floor, cut blocks, and the gold butterfly clamps that hold them together | the automation and workflow builders                       |
+| doorway (`web/chat/doorway.tsx`)               | a small temple front with a face in its door                                     | an agent's or a team's empty chat                          |
+| accent pots, scheme temples (`look.tsx`)       | six vessels, one for each accent; a temple in each scheme, lit when picked       | Settings > Appearance                                      |
+
+On the Station the same building stands in three dimensions (`web/views/stationtemple.ts`, colours in
+`stationpalette.ts`): the Brain sits in the rotunda, cut open toward you like an architect's section, with light falling
+through the oculus; each team has a round platform with a Greek key in its colour and a colonnade. Columns between you
+and the desks sink to stumps as you turn the map, so nothing hides an agent. The floor is the Pantheon's, circles and
+squares in a grid: inlaid marble in light, hairlines on `#000` in dark. The voxel look keeps its own plain platforms.
+
+The drawings are SVG made by `web/ui/architecture.ts` (React: `web/ui/temple.tsx`, plain DOM: `artEl()`), from the real
+proportions: volutes wind in by a fixed ratio, flutes narrow toward a shaft's sides because each covers the same angle,
+and the dome's rows are placed by projecting them from the floor. Bands that repeat are CSS in `web/styles/pantheon.css`.
+The marble is `public/pantheon/marble.png`, drawn by `bun scripts/build-marble.ts`. All of it is hidden from screen
+readers and takes no clicks.
+
+## Keep out
+
+Cream or parchment backgrounds, torn paper, fake Greek lettering, Roman numerals for real numbers, columns as plain
+decoration beside content, ornament inside a list row or a button, a second frieze in view, glows.
+
+# The Brain chat
 
 How the Brain chat looks and moves, and why. The Brain chat is the floating window on every page (`web/dock.tsx`),
 opened from the "Ask the Brain" button or with Ctrl+K (⌘K), where you talk to the Brain or straight to an agent or team.
@@ -10,35 +91,38 @@ app (the Station side panel, the project menu, the New project dialog); those ar
 ## Principles
 
 - **Quiet.** One frosted surface, hairline edges, one accent. Nothing glows, nothing is a card inside a card.
-- **Compact.** Small type, tight rows, small radii (7px controls, 10 to 12px plates, 16px window). The first versions of
+- **Compact.** Small type, tight rows, small radii (3px controls, 4px plates and window). The first versions of
   the glass panel were rejected for being too large and too round; the Brain chat follows the corrected sizes.
 - **Thin.** Icons are Phosphor Regular, a step stronger than the app's Light, so they hold up on glass.
 - **One dropdown.** Every popup menu is the same one (ReUI's DropdownMenu look, on Base UI's Menu).
-- **Same in light and dark.** Light is milky white, dark is true OLED black; both come from the same tokens.
+- **Same in light and dark.** Light is polished white stone, dark is true OLED black; both come from the same tokens.
 
-## Material: glass
+## Material: thin polished stone
+
+(The class is still called `glass`.)
 
 One shared rule (`components.css`, "glass") gives the window, the Station panel, every `.st-menu` and the New project
 dialog the same surface. It remaps the page's colour tokens to see-through ones inside the surface, so everything in it
 (fields, buttons, chips) turns into soft plates without being restyled one by one.
 
-| Token (inside the glass)                                             | Light                                 | Dark                            |
-| -------------------------------------------------------------------- | ------------------------------------- | ------------------------------- |
-| `--glass-base` (the fill)                                            | white 56%                             | black 64% (OLED)                |
-| `--glass-sheen` (top-left highlight, 155deg to 38%)                  | white 60%                             | white 10%                       |
-| `--glass-edge` (1px border)                                          | white 80%                             | white 12%                       |
-| `--glass-spec` (inset top highlight)                                 | white 90%                             | white 8%                        |
-| `--color-bg` / `--color-panel` / `--color-panel-2` / `--color-raise` | white 50 / 44 / 78 / 92%              | white 4.5 / 5 / 10 / 14%        |
-| `--color-line` / `--color-line-2`                                    | ink 8% / 15%                          | white 9% / 18%                  |
-| `--color-ink` / `--color-dim` / `--color-faint` / `--color-icon`     | #14151a / #4d4e59 / #6a6b77 / #73747f | #f6f7f9 / white 68% / 46% / 54% |
+| Token (inside the glass)                            | Light                                  | Dark                    |
+| --------------------------------------------------- | -------------------------------------- | ----------------------- |
+| `--glass-base` (the fill)                           | `#f9fbfd` 94% (dialogs 98.5%)          | black 86% (dialogs 90%) |
+| `--glass-sheen` (top-left highlight, 155deg to 38%) | white 75%                              | gold 5%                 |
+| `--glass-edge` (1px border)                         | `#a9b8c5`                              | gold 34%                |
+| `--glass-spec` (inset top highlight)                | white 95%                              | bone 8%                 |
+| `--color-bg`, `-panel`, `-panel-2`, `-raise`        | white, white 80%, blue grey 60%, white | bone 4.5 / 5 / 10 / 14% |
+| `--color-line`, `-line-2`                           | deep blue 13% / 24%                    | gold 13% / 26%          |
+| `--gold-line` (under the top edge of what floats)   | `gilt` 58%                             | `gilt` 58%              |
 
-- Blur: `backdrop-filter: blur(32px) saturate(170%)`.
+- Blur: `backdrop-filter: blur(32px) saturate(170%)` on windows and panels. Menus, suggestions and toasts are solid slabs
+  with the gold line, without blur.
 - The window uses a **gentler sheen** than the panel (white 50% light, 4.5% dark): it is large and mostly quiet, and a
   stronger one read as a grey band across the header.
 - Window shadow: `inset 0 1px 0 spec`, a 1px outer ring (ink 6% light, black 70% dark) and
   `0 40px 90px -24px` (ink 32% light, black 95% dark). Menus use `0 24px 60px -18px`.
 - **Fallbacks:** without `backdrop-filter`, or with `prefers-reduced-transparency`, the surface becomes a nearly opaque
-  sheet (`#fafafc` light, `#060608` dark) and the blur is switched off.
+  sheet (`#f8fafc` light, `#050402` dark) and the blur is switched off.
 - Do not put utility classes like `bg-glass-strong`, `backdrop-blur-*`, `border-line` or `shadow-pop` on the window:
   utilities win over the components layer and would cancel the glass.
 
@@ -60,7 +144,7 @@ dialog the same surface. It remaps the page's colour tokens to see-through ones 
 └──────────────────────────────────────────────┘
 ```
 
-- Window: `w-[min(680px,calc(100vw-32px))]`, `h-[min(70vh,640px)]`, `bottom-4`, `rounded-[16px]`, `overflow-hidden`.
+- Window: `w-[min(680px,calc(100vw-32px))]`, `h-[min(70vh,640px)]`, `bottom-4`, `rounded-box`, `overflow-hidden`, a row of teeth along its top.
 - Horizontal padding is `px-5` (20px); the header and composer drop to `px-4` at 700px wide and under (`max-sm:`).
 - Messages: `px-5 pt-4 pb-5`, `gap-6` between messages. A mask fades the list over 12px at the top and 14px at the bottom,
   so what scrolls past the header or the composer melts into the glass instead of being cut. There is no rule under the
@@ -74,10 +158,10 @@ Geist (the page font) at normal letter-spacing. Chat text uses `font-chat`, whic
 
 | Where                                                 | Size / weight                              |
 | ----------------------------------------------------- | ------------------------------------------ |
-| Title "Brain chat"                                    | 14px, 600                                  |
+| Title "Brain chat"                                    | 17px Cinzel, 600                           |
 | Messages                                              | 14px / 1.6                                 |
 | Name row (avatar, "Brain", model)                     | name 13px 600; model id 11.5px mono, faint |
-| Empty state title / text                              | 16px 600 / 13.5px, 1.55, dim               |
+| Empty state title / text                              | 18px Cinzel, 600 / 13.5px, 1.55, dim       |
 | Example prompts, menu items                           | 13.5px                                     |
 | Composer footer ("To", the To button, the model chip) | 12.5px                                     |
 | Menu group labels                                     | 12px, 500, faint                           |
@@ -91,35 +175,37 @@ conversation are quiet (no border, tint on hover), Close is bordered like the St
 
 ### Messages
 
-- **Yours:** a soft plate, right-aligned, max 85% wide: `rounded-[12px]`, hairline border, `bg-panel-2`, `py-2.5 px-3.5`.
+- **Yours:** a tablet, right-aligned, max 85% wide: white stone (near-black in dark), `rounded-box`, a hairline border and a
+  gold line under its top edge.
 - **Answers (the Brain, agents, teams):** no card. A small name row says who wrote them (24px avatar, 13px name, model in
   mono), then the text on the glass. The avatar tile is `bg-accent/10`.
-- **Actions the Brain took** ("Made the Social media team", "Handed to …"): light plates, `py-1.5 px-3`, 7px radius,
+- **Actions the Brain took** ("Made the Social media team", "Handed to …"): light plates, `py-1.5 px-3`, `rounded-ctl`,
   hairline border, `bg-panel`, 13px, with a 13px icon.
 - **Agent draft:** the one card that stays (it is a form): hairline accent border at 40%, `bg-panel`.
 - Markers the tests look up stay on the elements: `dock-msg`, `user`, `brain`.
 
 ### Empty state
 
-A 44px glass tile (12px radius, inset highlight) holding an accent sparkle, "Ask the Brain" (16px 600), a short
+The Pantheon's dome from below with the sparkle in its oculus (up to 132px; it takes the room that is left and is gone in
+a short window), "Ask the Brain", a short
 paragraph (13.5px, dim, max 380px) and three example prompts: _What is everyone working on?_, _Make me a social media
-team_, _Write PROJECT.md for this project_. They are quiet plates (`.dock-suggest`: 10px radius, `bg-panel`, hairline
+team_, _Write PROJECT.md for this project_. They are quiet plates (`.dock-suggest`: `rounded-ctl`, `bg-panel`, hairline
 border, 9px 14px). Clicking one puts it in the box as if typed (the `/` menu and Send see it), focuses the box and puts the
 cursor at the end. It does not send.
 
 ### Composer
 
-One glass field (`.dock-composer`): 12px radius, 1px `line-2` border, `bg-panel`, inset top highlight.
+One block on a step (`.dock-composer`): `rounded-box` on top, 1px `line-2` border, white stone, a fillet under its top edge.
 
 - **Text box:** borderless and transparent inside it, `min-h-[56px]`, grows with the text up to `max(160px, 20vh)`,
   padding `12px 14px 4px`.
 - **No focus ring on the box** (a deliberate choice). The global `:focus-visible` outline and the field's own ring are both
-  off, and the composer's border does not change on focus; the cursor is the indicator. Every other control in the row
-  keeps its keyboard focus style.
+  off; instead the fillet under the composer's top edge turns gold while the box has the focus. Every other control in the
+  row keeps its keyboard focus style.
 - **Footer row** (`px-2 pt-1 pb-2`), left to right: the word "To" (12.5px, faint), the **To button**, the **model chip**,
   then on the right the **paperclip** (32px quiet icon button) and **Send** (32px accent button with an up arrow, 16px).
   While something works and the box is empty, Send becomes **Stop** (danger button, square icon).
-- The To button and the model chip are both **exactly 28px tall** at 12.5px, with a 7px radius, no border, a transparent
+- The To button and the model chip are both **exactly 28px tall** at 12.5px, with `rounded-ctl`, no border, a transparent
   fill and a panel tint on hover or while their menu is open. (They were mismatched at first; measured in the browser
   after the fix: 28px and 28px.)
 - **Narrow screens:** To and the chip wrap onto their own lines; the paperclip and Send stay together on the right.
@@ -128,18 +214,18 @@ One glass field (`.dock-composer`): 12px radius, 1px `line-2` border, `bg-panel`
 
 All floating menus share one look (`.st-menu*` in `components.css`), taken from ReUI's DropdownMenu (shadcn's, on Base
 UI's Menu): compact rows, a popup with a hairline ring and padding, a tinted highlight, small muted group labels, and a
-check on the chosen item. It is dressed in this app's tokens and glass instead of shadcn's.
+check on the chosen item. It is dressed in this app's tokens and stone instead of shadcn's.
 
-| Part                          | Value                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| Popup                         | glass, `padding: 4px`, `border-radius: 10px`, 1px line border, `max-height: 480px`, scrolls       |
-| Item                          | `padding: 6px 8px`, `gap: 8px`, `border-radius: 7px`, 13.5px / 20px, 16px icon in the icon colour |
-| Highlight (hover, arrow keys) | a tint: ink 6% (light) or white 9% (dark), not a grey block; icon goes to ink                     |
-| Group label                   | 12px, 500, faint, `padding: 6px 8px 4px`                                                          |
-| Separator                     | 1px line, `margin: 4px -4px` (runs to the popup's edges)                                          |
-| Chosen item                   | check at the right (14px, accent)                                                                 |
-| Danger item                   | red text, red 12% tint on highlight                                                               |
-| Disabled                      | 50% opacity, no pointer events                                                                    |
+| Part                          | Value                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Popup                         | a solid slab with the gold line, `padding: 6px 4px 4px`, `rounded-ctl`, 1px line border, `max-height: 480px`, scrolls |
+| Item                          | `padding: 6px 8px`, `gap: 8px`, `rounded-ctl`, 13.5px / 20px, 16px icon in the icon colour                            |
+| Highlight (hover, arrow keys) | a tint: ink 6% (light) or white 9% (dark), not a grey block; icon goes to ink                                         |
+| Group label                   | 12px, 500, faint, `padding: 6px 8px 4px`                                                                              |
+| Separator                     | 1px line, `margin: 4px -4px` (runs to the popup's edges)                                                              |
+| Chosen item                   | check at the right (14px, accent)                                                                                     |
+| Danger item                   | red text, red 12% tint on highlight                                                                                   |
+| Disabled                      | 50% opacity, no pointer events                                                                                        |
 
 `web/ui/dropdown.tsx` is the React side: `Dropdown`, `DropdownTrigger`, `DropdownContent`, `DropdownItem`,
 `DropdownGroup`, `DropdownLabel`, `DropdownSeparator`, `DropdownRadioGroup`, `DropdownRadioItem`. It is not modal (the page
@@ -220,20 +306,18 @@ Tests: `tests/web/dock.test.tsx` (example prompts, the To menu, Esc), `dock-rese
 dropdown and the paperclip), `groupD-pickers.test.ts` (the model picker, including waiting for its exit),
 `iconweight.test.tsx`.
 
-## Glass across the app
+## Notes on the rest of the app
 
 - Floating dialogs, menus, chat windows, toasts, the approvals drawer and Station overlays use the shared glass material.
   Dialog backdrops do not blur: the dialog itself needs to see the page behind it.
-- Flat pages and the attached sidebar use plates instead of blur. `.glass-plate` gives them a panel fill, hairline edge and
-  inset highlight; the glass tokens are available at the root for plates outside floating surfaces.
-- Outside the Station, dark pages sit on true black with a faint neutral gradient and near-black plates; the sidebar is
-  true black in dark mode. Light pages retain their white surfaces. The Station keeps its own map palette.
+- Flat pages use plates instead of blur. `.glass-plate` gives them a panel fill, a hairline edge, the fillet and a soft
+  shadow.
 - The Station's integration and engine bars have no surrounding fill or border. Every active integration tile sits on
   the same plate (`bg-ghost`, what the top bar's own controls use) with the brand colour kept for its glyph; a tile
   that is off has no plate at all, and the tile a hovered wire points at takes the brand tint.
 - The top bar ends with the usage readout and the clock: the time is set in Cinzel (20px, medium), with the locale's
-  day period in the same face (14px, medium). The field the map sits on is pure black in the dark theme (`--color-floor`, `#000`), so the dot grid
-  stands on black rather than near-black; light keeps the pale map.
+  day period in the same face (14px, medium). The field the map sits on is pure black in the dark theme
+  (`--color-floor`, `#000`).
 - The team panel groups members into one inset list instead of stacking separate cards. Member actions sit beside the
   model, leaving names and status more room; Setup uses flat sections separated by hairlines.
 - The sidebar groups engine and connection status above a compact Status / Limits switch. Its list scrolls vertically;
@@ -294,5 +378,3 @@ dropdown and the paperclip), `groupD-pickers.test.ts` (the model picker, includi
 
 - Agent and team replies share the answer container and follow the same plain style, but were not rendered with live
   content during the remake (only the Brain's own messages were).
-- No visible focus indicator on the text box is a trade-off for keyboard users; a very faint border change on
-  `:focus-within` would restore one with a single rule in `.dock-composer`.

@@ -9,6 +9,7 @@ import { scheduleEditor, scheduleText } from '../schedule.tsx';
 import { Field, Switch } from '../ui/controls.tsx';
 import { DomNode, Icon, ProjectScoped, reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
 import { Dot, Pill } from '../ui/marks.tsx';
+import { EmptyState } from '../emptystate.tsx';
 import { SelectControl } from '../ui/select.tsx';
 import type { AppState, Schedule, Team, TeamStep } from '../../shared/types.ts';
 
@@ -156,7 +157,9 @@ function WorkflowsList() {
           ))}
         </div>
       ) : (
-        <div className="empty py-12">No workflows yet. Start from a template below.</div>
+        <EmptyState icon="list-checks" title="No workflows yet.">
+          Start from a template below.
+        </EmptyState>
       )}
       <h2 className="section mt-10 mb-6">Templates</h2>
       <div className="cards">
@@ -172,7 +175,7 @@ function WorkflowsList() {
                   : `Uses: ${t.needs.join(', ')}`}
               </div>
               <div className="card-foot">
-                <Button size="small" onClick={() => void startFromTemplate(t)}>
+                <Button variant="ghost" size="small" onClick={() => void startFromTemplate(t)}>
                   Use template
                 </Button>
               </div>
@@ -183,6 +186,14 @@ function WorkflowsList() {
     </>
   );
 }
+
+/** What joins a step to the next: a line, with the clamp that holds the two blocks laid across it. */
+const Joint = () => (
+  <svg className="relative z-1 mx-auto -my-2 block" width="20" height="38" viewBox="-10 0 20 38" aria-hidden="true">
+    <path d="M0 8V30" className="stroke-icon" strokeWidth="1.5" />
+    <path className="clamp" d="M-9 13.5L0 17L9 13.5V24.5L0 21L-9 24.5Z" />
+  </svg>
+);
 
 // ---------- the editor ----------
 function WorkflowEditor({ id }: { id: string }) {
@@ -266,23 +277,21 @@ function EditorForm({ first, tools, d }: { first: Workflow; tools: ToolInfo[]; d
             <ol>
               {steps.map((s, i) => (
                 <li key={s.id || i}>
-                  {i ? (
-                    <div className="py-2 text-center text-[14px] leading-none text-faint" aria-hidden="true">
-                      ↓
-                    </div>
-                  ) : null}
-                  <Plate className="step relative rounded-box p-4">
+                  {i ? <Joint /> : null}
+                  <Plate className="step relative rounded-box p-4 pt-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="text-[12.5px] leading-[normal] font-semibold text-dim">{`Step ${i + 1}`}</span>
-                        <SelectControl
-                          aria-label={`Step ${i + 1}: what it does`}
-                          value={s.type}
-                          onChange={(value) => setStep(i, { type: value })}
-                          options={STEP_TYPES}
-                        />
+                        <div className="w-44">
+                          <SelectControl
+                            aria-label={`Step ${i + 1}: what it does`}
+                            value={s.type}
+                            onChange={(value) => setStep(i, { type: value })}
+                            options={STEP_TYPES}
+                          />
+                        </div>
                         <input
-                          className="wf-label w-55"
+                          className="wf-label w-44"
                           aria-label={`Step ${i + 1}: label`}
                           value={s.label || ''}
                           placeholder="Label (optional)"

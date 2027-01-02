@@ -118,7 +118,7 @@ export function Card({
       tabIndex={0}
       draggable={!!onDragStart}
       aria-label={`${taskKey(t.number)} ${t.title}, ${statusOf(t.status).label}${showProject ? `, ${t.projectName}` : ''}`}
-      className={`group relative flex cursor-pointer flex-col gap-2 rounded-[10px] border border-line bg-bg px-3 py-2.5 text-[13px] shadow-card outline-none [transition:border-color_0.15s,box-shadow_0.15s,opacity_0.15s] hover:border-line-2 hover:shadow-lift focus-visible:border-accent focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] ${dragging ? 'opacity-40' : ''}`}
+      className={`group relative flex cursor-pointer flex-col gap-2 rounded-ctl border border-line-2 bg-panel px-3 py-2.5 text-[13px] shadow-card outline-none [transition:border-color_0.15s,box-shadow_0.15s,opacity_0.15s] hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line-2))] hover:shadow-lift focus-visible:border-accent focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)] ${dragging ? 'opacity-40' : ''}`}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', t.id);
@@ -167,7 +167,7 @@ export function Card({
         <p className="m-0 line-clamp-2 text-[12px] leading-snug text-red">{t.blockedReason}</p>
       ) : null}
       {t.tagList.length ? <TagMarks tags={t.tagList} onPick={onTag} /> : null}
-      <div className="flex min-w-0 items-center gap-2 text-[11.5px] text-faint">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-faint">
         <span className="font-medium tabular-nums">{taskKey(t.number)}</span>
         {t.priority !== 'normal' ? (
           <span className={`inline-flex items-center gap-1 ${pr.tone}`} title={`${pr.label} priority`}>
@@ -280,7 +280,7 @@ function AssignMenu({ task: t, onAssign }: { task: BoardTask; onAssign: (who: As
   return (
     <Dropdown open={open} onOpenChange={setOpen}>
       <DropdownTrigger
-        className="flex flex-none cursor-pointer items-center rounded-[8px] border-0 bg-transparent p-0 outline-offset-2 [transition:opacity_0.15s] hover:opacity-80"
+        className="flex flex-none cursor-pointer items-center rounded-ctl border-0 bg-transparent p-0 outline-offset-2 [transition:opacity_0.15s] hover:opacity-80"
         aria-label={`${label}. Assign to…`}
         title={label}
       >
@@ -294,7 +294,7 @@ function AssignMenu({ task: t, onAssign }: { task: BoardTask; onAssign: (who: As
             project={t.projectId}
           />
         ) : (
-          <span className="grid size-5 place-items-center rounded-[7px] border border-dashed border-line-2 text-faint">
+          <span className="grid size-5 place-items-center rounded-ctl border border-dashed border-line-2 text-faint">
             <Icon name="user" size={10} />
           </span>
         )}
@@ -384,7 +384,7 @@ export function DropGhost({ task, height }: { task: BoardTask; height: number })
       aria-hidden="true"
       inert
       style={{ '--slot': `${height}px` } as CSSProperties}
-      className="pointer-events-none h-(--slot) flex-none overflow-hidden rounded-[10px] opacity-35 animate-[open-slot_0.16s_var(--ease-soft)_both]"
+      className="pointer-events-none h-(--slot) flex-none overflow-hidden rounded-ctl opacity-35 animate-[open-slot_0.16s_var(--ease-soft)_both]"
     />
   );
 }

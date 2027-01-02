@@ -26,12 +26,12 @@ export function FormSection({
       <div className={`flex gap-3 ${hint ? 'items-start' : 'items-center'}`}>
         <span
           aria-hidden="true"
-          className="grid size-8 flex-none place-items-center rounded-[9px] border border-line bg-panel-2 text-dim"
+          className="grid size-8 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim"
         >
           <Icon name={icon} size={15} />
         </span>
         <div className={`min-w-0 flex-1 ${hint ? 'pt-px' : ''}`}>
-          <h3 className="m-0 text-[14px] leading-snug font-semibold text-ink">{title}</h3>
+          <h3 className="m-0 font-brand text-[16px] leading-snug font-semibold tracking-[0.01em] text-ink">{title}</h3>
           {hint ? <p className="m-0 mt-0.5 text-[12.5px] leading-normal text-dim">{hint}</p> : null}
         </div>
         {end ? <div className="flex flex-none items-center gap-2 pt-0.5">{end}</div> : null}

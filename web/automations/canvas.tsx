@@ -171,6 +171,17 @@ export function AutomationCanvas({
   };
   const step = (by: number) =>
     zoomAt(Math.round((zoom + by) * 10) / 10, (size?.width || 0) / 2, (size?.height || 0) / 2);
+  // where a line meets a block: one clamp on each side that has lines
+  const clamps = layout.items.flatMap((i) =>
+    i.type === 'slot'
+      ? []
+      : [
+          ...(layout.edges.some((e) => e.to === i.id) ? [{ id: `${i.id}:in`, x: i.x, y: i.y + i.height / 2 }] : []),
+          ...(layout.edges.some((e) => e.from === i.id)
+            ? [{ id: `${i.id}:out`, x: i.x + i.width, y: i.y + i.height / 2 }]
+            : []),
+        ],
+  );
   /** Whether the run or test went along this line (null: nothing is drawn over). */
   const taken = (from: string, to: string): boolean | null =>
     marks ? !!marks[from] && !!marks[to] && marks[to].status !== 'skipped' : null;
@@ -179,7 +190,7 @@ export function AutomationCanvas({
     <div className="relative h-full min-h-0 overflow-hidden rounded-box border border-line bg-bg">
       <div
         ref={measure}
-        className="h-full cursor-grab touch-none overflow-hidden bg-[radial-gradient(var(--color-line-2)_1px,transparent_1px)] bg-size-[18px_18px] select-none active:cursor-grabbing"
+        className="paving h-full cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing"
         style={{ backgroundPosition: `${view.x}px ${view.y}px` }}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
@@ -198,7 +209,7 @@ export function AutomationCanvas({
                   <path
                     key={e.id}
                     d={e.path}
-                    strokeWidth={on ? 1.75 : 1.25}
+                    strokeWidth={on ? 2 : 1.5}
                     strokeDasharray={e.toSlot || on === false ? '4 4' : undefined}
                     className={on ? 'text-accent' : on === false ? 'text-line-2' : 'text-icon'}
                   />
@@ -211,7 +222,7 @@ export function AutomationCanvas({
               e.label ? (
                 <span
                   key={e.id}
-                  className="absolute -translate-1/2 rounded-[6px] border border-line-2 bg-raise px-1.5 py-0.5 text-[11.5px] leading-tight font-medium text-dim"
+                  className="absolute -translate-1/2 rounded-[2px] border border-line-2 bg-panel px-1.5 py-0.5 text-[11.5px] leading-tight font-medium text-dim"
                   style={{ left: e.label.x, top: e.label.y }}
                 >
                   {e.branch === 'yes' ? 'Yes' : 'No'}
@@ -226,7 +237,7 @@ export function AutomationCanvas({
                   data-slot={item.id}
                   aria-label={`Add a step${item.branch ? ` on ${item.branch === 'yes' ? 'Yes' : 'No'}` : ''}`}
                   onClick={() => onAdd?.(item)}
-                  className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-ctl border border-dashed bg-bg text-[12.5px] font-medium transition-colors hover:border-accent hover:text-accent focus-visible:border-accent focus-visible:outline-none ${adding?.id === item.id ? 'border-accent text-accent' : 'border-line-2 text-dim'}`}
+                  className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-dashed bg-bg text-[12.5px] font-medium transition-colors hover:border-accent hover:text-accent focus-visible:border-accent focus-visible:outline-none ${adding?.id === item.id ? 'border-accent text-accent' : 'border-line-2 text-dim'}`}
                   style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
                 >
                   <Icon name="plus" size={13} />
@@ -246,9 +257,14 @@ export function AutomationCanvas({
               ),
             )}
           </div>
+          <svg className="pointer-events-none absolute inset-0" width={width} height={height} aria-hidden="true">
+            {clamps.map((c) => (
+              <path key={c.id} className="clamp" d={CLAMP} transform={`translate(${PAD + c.x} ${PAD + c.y})`} />
+            ))}
+          </svg>
         </div>
       </div>
-      <div className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-ctl border border-line bg-raise p-0.5 shadow-card">
+      <div className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-ctl border border-line-2 bg-panel p-0.5 shadow-card">
         <IconButton type="button" variant="plain" aria-label="Zoom out" title="Zoom out" onClick={() => step(-0.1)}>
           <Icon name="minus" size={14} />
         </IconButton>
@@ -270,13 +286,17 @@ export function AutomationCanvas({
   );
 }
 
+/** A metal clamp, cut like a butterfly: half in the block, half in what it is joined to. Masons set them across a
+ *  joint. */
+const CLAMP = 'M-8 -5L0 -2L8 -5V5L0 2L-8 5Z';
+
 /** The step's icon on a small plate; what starts the automation has it in the accent. */
 export function StepIcon({ kind, small = false }: { kind: LayoutCard['step']['kind']; small?: boolean }) {
   const start = kind.startsWith('trigger.');
   return (
     <span
       aria-hidden="true"
-      className={`grid flex-none place-items-center border ${small ? 'size-7 rounded-[7px]' : 'size-8 rounded-[9px]'} ${start ? 'border-accent/25 bg-accent/10 text-accent' : 'border-line bg-panel-2 text-dim'}`}
+      className={`grid flex-none place-items-center border ${small ? 'size-7 rounded-ctl' : 'size-8 rounded-ctl'} ${start ? 'border-accent/25 bg-accent/10 text-accent' : 'border-line bg-panel-2 text-dim'}`}
     >
       <Icon name={STEP_ICON[kind]} size={small ? 14 : 16} />
     </span>
@@ -311,7 +331,7 @@ function StepCard({
       data-step={s.id}
       aria-pressed={selected}
       onClick={() => onSelect?.(s.id)}
-      className={`absolute flex cursor-pointer flex-col justify-center gap-2 overflow-hidden rounded-box border bg-raise px-3 text-left shadow-card transition-colors focus-visible:border-accent focus-visible:outline-none ${edge} ${marked && (!mark || mark.status === 'skipped') ? '*:opacity-50' : ''}`}
+      className={`ashlar absolute flex cursor-pointer flex-col justify-center gap-2 overflow-hidden rounded-[2px] border bg-panel px-4 text-left transition-colors focus-visible:border-accent focus-visible:outline-none ${edge} ${marked && (!mark || mark.status === 'skipped') ? '*:opacity-50' : ''}`}
       style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
     >
       <span className="flex w-full items-start gap-2.5">

@@ -271,7 +271,7 @@ function BranchBuilder({
             <div className="flex flex-wrap items-center gap-3 rounded-box border border-accent/25 bg-accent/6 px-4 py-3">
               <span
                 aria-hidden="true"
-                className="grid size-8 flex-none place-items-center rounded-[9px] bg-accent/12 text-accent"
+                className="grid size-8 flex-none place-items-center rounded-ctl bg-accent/12 text-accent"
               >
                 <Icon name="sparkles" size={15} />
               </span>
@@ -375,7 +375,7 @@ function BranchBuilder({
                   );
                 })}
                 {b.members.length ? null : (
-                  <div className="flex flex-col items-center gap-1.5 rounded-box border border-dashed border-line-2 px-6 py-7 text-center">
+                  <div className="flex flex-col items-center gap-1.5 rounded-box border border-line bg-panel-2/50 px-6 py-6 text-center">
                     <Icon name="bot" size={20} className="text-faint" />
                     <p className="m-0 text-[13px] text-dim">
                       No agents yet. Add them below, or let Auto-build pick them.

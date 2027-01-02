@@ -14,6 +14,7 @@ import { skillPicker } from '../skillpick.ts';
 import { loadSkills, forgetSkills } from '../skillcache.ts';
 import { deletedButton } from '../history.tsx';
 import { openEditor, openGitHub, openImport } from '../skilldialogs.tsx';
+import { EmptyState } from '../emptystate.tsx';
 import { AgentGlyph, DomNode, Icon, reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
 import { SearchBox } from '../ui/controls.tsx';
 import { buttonClass } from '../ui/classes.ts';
@@ -175,16 +176,19 @@ function SkillsPage({ open }: { open?: string }) {
           ))}
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-4 py-12 text-center">
-          <p className="m-0 text-dim">{data.skills.length ? 'No skill matches.' : 'No skills yet.'}</p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Button onClick={newSkill}>
-              <Icon name="plus" size={14} />
-              Write your first skill
-            </Button>
-            {toImport.length ? importButton('Import from Claude Code') : null}
-          </div>
-        </div>
+        <EmptyState
+          icon={data.skills.length ? 'search' : 'puzzle'}
+          title={data.skills.length ? 'No skill matches.' : 'No skills yet.'}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button onClick={newSkill}>
+                <Icon name="plus" size={14} />
+                Write your first skill
+              </Button>
+              {toImport.length ? importButton('Import from Claude Code') : null}
+            </div>
+          }
+        />
       )}
     </>
   );
@@ -201,7 +205,7 @@ function usedBy(slug: string, d: AppState, teams: TeamListing[]) {
 }
 
 // who has the skill, under its card (skill-use marks them for the tests)
-const USE = 'skill-use pill-shadow inline-flex items-center gap-1.5 py-0.5 px-2.5 rounded-full border text-[12px]';
+const USE = 'skill-use pill-shadow inline-flex items-center gap-1.5 py-0.5 px-2 rounded-[2px] border text-[12px]';
 const USE_AGENT = `${USE} border-line text-dim`;
 const USE_PROJ = `${USE} text-accent border-[color-mix(in_srgb,var(--color-accent)_35%,var(--color-line))]`;
 const USE_TEAM = `${USE} text-ink border-[color-mix(in_srgb,var(--c)_45%,var(--color-line))] bg-[color-mix(in_srgb,var(--c)_10%,transparent)]`;

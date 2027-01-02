@@ -114,7 +114,7 @@ export function TaskFiles({
           <span key={f.path} className="relative inline-flex">
             <a className="att-img group block leading-[0]" href={url} target="_blank" rel="noopener" title={f.name}>
               <img
-                className="h-18 w-24 rounded-[8px] border border-line-2 object-cover group-hover:shadow-lift"
+                className="h-18 w-24 rounded-ctl border border-line-2 object-cover group-hover:shadow-lift"
                 src={url}
                 alt={f.name}
                 loading="lazy"
@@ -314,7 +314,7 @@ export function WhoMark({
   return (
     <span
       aria-hidden="true"
-      className="relative grid flex-none place-items-center overflow-hidden rounded-[7px] border border-line bg-panel-2 text-dim"
+      className="relative grid flex-none place-items-center overflow-hidden rounded-ctl border border-line bg-panel-2 text-dim"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.55) }}
     >
       <AgentFace
@@ -596,9 +596,9 @@ export interface ComposerOptions {
 /** "New task": a window with the title and description up top and the task's properties as pills at the bottom. */
 export function openTaskComposer(o: ComposerOptions = {}): void {
   openModal(
-    <span className="inline-flex items-center gap-1.5 text-[14px]">
+    <span className="inline-flex items-center gap-1.5">
       <span className="font-normal text-dim">Tasks</span>
-      <Icon name="chevron-right" size={13} className="text-faint" />
+      <Icon name="chevron-right" size={15} className="text-faint" />
       New task
     </span>,
     (close) => <Composer {...o} close={close} />,

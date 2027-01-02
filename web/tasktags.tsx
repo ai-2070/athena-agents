@@ -22,7 +22,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A tag as it shows on a card or a task: its emoji and its name. With onPick, a button (the board filters by it). */
 export function TagMark({ tag, onPick }: { tag: Pick<BoardTag, 'name' | 'emoji'>; onPick?: () => void }) {
   const mark = (
-    <Pill className="tag max-w-40" title={tagLabel(tag)}>
+    <Pill className="tag max-w-40 gap-1! px-1.5! py-px! text-[11.5px]!" title={tagLabel(tag)}>
       {tag.emoji ? <span aria-hidden="true">{tag.emoji}</span> : null}
       <span className="min-w-0 truncate">{tag.name}</span>
     </Pill>
@@ -31,7 +31,7 @@ export function TagMark({ tag, onPick }: { tag: Pick<BoardTag, 'name' | 'emoji'>
   return (
     <button
       type="button"
-      className="tag-filter flex min-w-0 cursor-pointer rounded-full"
+      className="tag-filter flex min-w-0 cursor-pointer rounded-[2px]"
       aria-label={`Show tasks tagged ${tagLabel(tag)}`}
       onClick={(e) => (e.stopPropagation(), onPick())}
     >
@@ -408,8 +408,8 @@ export function TagFilter({
 /** "Manage tags": a project's tags, to make, rename, give an emoji and delete. */
 export function openTagManager(projectId: string): void {
   openModal(
-    <span className="inline-flex items-center gap-1.5 text-[14px]">
-      <Icon name="tag" size={15} />
+    <span className="inline-flex items-center gap-2">
+      <Icon name="tag" size={17} className="text-icon" />
       Tags
     </span>,
     () => <TagManager projectId={projectId} />,

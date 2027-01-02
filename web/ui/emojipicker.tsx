@@ -40,7 +40,7 @@ export function EmojiPicker({
   value,
   onChange,
   children,
-  className = 'size-15! rounded-[14px] p-0!',
+  className = 'size-15! rounded-box p-0!',
   label = 'Choose emoji',
 }: {
   value: string;

@@ -5,6 +5,7 @@
 import { Plate } from '../ui/surface.tsx';
 import { Button, ButtonLink } from '../ui/button.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { attempt, toast, ago, refreshSoon } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { fetchFile } from '../client/http.ts';
@@ -16,7 +17,7 @@ import { Section, Sections } from '../ui/controls.tsx';
 import { Pill } from '../ui/marks.tsx';
 import type { PillTone } from '../ui/marks.tsx';
 import { QuestionCard } from '../questions.tsx';
-import { EmptyState } from '../emptystate.tsx';
+import { Laurel } from '../ui/temple.tsx';
 import { xLength, X_MAX_LENGTH } from '../../shared/xtext.ts';
 import type { AgentQuestion, OutboxPost } from '../../shared/types.ts';
 import type { GatewayChatChoice } from '../../shared/api/outbox.ts';
@@ -46,6 +47,9 @@ async function copyImage(url: string): Promise<void> {
     toast("Couldn't copy the image here. Use Save instead.", 'error');
   }
 }
+
+/** Cards in a column, evenly apart (a .panel after another brings a margin of its own). */
+const POSTS = 'flex flex-col gap-4 [&>.panel]:mt-0';
 
 export function Outbox() {
   const data = useAppState();
@@ -82,20 +86,20 @@ export function Outbox() {
       ) : null}
       <Section title={`Waiting for you (${pending.length})`} headingClassName="section" bare>
         {pending.length ? (
-          <div className="flex flex-col gap-4">
+          <div className={POSTS}>
             {pending.map((p) => (
               <PostCard key={p.id} p={p} chats={chats} changed={changed} />
             ))}
           </div>
         ) : (
-          <EmptyState icon="send" title="No posts waiting.">
+          <AllClear icon="send" title="No posts waiting.">
             Agents with the Social tools put their drafts here.
-          </EmptyState>
+          </AllClear>
         )}
       </Section>
       {done.length ? (
         <Section title="History" headingClassName="section" bare>
-          <div className="flex flex-col gap-4">
+          <div className={POSTS}>
             {done.slice(0, 40).map((p) => (
               <PostCard key={p.id} p={p} chats={chats} changed={changed} />
             ))}
@@ -103,6 +107,22 @@ export function Outbox() {
         </Section>
       ) : null}
     </Sections>
+  );
+}
+
+/** Nothing waits for you here: a laurel wreath, for work that is done, not the empty temple of a page without any. */
+function AllClear({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
+  return (
+    <div className="empty-state flex flex-col items-center gap-1.5 px-6 py-8 text-center">
+      <span className="relative mb-2 block w-27">
+        <Laurel />
+        <span className="absolute inset-0 grid place-items-center text-dim">
+          <Icon name={icon} size={24} />
+        </span>
+      </span>
+      <p className="carved m-0 text-[17px] leading-snug text-ink">{title}</p>
+      <p className="m-0 max-w-[52ch] text-[13px] leading-relaxed text-dim">{children}</p>
+    </div>
   );
 }
 
@@ -119,20 +139,20 @@ function Questions() {
   return (
     <Section title={`Questions from agents (${waiting.length})`} headingClassName="section" bare>
       {waiting.length ? (
-        <div className="flex flex-col gap-4">
+        <div className={POSTS}>
           {waiting.map((q) => (
             <QuestionCard key={q.id} q={q} changed={changed} />
           ))}
         </div>
       ) : (
-        <EmptyState icon="message-circle" title="No questions waiting.">
+        <AllClear icon="message-circle" title="No questions waiting.">
           When an agent needs you to choose or is stuck, it asks here.
-        </EmptyState>
+        </AllClear>
       )}
       {done.length ? (
         <details className="mt-4">
           <summary className="hint">{`Answered and closed (${done.length})`}</summary>
-          <div className="mt-4 flex flex-col gap-4">
+          <div className={`mt-4 ${POSTS}`}>
             {done.map((q) => (
               <QuestionCard key={q.id} q={q} changed={changed} />
             ))}
@@ -319,7 +339,7 @@ function PostCard({ p, chats, changed }: { p: OutboxPost; chats: GatewayChatChoi
               <div key={f} className="flex flex-col gap-1.5">
                 <div className="relative">
                   <img
-                    className="max-h-30 max-w-45 rounded-[8px] block"
+                    className="max-h-30 max-w-45 rounded-ctl block"
                     src={url}
                     alt={p.imageAlt?.[f] || name}
                     title={p.imageAlt?.[f] || f}

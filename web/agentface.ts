@@ -31,7 +31,7 @@ export function agentFace(a: FaceOf, fallback = '🤖', project?: string | null)
 }
 
 /** The little rounded square an agent's picture sits in, in a list or menu row. */
-export const GLYPH_PICTURE_CLASS = 'inline-block size-3.5 flex-none overflow-hidden rounded-[4px]';
+export const GLYPH_PICTURE_CLASS = 'inline-block size-3.5 flex-none overflow-hidden rounded-[2px]';
 
 /** An agent's small mark in a list or menu row (plain DOM): its emoji in `emojiClass`, or its picture in a little
  *  rounded square of the same width. */

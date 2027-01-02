@@ -1,0 +1,500 @@
+/* The building: bands of ornament, the sidebar's column, the top bar's entablature, mouldings on cards, and the
+   dialogs' temple front. Imported into the components layer by app.css, after components.css, so a utility still wins.
+   The drawings (capitals, pediments, the dome) are SVG from web/ui/architecture.ts; what repeats or stretches is here.
+   Painted parts use the temple's own paint (--color-glyph, --color-taenia, --color-gilt), never the accent: the accent
+   stays for what you can press or have picked. */
+
+:root {
+  /* stone, as the drawings see it: lit, in shade, its drawn edge */
+  --stone: light-dark(#ffffff, #0d0b08);
+  --stone-shade: light-dark(#dfe7ee, #17130c);
+  --stone-edge: light-dark(#8497a8, #83693a);
+  /* the painted back of a gable, a temple's doorway, the bottom of a coffer, and the sky in the oculus */
+  --tympanum: light-dark(#1f5fae, #1c0d07);
+  --doorway: light-dark(#14304f, #000000);
+  --coffer: light-dark(#c6d5e2, #221b0e);
+  --oculus: light-dark(#c9e6f7, #ecdcb2);
+  /* a column's flutes: the sharp edge between two, the shaded side of the hollow and its lit side */
+  --flute-line: light-dark(#b9c7d3, #4a3b1f);
+  --flute-lo: light-dark(#d9e2ea, #000000);
+  --flute-hi: light-dark(#fdfefe, #060503);
+  --flute-mid: light-dark(#eef3f6, #000000);
+  /* bands that repeat, as masks: give an element one of these and a background colour */
+  --mask-meander: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='7' shape-rendering='crispEdges'%3E%3Cpath d='M0 6.5H8M.5 7V.5H6.5V4.5H2.5V2.5H5' fill='none' stroke='%23000'/%3E%3C/svg%3E");
+  --mask-egg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1.2 0C1.2 5 3.4 7.4 6 7.4S10.8 5 10.8 0M0 0V8M12 0V8' fill='none' stroke='%23000'/%3E%3Cpath d='M3.6 0C3.6 3.6 4.7 5.2 6 5.2S8.4 3.6 8.4 0Z'/%3E%3C/svg%3E");
+  /* the shaft: each flute covers the same angle of a round column, so they narrow toward its sides. They are deep
+     there and almost flat in the middle, where the words are */
+  --shaft-wide: linear-gradient(
+    90deg,
+    var(--flute-line) 0.00% calc(0.00% + 1px),
+    var(--flute-lo) calc(0.00% + 1px),
+    var(--flute-hi) 1.06%,
+    var(--flute-hi) 1.43%,
+    var(--flute-mid) 1.70%,
+    color-mix(in srgb, var(--flute-line) 94%, var(--flute-hi)) 1.70% calc(1.70% + 1px),
+    var(--flute-lo) calc(1.70% + 1px),
+    var(--flute-hi) 4.80%,
+    var(--flute-hi) 5.90%,
+    var(--flute-mid) 6.70%,
+    color-mix(in srgb, var(--flute-line) 79%, var(--flute-hi)) 6.70% calc(6.70% + 1px),
+    var(--flute-lo) calc(6.70% + 1px),
+    var(--flute-hi) 11.63%,
+    var(--flute-hi) 13.37%,
+    var(--flute-mid) 14.64%,
+    color-mix(in srgb, var(--flute-line) 34%, var(--flute-hi)) 14.64% calc(14.64% + 1px),
+    color-mix(in srgb, var(--flute-lo) 34%, var(--flute-hi)) calc(14.64% + 1px),
+    var(--flute-hi) 21.06%,
+    var(--flute-hi) 23.34%,
+    color-mix(in srgb, var(--flute-mid) 34%, var(--flute-hi)) 25.00%,
+    color-mix(in srgb, var(--flute-line) 10%, var(--flute-hi)) 25.00% calc(25.00% + 1px),
+    color-mix(in srgb, var(--flute-lo) 10%, var(--flute-hi)) calc(25.00% + 1px),
+    var(--flute-hi) 32.48%,
+    var(--flute-hi) 35.13%,
+    color-mix(in srgb, var(--flute-mid) 10%, var(--flute-hi)) 37.06%,
+    color-mix(in srgb, var(--flute-line) 10%, var(--flute-hi)) 37.06% calc(37.06% + 1px),
+    color-mix(in srgb, var(--flute-lo) 10%, var(--flute-hi)) calc(37.06% + 1px),
+    var(--flute-hi) 45.08%,
+    var(--flute-hi) 47.93%,
+    color-mix(in srgb, var(--flute-mid) 10%, var(--flute-hi)) 50.00%,
+    color-mix(in srgb, var(--flute-line) 10%, var(--flute-hi)) 50.00% calc(50.00% + 1px),
+    color-mix(in srgb, var(--flute-lo) 10%, var(--flute-hi)) calc(50.00% + 1px),
+    var(--flute-hi) 58.02%,
+    var(--flute-hi) 60.87%,
+    color-mix(in srgb, var(--flute-mid) 10%, var(--flute-hi)) 62.94%,
+    color-mix(in srgb, var(--flute-line) 10%, var(--flute-hi)) 62.94% calc(62.94% + 1px),
+    color-mix(in srgb, var(--flute-lo) 10%, var(--flute-hi)) calc(62.94% + 1px),
+    var(--flute-hi) 70.42%,
+    var(--flute-hi) 73.07%,
+    color-mix(in srgb, var(--flute-mid) 10%, var(--flute-hi)) 75.00%,
+    color-mix(in srgb, var(--flute-line) 10%, var(--flute-hi)) 75.00% calc(75.00% + 1px),
+    color-mix(in srgb, var(--flute-lo) 10%, var(--flute-hi)) calc(75.00% + 1px),
+    var(--flute-hi) 81.42%,
+    var(--flute-hi) 83.70%,
+    color-mix(in srgb, var(--flute-mid) 10%, var(--flute-hi)) 85.36%,
+    color-mix(in srgb, var(--flute-line) 34%, var(--flute-hi)) 85.36% calc(85.36% + 1px),
+    color-mix(in srgb, var(--flute-lo) 34%, var(--flute-hi)) calc(85.36% + 1px),
+    var(--flute-hi) 90.28%,
+    var(--flute-hi) 92.03%,
+    color-mix(in srgb, var(--flute-mid) 34%, var(--flute-hi)) 93.30%,
+    color-mix(in srgb, var(--flute-line) 79%, var(--flute-hi)) 93.30% calc(93.30% + 1px),
+    var(--flute-lo) calc(93.30% + 1px),
+    var(--flute-hi) 96.40%,
+    var(--flute-hi) 97.50%,
+    var(--flute-mid) 98.30%,
+    color-mix(in srgb, var(--flute-line) 94%, var(--flute-hi)) 98.30% calc(98.30% + 1px),
+    var(--flute-lo) calc(98.30% + 1px),
+    var(--flute-hi) 99.35%,
+    var(--flute-hi) 99.73%,
+    var(--flute-mid) 100.00%
+  );
+  --shaft-slim: linear-gradient(
+    90deg,
+    var(--flute-line) 0.00% calc(0.00% + 1px),
+    var(--flute-lo) calc(0.00% + 1px),
+    var(--flute-hi) 3.07%,
+    var(--flute-hi) 4.16%,
+    var(--flute-mid) 4.95%,
+    color-mix(in srgb, var(--flute-line) 84%, var(--flute-hi)) 4.95% calc(4.95% + 1px),
+    var(--flute-lo) calc(4.95% + 1px),
+    var(--flute-hi) 13.55%,
+    var(--flute-hi) 16.61%,
+    var(--flute-mid) 18.83%,
+    color-mix(in srgb, var(--flute-line) 50%, var(--flute-hi)) 18.83% calc(18.83% + 1px),
+    var(--flute-lo) calc(18.83% + 1px),
+    var(--flute-hi) 31.26%,
+    var(--flute-hi) 35.67%,
+    var(--flute-mid) 38.87%,
+    color-mix(in srgb, var(--flute-line) 25%, var(--flute-hi)) 38.87% calc(38.87% + 1px),
+    var(--flute-lo) calc(38.87% + 1px),
+    var(--flute-hi) 52.67%,
+    var(--flute-hi) 57.57%,
+    var(--flute-mid) 61.13%,
+    color-mix(in srgb, var(--flute-line) 25%, var(--flute-hi)) 61.13% calc(61.13% + 1px),
+    var(--flute-lo) calc(61.13% + 1px),
+    var(--flute-hi) 73.56%,
+    var(--flute-hi) 77.97%,
+    var(--flute-mid) 81.17%,
+    color-mix(in srgb, var(--flute-line) 50%, var(--flute-hi)) 81.17% calc(81.17% + 1px),
+    var(--flute-lo) calc(81.17% + 1px),
+    var(--flute-hi) 89.78%,
+    var(--flute-hi) 92.83%,
+    var(--flute-mid) 95.05%,
+    color-mix(in srgb, var(--flute-line) 84%, var(--flute-hi)) 95.05% calc(95.05% + 1px),
+    var(--flute-lo) calc(95.05% + 1px),
+    var(--flute-hi) 98.12%,
+    var(--flute-hi) 99.21%,
+    var(--flute-mid) 100.00%
+  );
+  /* the light falls on a round shaft from the upper left */
+  --shaft-round: linear-gradient(
+    90deg,
+    light-dark(rgb(18 42 66 / 0.1), rgb(214 179 106 / 0.16)),
+    light-dark(rgb(255 255 255 / 0.5), transparent) 12%,
+    light-dark(rgb(255 255 255 / 0.55), transparent) 46%,
+    light-dark(rgb(18 42 66 / 0.02), transparent) 70%,
+    light-dark(rgb(18 42 66 / 0.05), rgb(0 0 0 / 0.5)) 90%,
+    light-dark(rgb(18 42 66 / 0.18), rgb(0 0 0 / 0.75))
+  );
+}
+
+/* ---------- drawings ---------- */
+.temple-piece {
+  display: block;
+  pointer-events: none;
+}
+.temple-piece > svg {
+  display: block;
+}
+.capital {
+  width: 100%;
+}
+.dome-art .coffer {
+  vector-effect: non-scaling-stroke;
+}
+
+/* ---------- bands ---------- */
+/* a line of Greek key */
+.meander {
+  height: 7px;
+  background: var(--color-gilt);
+  -webkit-mask: var(--mask-meander) 0 0 / 8px 7px repeat-x;
+  mask: var(--mask-meander) 0 0 / 8px 7px repeat-x;
+}
+/* a Doric frieze: three bars over each column and between, the painted band under them, and the pegs that hang from it.
+   18px tall, drawn from gradients so it is sharp at any width and takes the theme's paint. */
+.frieze,
+.entablature::after {
+  --bar: light-dark(var(--color-glyph), color-mix(in srgb, var(--color-glyph) 72%, #000));
+  height: 18px;
+  background:
+    linear-gradient(var(--color-line-2), var(--color-line-2)) 0 0 / 100% 1px no-repeat,
+    repeating-linear-gradient(
+        90deg,
+        var(--bar) 0 2px,
+        transparent 2px 3px,
+        var(--bar) 3px 5px,
+        transparent 5px 6px,
+        var(--bar) 6px 8px,
+        transparent 8px 28px
+      )
+      10px 2px / 100% 9px no-repeat,
+    linear-gradient(var(--color-taenia), var(--color-taenia)) 0 12px / 100% 2px no-repeat,
+    repeating-linear-gradient(
+        90deg,
+        var(--bar) 0 1px,
+        transparent 1px 3.5px,
+        var(--bar) 3.5px 4.5px,
+        transparent 4.5px 7px,
+        var(--bar) 7px 8px,
+        transparent 8px 28px
+      )
+      10px 15px / 100% 2px no-repeat;
+}
+
+/* ---------- the top bar is the entablature ---------- */
+.entablature {
+  height: var(--spacing-topbar);
+  padding-bottom: 18px;
+  border-bottom: 0;
+  background: light-dark(#ffffff, #000000);
+  box-shadow: 0 6px 14px -8px light-dark(rgb(18 42 66 / 0.22), transparent);
+}
+.entablature::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.carved {
+  font-family: var(--font-brand);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- the sidebar is a column ---------- */
+#nav {
+  /* (small text here lies across the flutes: a step stronger than on a page) */
+  --color-faint: var(--color-dim);
+  border-right: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  background:
+    var(--shaft-round) 9px 0 / calc(100% - 18px) 100% no-repeat,
+    var(--shaft-wide) 9px 0 / calc(100% - 18px) 100% no-repeat,
+    light-dark(#dbe3ea, #000000);
+}
+/* what the shaft carries: the slab with the name on it, then the capital */
+.nav-abacus {
+  position: relative;
+  flex: none;
+  background: light-dark(#ffffff, #000000);
+}
+.nav-capital {
+  position: relative;
+  flex: none;
+  height: 38px;
+  margin-bottom: 10px;
+}
+.nav-capital > .narrow {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 54px;
+  opacity: 0;
+}
+/* what it stands on: two round mouldings with a hollow between, then the plinth */
+.nav-base {
+  position: relative;
+  flex: none;
+  padding: 24px 24px 12px;
+  background: light-dark(#ffffff, #000000);
+}
+.nav-base::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 18px;
+  background:
+    linear-gradient(light-dark(#ffffff, #3d311b), light-dark(#d3dde6, #120e07) 90%, light-dark(#9fb0bf, #6d5730) 90%)
+      50% 0 / calc(100% - 14px) 6px no-repeat,
+    linear-gradient(light-dark(#b4c2cf, #000000), light-dark(#e9eff4, #1a150b)) 50% 6px / calc(100% - 20px) 4px
+      no-repeat,
+    linear-gradient(light-dark(#ffffff, #4d3d21), light-dark(#cbd7e1, #120e07) 92%, light-dark(#9fb0bf, #83693a) 92%)
+      50% 10px / 100% 8px no-repeat,
+    light-dark(#dbe3ea, #000000);
+}
+
+/* a page you are on is a painted band around the shaft */
+.nav-on {
+  background: light-dark(var(--color-accent), color-mix(in srgb, var(--color-accent) 15%, #000));
+  color: light-dark(var(--color-on-accent), var(--color-ink));
+  box-shadow:
+    inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.28), color-mix(in srgb, var(--color-gilt) 62%, transparent)),
+    1px 2px 4px light-dark(rgb(18 42 66 / 0.28), transparent);
+}
+.nav-on .nav-ico {
+  color: light-dark(var(--color-on-accent), var(--color-gilt));
+}
+
+/* folded, the strip is a slim column of its own (md: and up; the wide one is clipped away until the strip is pointed at) */
+@media (min-width: 821px) {
+  .nav-slim #nav::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 0;
+    width: 58px;
+    opacity: 1;
+    transition: opacity 0.3s ease;
+    background:
+      linear-gradient(light-dark(#ffffff, #4d3d21), light-dark(#cbd7e1, #120e07) 92%, light-dark(#9fb0bf, #83693a) 92%)
+        50% 100% / 54px 9px no-repeat,
+      linear-gradient(light-dark(#b4c2cf, #000000), light-dark(#e9eff4, #1a150b)) 50% calc(100% - 9px) / 44px 4px
+        no-repeat,
+      linear-gradient(light-dark(#ffffff, #3d311b), light-dark(#d3dde6, #120e07) 90%, light-dark(#9fb0bf, #6d5730) 90%)
+        50% calc(100% - 13px) / 48px 6px no-repeat,
+      var(--shaft-round) 9px 0 / 40px calc(100% - 19px) no-repeat,
+      var(--shaft-slim) 9px 0 / 40px calc(100% - 19px) no-repeat,
+      light-dark(#dbe3ea, #000000);
+  }
+  .nav-slim #nav::after {
+    background: light-dark(#b9c5cf, #2b2415);
+  }
+  .nav-slim .nav-capital > span {
+    transition: opacity 0.25s ease;
+  }
+  .nav-slim:not(.nav-wide) .nav-capital > .wide {
+    opacity: 0;
+  }
+  .nav-slim:not(.nav-wide) .nav-capital > .narrow {
+    opacity: 1;
+  }
+  .nav-slim:not(.nav-wide) .nav-base {
+    opacity: 0;
+  }
+  .nav-slim .nav-base {
+    transition: opacity 0.2s ease;
+  }
+  .nav-slim.nav-wide #nav::before {
+    opacity: 0;
+  }
+}
+
+/* ---------- stone that carries things: panels and cards ---------- */
+/* a fillet cut just under the top edge, the smallest moulding there is */
+.glass-plate,
+.panel,
+.card,
+.stele {
+  background-image: linear-gradient(var(--fillet, var(--color-line)), var(--fillet, var(--color-line)));
+  background-position: 0 3px;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+.card.clickable:hover,
+a.glass-plate:hover {
+  --fillet: color-mix(in srgb, var(--color-gilt) 75%, transparent);
+}
+
+/* ---------- a dialog is a temple front ---------- */
+/* gable on top, the dialog between, two steps under it. They stand outside the dialog's box, so what is in it keeps its size. */
+.pediment {
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  bottom: calc(100% - 1px);
+  height: var(--gable, 54px);
+}
+.pediment-roof {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pediment-crown,
+.pediment-corner,
+.pediment-boss {
+  position: absolute;
+  overflow: visible;
+}
+.pediment-crown {
+  left: 50%;
+  bottom: calc(100% - 4px);
+  width: 30px;
+  margin-left: -15px;
+}
+.pediment-corner {
+  left: 0;
+  bottom: 1px;
+  width: 24px;
+}
+.pediment-corner.far {
+  left: auto;
+  right: 0;
+}
+.pediment-boss {
+  left: 50%;
+  top: 62%;
+  height: 46%;
+  transform: translate(-50%, -50%);
+}
+.modal {
+  position: relative;
+}
+.modal::after,
+.crepis::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: -18px;
+  right: -18px;
+  height: 16px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--stone-edge), var(--stone-edge)) 50% 0 / calc(100% - 18px) 1px no-repeat,
+    linear-gradient(var(--stone), var(--stone-shade)) 50% 1px / calc(100% - 18px) 7px no-repeat,
+    linear-gradient(var(--stone-edge), var(--stone-edge)) 50% 8px / 100% 1px no-repeat,
+    linear-gradient(var(--stone), var(--stone-shade)) 50% 9px / 100% 7px no-repeat;
+}
+/* the row of teeth under a cornice */
+.dentils,
+.modal-head::before {
+  height: 5px;
+  background: repeating-linear-gradient(90deg, var(--stone-edge) 0 5px, transparent 5px 9px);
+  opacity: 0.55;
+}
+.modal-head {
+  position: relative;
+}
+.modal-head::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+/* ---------- small things ---------- */
+/* the open tab is underlined with a run of Greek key */
+.tabs .tab-indicator {
+  height: 7px;
+  border-radius: 0;
+  background: var(--color-accent);
+  -webkit-mask: var(--mask-meander) 0 0 / 8px 7px repeat-x;
+  mask: var(--mask-meander) 0 0 / 8px 7px repeat-x;
+}
+/* a break in a text is a short run of it */
+:where(.md) :where(hr) {
+  width: 88px;
+  height: 7px;
+  margin: 1.8em auto;
+  border: 0;
+  background: var(--color-gilt);
+  -webkit-mask: var(--mask-meander) 0 0 / 8px 7px repeat-x;
+  mask: var(--mask-meander) 0 0 / 8px 7px repeat-x;
+}
+/* what stands in a temple's doorway is lit from inside */
+.temple-door {
+  color: light-dark(#f3d48a, var(--color-gilt));
+}
+
+/* ---------- the Tasks lanes are columns ---------- */
+/* each lane has its own order, from plain to worked; a blocked one is broken (web/views/tasks.tsx) */
+.lane-shaft {
+  border-inline: 1px solid color-mix(in srgb, var(--stone-edge) 55%, transparent);
+  background-image:
+    var(--shaft-round),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--flute-line) 42%, transparent) 0 1px,
+      transparent 1px calc(100% / 9)
+    );
+}
+.lane-base {
+  display: block;
+  flex: none;
+  height: 17px;
+  background:
+    linear-gradient(var(--stone), var(--stone-shade)) 50% 0 / calc(100% - 12px) 5px no-repeat,
+    linear-gradient(var(--stone-edge), var(--stone-edge)) 50% 5px / calc(100% - 12px) 1px no-repeat,
+    linear-gradient(var(--stone-shade), var(--stone-shade)) 50% 6px / calc(100% - 20px) 3px no-repeat,
+    linear-gradient(var(--stone-edge), var(--stone-edge)) 50% 9px / 100% 1px no-repeat,
+    linear-gradient(var(--stone), var(--stone-shade)) 50% 10px / 100% 6px no-repeat,
+    linear-gradient(var(--stone-edge), var(--stone-edge)) 50% 16px / 100% 1px no-repeat;
+}
+
+/* ---------- the dome ---------- */
+/* the Brain chat with nothing in it: its mark stands in the oculus, where the light comes in */
+.oculus {
+  color: light-dark(#14304f, #2a1c05);
+}
+/* behind the app's name in Settings > About: too large for its panel, so only the near side of it shows */
+.about-dome {
+  top: 50%;
+  right: -190px;
+  width: 620px;
+  height: 620px;
+  margin-top: -310px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 8%, #000 46%);
+  mask-image: linear-gradient(90deg, transparent 8%, #000 46%);
+}
+/* (on a phone the words need the room) */
+@media (max-width: 700px) {
+  .about-dome {
+    display: none;
+  }
+}
+/* a box that opens a list, cut into the stone like the text boxes beside it */
+.field-fill {
+  background: light-dark(#ffffff, var(--color-bg));
+  box-shadow: inset 1px 2px 3px light-dark(rgb(18 42 66 / 0.07), rgb(0 0 0 / 0.5));
+}
+
+/* a count on the sidebar's stone: a small disc with an edge, so it stands off the flutes */
+#nav .badge {
+  border: 1px solid var(--color-line-2);
+  background: light-dark(#ffffff, #0d0b08);
+  color: var(--color-ink);
+}

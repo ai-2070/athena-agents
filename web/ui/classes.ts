@@ -15,7 +15,7 @@ export type ButtonSize = 'default' | 'small' | 'tiny';
 const BTN_BASE =
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-ctl border font-medium whitespace-nowrap ' +
   '[transition:transform_0.18s_var(--ease-soft),background-color_0.15s,border-color_0.15s,color_0.15s,box-shadow_0.2s,opacity_0.2s] ' +
-  'active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none [&_.ico-svg]:m-[0_-2px_0_-3px]';
+  'active:translate-y-px active:shadow-pressed disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none [&_.ico-svg]:m-[0_-2px_0_-3px]';
 
 const BTN_SIZES: Record<ButtonSize, string> = {
   default: 'h-9 px-4 text-[13.5px] leading-none tracking-[-0.005em]',
@@ -25,7 +25,7 @@ const BTN_SIZES: Record<ButtonSize, string> = {
 
 const BTN_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-on-accent border-[color-mix(in_srgb,var(--color-accent)_82%,var(--color-ink))] shadow-raised hover:bg-accent-hover',
+    'bg-accent text-on-accent border-[color-mix(in_srgb,var(--color-accent)_78%,#000)] shadow-painted hover:bg-accent-hover',
   ghost:
     'bg-ghost text-ink border-line-2 shadow-raised ' +
     'hover:bg-ghost-hover hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line-2))]',
@@ -52,8 +52,8 @@ export type IconButtonVariant = 'default' | 'plain' | 'inset' | 'quiet';
 const ICON_BTN_BASE =
   'icon-btn inline-grid cursor-pointer place-items-center rounded-ctl ' +
   '[transition:transform_0.18s_var(--ease-soft),background-color_0.15s,border-color_0.15s,color_0.15s,box-shadow_0.2s,opacity_0.2s] ' +
-  'hover:bg-panel-2 hover:text-ink active:scale-[0.96] ' +
-  'disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100';
+  'hover:bg-panel-2 hover:text-ink active:translate-y-px ' +
+  'disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:active:translate-y-0';
 
 const ICON_BTN_VARIANTS: Record<IconButtonVariant, string> = {
   default: 'size-[34px] border border-transparent bg-transparent text-icon',
@@ -82,7 +82,7 @@ export function fieldTriggerClass(kind: FieldTriggerKind = 'field', className: C
   return [
     'field-trigger',
     'flex w-full cursor-pointer items-center gap-2.5 rounded-ctl border border-line-2 text-left outline-none focus-visible:border-accent data-popup-open:border-accent',
-    kind === 'field' ? 'bg-bg px-3 py-2 text-[13.5px]' : 'h-9 bg-panel px-3 text-[13px]',
+    kind === 'field' ? 'field-fill px-3 py-2 text-[13.5px]' : 'h-9 bg-panel px-3 text-[13px]',
     className,
   ]
     .filter(Boolean)
@@ -116,7 +116,7 @@ export function pillClass(tone: PillTone = 'dim', className: ClassName = '') {
   return [
     'pill',
     PILL_MARKERS[tone],
-    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-[3px] font-medium text-[12px] leading-[1.4] shadow-raised ' +
+    'inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-[3px] font-medium text-[12px] leading-[1.4] ' +
       'border-[color-mix(in_srgb,var(--tone)_22%,var(--color-line))] text-[var(--tone)] ' +
       'bg-[color-mix(in_srgb,var(--tone)_8%,transparent)]',
     className,
@@ -135,7 +135,7 @@ export function badgeClass(hot = false, className: ClassName = '') {
   return [
     'badge',
     hot && 'hot',
-    'inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11.5px] leading-none tabular-nums shadow-raised',
+    'inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11.5px] leading-none tabular-nums',
     hot ? 'bg-amber font-semibold text-on-accent' : 'bg-panel-2 font-medium text-dim',
     className,
   ]
@@ -175,7 +175,7 @@ export function chipClass(on = false, className: ClassName = '') {
   return [
     'chip',
     on && 'on',
-    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] leading-[1.3] font-medium select-none shadow-raised ' +
+    'inline-flex cursor-pointer items-center gap-1.5 rounded-ctl border px-3 py-1.5 text-[13px] leading-[1.3] font-medium select-none shadow-raised ' +
       '[transition:transform_0.18s_var(--ease-soft),background-color_0.15s,border-color_0.15s,color_0.15s,box-shadow_0.2s,opacity_0.2s]',
     look,
     className,

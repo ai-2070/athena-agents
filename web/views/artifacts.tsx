@@ -83,7 +83,7 @@ function ArtifactsPage() {
           </span>
         </div>
       ) : null}
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 [&>.panel]:mt-0">
         {all === null ? null : list.length ? (
           list.map((a) => <ArtifactCard key={a.id} a={a} onRemove={() => void remove(a)} />)
         ) : total ? (
@@ -105,16 +105,27 @@ function ArtifactCard({ a, onRemove }: { a: Artifact; onRemove: () => void }) {
     .join(' · ');
   return (
     <Plate className="panel">
-      <div className="flex flex-wrap items-center gap-3">
-        <Icon name={kindIcon} className="text-faint" />
-        <b>{a.title}</b>
-        <Pill>{a.kind}</Pill>
-        <span className="flex-1 min-w-0" />
-        <span className="hint" title={when(a.createdAt)}>{`done ${when(a.createdAt)}`}</span>
+      <div className="flex items-center gap-3.5">
+        <span
+          aria-hidden="true"
+          className="grid size-10 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim"
+        >
+          <Icon name={kindIcon} size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <b className="text-[15px] leading-snug">{a.title}</b>
+            <Pill className="py-px!">{a.kind}</Pill>
+            <span
+              className="hint ml-auto max-sm:ml-0 max-sm:basis-full"
+              title={when(a.createdAt)}
+            >{`done ${when(a.createdAt)}`}</span>
+          </div>
+          {who ? <div className="mt-0.5 text-[12.5px] text-dim">{who}</div> : null}
+        </div>
       </div>
-      {who ? <div className="hint mt-4">{who}</div> : null}
-      {a.note ? <p className="hint mt-4 max-w-[68ch]">{a.note}</p> : null}
-      {a.path ? <div className="hint mt-4 font-mono break-all">{a.path}</div> : null}
+      {a.note ? <p className="mt-3.5 mb-0 max-w-[68ch] text-[13.5px] leading-normal text-dim">{a.note}</p> : null}
+      {a.path ? <div className="hint mt-2.5 font-mono break-all">{a.path}</div> : null}
       {/* the same preview the chats show: image, video, audio, a 3D model you can turn, or a card for other files and folders */}
       {a.path ? <DomNode className="mt-4" make={() => filePreviews([a.path!])} deps={[a.path]} /> : null}
       {a.kind === 'text' && a.text ? (
@@ -123,7 +134,7 @@ function ArtifactCard({ a, onRemove }: { a: Artifact; onRemove: () => void }) {
           <DomNode make={() => md(a.text!)} deps={[a.text]} />
         </details>
       ) : null}
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         {a.kind === 'file' && a.path ? (
           <ButtonLink variant="ghost" size="small" href={fileUrl(a.path)} target="_blank" rel="noopener">
             Open

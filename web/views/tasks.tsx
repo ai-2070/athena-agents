@@ -11,6 +11,8 @@ import { rpc } from '../client/rpc.ts';
 import type { BoardChange } from '../../shared/api/taskboard.ts';
 import { reducedMotion } from '../motion.ts';
 import { Button, ButtonLink, IconButton } from '../ui/button.tsx';
+import type { Order } from '../ui/architecture.ts';
+import { Capital, Laurel } from '../ui/temple.tsx';
 import { iconButtonClass } from '../ui/classes.ts';
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from '../ui/dropdown.tsx';
 import { DomNode, Icon, reactPage, useAppState } from '../ui/react.tsx';
@@ -69,6 +71,16 @@ import type {
 } from '../../shared/types.ts';
 
 export { place, rankBetween } from '../taskcard.tsx';
+
+// The lanes are columns, more worked the further a task gets: Doric, Ionic, Corinthian, and Corinthian in gold leaf once
+// it is done. A blocked task's column is broken.
+const ORDERS: Record<BoardStatus, Order> = {
+  todo: 'doric',
+  in_progress: 'ionic',
+  in_review: 'corinthian',
+  blocked: 'broken',
+  done: 'gilded',
+};
 
 // Done shows what was finished lately; "Show older" shows the rest
 const RECENT_MS = 14 * 86_400_000;
@@ -487,13 +499,16 @@ function TaskBoardPage() {
             Clear
           </Button>
         ) : null}
-        <span className="ml-auto text-[12.5px] text-faint tabular-nums max-sm:hidden">
-          {data ? `${open} open${allProjects ? ' in all projects' : ''}` : ''}
-        </span>
-        <Button size="small" className="max-sm:ml-auto" onClick={() => compose()}>
-          <Icon name="plus" size={14} />
-          New task
-        </Button>
+        {/* (together, so a narrow window moves both to the next row) */}
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-[12.5px] text-faint tabular-nums max-sm:hidden">
+            {data ? `${open} open${allProjects ? ' in all projects' : ''}` : ''}
+          </span>
+          <Button size="small" onClick={() => compose()}>
+            <Icon name="plus" size={14} />
+            New task
+          </Button>
+        </div>
       </div>
       {error ? (
         <div
@@ -510,7 +525,7 @@ function TaskBoardPage() {
           and on a phone it stops at each column with the next one peeking in */}
       <div
         ref={board}
-        className="relative grid h-[calc(var(--spacing-window)-16rem)] min-h-96 auto-cols-[minmax(12rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1 max-sm:snap-x max-sm:snap-mandatory max-sm:auto-cols-[85%]"
+        className="relative grid h-[calc(var(--spacing-window)-16rem)] min-h-96 auto-cols-[minmax(12.75rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1 max-sm:snap-x max-sm:snap-mandatory max-sm:auto-cols-[85%]"
         aria-label="Task board"
       >
         {columns.map((c) => {
@@ -551,7 +566,9 @@ function TaskBoardPage() {
             >
               <div className="flex h-9 flex-none items-center gap-2 px-1.5">
                 <StatusIcon status={c.value} />
-                <h2 className="m-0 text-[13px] font-semibold text-ink">{c.label}</h2>
+                <h2 className="m-0 font-brand text-[15px] leading-none font-semibold tracking-[0.01em] text-ink">
+                  {c.label}
+                </h2>
                 <span className="rounded-full bg-ink/6 px-1.5 text-[11px] leading-[18px] text-dim tabular-nums">
                   {data ? c.list.length : '…'}
                 </span>
@@ -568,13 +585,14 @@ function TaskBoardPage() {
                   </IconButton>
                 ) : null}
               </div>
+              <Capital order={ORDERS[c.value]} />
               <div
-                className={`flex min-h-0 flex-1 flex-col overflow-y-auto rounded-box p-1.5 [transition:background-color_0.15s,box-shadow_0.15s] ${index !== null ? 'bg-accent/6 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent)_35%,transparent)]' : 'bg-ink/[0.025]'}`}
+                className={`lane-shaft mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pt-2.5 pb-1.5 [transition:background-color_0.15s,box-shadow_0.15s] ${index !== null ? 'bg-accent/10 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent)_45%,transparent)]' : ''}`}
               >
                 {!data && !error ? (
                   <Skeleton label="Loading tasks…" className="flex flex-col gap-1.5">
                     {[0, 1, 2].map((i) => (
-                      <div key={i} className="flex flex-col gap-3 rounded-[10px] border border-line bg-bg p-3">
+                      <div key={i} className="flex flex-col gap-3 rounded-ctl border border-line bg-panel p-3">
                         <Bone className={`h-4 ${i % 2 ? 'w-1/2' : 'w-4/5'}`} />
                         <Bone className="h-3 w-20" />
                       </div>
@@ -633,6 +651,7 @@ function TaskBoardPage() {
                   </Button>
                 ) : null}
               </div>
+              <span className="lane-base" aria-hidden="true" />
             </section>
           );
         })}
@@ -811,7 +830,20 @@ function TaskDocument({ task, onChange }: { task: BoardTask; onChange: (t: Board
       </div>
       <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
         <article className="flex w-full max-w-3xl min-w-0 flex-col gap-6 max-lg:order-2">
-          <TitleEditor task={task} onSave={(title) => save({ title })} />
+          {/* (a finished task wears a laurel) */}
+          <div className="flex items-center gap-4">
+            <div className="min-w-0 flex-1">
+              <TitleEditor task={task} onSave={(title) => save({ title })} />
+            </div>
+            {task.status === 'done' ? (
+              <span className="relative -my-4 block w-20 flex-none" aria-hidden="true">
+                <Laurel />
+                <span className="absolute inset-0 grid place-items-center text-laurel">
+                  <Icon name="check" size={24} />
+                </span>
+              </span>
+            ) : null}
+          </div>
           {task.status === 'blocked' ? (
             <div className="flex items-start gap-3 rounded-box border border-red/25 bg-red/6 px-4 py-3">
               <StatusIcon status="blocked" size={16} />
@@ -842,7 +874,7 @@ function TaskDocument({ task, onChange }: { task: BoardTask; onChange: (t: Board
           <Activity task={task} mentions={mentions} onChange={onChange} />
         </article>
         <aside aria-label="Properties" className="flex flex-col gap-4 lg:sticky lg:top-20 max-lg:order-1">
-          <div className="flex flex-col gap-0.5 rounded-box border border-line bg-panel p-2 shadow-card">
+          <div className="stele flex flex-col gap-0.5 rounded-box border border-line bg-panel px-2 pt-3 pb-2 shadow-card">
             <Pick
               look="row"
               label="Status"
@@ -926,7 +958,7 @@ function WorkBox({ task, onChange }: { task: BoardTask; onChange: (t: BoardTask)
   return (
     <section
       aria-label="Work"
-      className="work-box flex flex-col gap-2.5 rounded-box border border-line bg-panel p-3 shadow-card"
+      className="work-box stele flex flex-col gap-2.5 rounded-box border border-line bg-panel px-3 pt-4 pb-3 shadow-card"
     >
       <div className="flex items-center gap-2 text-[12.5px]">
         <WhoMark
@@ -1009,7 +1041,7 @@ function TitleEditor({ task, onSave }: { task: BoardTask; onSave: (title: string
         onChange={(e) => setValue(e.currentTarget.value.replace(/\n/g, ' '))}
         onBlur={() => void commit()}
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
-        className="field-sizing-content -mx-2 min-h-0! w-[calc(100%+1rem)] resize-none border-transparent! bg-transparent! px-2! py-1! text-[26px]! leading-tight! font-semibold tracking-tight shadow-none! hover:bg-ink/4! focus:border-accent!"
+        className="field-sizing-content -mx-2 min-h-0! w-[calc(100%+1rem)] resize-none border-transparent! bg-transparent! px-2! py-1! text-[20px]! leading-snug! font-semibold shadow-none! hover:bg-ink/4! focus:border-accent!"
       />
     </h1>
   );
@@ -1095,7 +1127,7 @@ function DescriptionEditor({
   return (
     <div
       ref={frame}
-      className="relative flex flex-col overflow-hidden rounded-box border border-accent/50 bg-bg shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]"
+      className="relative flex flex-col overflow-hidden rounded-box border border-accent/50 bg-panel shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]"
     >
       <textarea
         ref={box}
@@ -1199,7 +1231,7 @@ function Activity({
   return (
     <section aria-label="Activity" className="mt-4 flex flex-col gap-5 border-t border-line pt-6">
       <div className="flex items-baseline gap-2">
-        <h2 className="m-0 text-[14px] font-semibold text-ink">Activity</h2>
+        <h2 className="carved m-0 text-[16px] leading-snug text-ink">Activity</h2>
         {comments.length ? (
           <span className="text-[12px] text-faint">{`${comments.length} comment${comments.length === 1 ? '' : 's'}`}</span>
         ) : null}
@@ -1222,7 +1254,7 @@ function Activity({
       </ol>
       <form
         ref={form}
-        className="relative flex flex-col overflow-hidden rounded-box border border-line bg-bg shadow-card [transition:border-color_0.15s] focus-within:border-accent/60"
+        className="relative flex flex-col overflow-hidden rounded-box border border-line-2 bg-panel shadow-card [transition:border-color_0.15s] focus-within:border-accent/60"
         onSubmit={(e) => (e.preventDefault(), void send())}
       >
         <textarea
@@ -1350,7 +1382,7 @@ function Comment({
           </div>
         ) : (
           <div
-            className="mt-1 flex flex-col gap-2 rounded-box border border-line bg-panel/60 px-3.5 py-2.5"
+            className="mt-1 flex flex-col gap-2 rounded-box border border-line bg-panel px-3.5 py-2.5"
             onDoubleClick={c.by === 'you' ? editOnDoubleClick(edit) : undefined}
           >
             {c.text ? <Markdown text={c.text} mentions={mentions} /> : null}

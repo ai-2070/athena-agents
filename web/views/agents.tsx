@@ -1,9 +1,9 @@
 // Agents: your team, and the editor for one agent.
-import { Plate } from '../ui/surface.tsx';
+import { Plate, PlateSection } from '../ui/surface.tsx';
 import { Button, ButtonLink } from '../ui/button.tsx';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { attempt, refreshSoon, navigate, toast, confirmBox, promptBox, isRunning, ENGINE_LABEL } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { pickAgentPicture, removeAgentPicture } from '../agentpicture.ts';
@@ -12,6 +12,7 @@ import { historyButton, deletedButton } from '../history.tsx';
 import { memoryEditor } from '../memory.tsx';
 import { MemoriesPanel } from '../memories.tsx';
 import { agentMemoryMode } from '../../shared/memories.ts';
+import { EmptyState } from '../emptystate.tsx';
 import { ChipSet, Field, SearchBox, Segmented, Switch } from '../ui/controls.tsx';
 import { FormSection } from '../ui/formsection.tsx';
 import { buttonClass, chipClass } from '../ui/classes.ts';
@@ -103,9 +104,9 @@ function Figure({
   valueClass?: string;
 }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-baseline gap-1.5">
       {live ? <Dot tone="busy" /> : null}
-      <b className={`${valueClass} font-semibold text-ink tabular-nums`}>{value}</b> {label}
+      <b className={`${valueClass} text-[17px] leading-none font-semibold text-ink tabular-nums`}>{value}</b> {label}
     </span>
   );
 }
@@ -138,7 +139,10 @@ function AgentsOverview({
   const shown = cats.find((s) => s.id === hot);
   const before = shown ? cats.slice(0, cats.indexOf(shown)).reduce((n, s) => n + s.count, 0) : 0;
   return (
-    <section className="agents-overview mb-5 flex flex-col gap-2.5" aria-label="Your agents at a glance">
+    <PlateSection
+      className="agents-overview mb-5 flex flex-col gap-3.5 rounded-box px-5 pt-5 pb-3.5 max-sm:px-4"
+      aria-label="Your agents at a glance"
+    >
       <p className="m-0 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-dim">
         <Figure value={total} label={total === 1 ? 'agent' : 'agents'} valueClass="agents-total" />
         <Figure value={working} label="working now" live={working > 0} />
@@ -146,14 +150,17 @@ function AgentsOverview({
         <Figure value={modelCount} label={modelCount === 1 ? 'model' : 'models'} />
       </p>
       <div className="relative">
-        <div className="agents-cat-bar flex h-1.5 gap-0.5" onMouseLeave={() => setHot(null)}>
+        {/* (a strip of inlaid marble: a stone for each agent, in its category's colour) */}
+        <div className="agents-cat-bar inlay flex h-5 gap-0.5" onMouseLeave={() => setHot(null)}>
           {cats.map((s) => (
             <button
               key={s.id}
               type="button"
-              // (the bar is thin: the area you can click reaches past it)
-              className={`relative h-full min-w-1 cursor-pointer transition-opacity duration-150 after:absolute after:inset-x-0 after:-inset-y-1.5 first:rounded-l-full last:rounded-r-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${catFocus && catFocus !== s.id ? 'opacity-30' : ''}`}
-              style={{ flexGrow: s.count, flexBasis: 0, background: s.color }}
+              // (the strip is thin: the area you can click reaches past it)
+              className={`relative h-full min-w-1 cursor-pointer transition-opacity duration-150 after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${catFocus && catFocus !== s.id ? 'opacity-30' : ''}`}
+              style={
+                { flexGrow: s.count, flexBasis: 0, backgroundColor: s.color, '--pieces': s.count } as CSSProperties
+              }
               aria-label={`${s.label}: ${s.count} of ${total} agents`}
               aria-pressed={picked('category', s)}
               onMouseEnter={() => setHot(s.id)}
@@ -193,7 +200,11 @@ function AgentsOverview({
                   onMouseLeave={() => setHot(null)}
                   onClick={() => toggle('category', s)}
                 >
-                  <span className="size-2 flex-none rounded-full" style={{ background: s.color }} aria-hidden="true" />
+                  <span
+                    className="size-2.5 flex-none rounded-[1px]"
+                    style={{ background: s.color }}
+                    aria-hidden="true"
+                  />
                   {s.label}
                   <span className="text-[12px] text-dim tabular-nums">{s.count}</span>
                 </button>
@@ -225,7 +236,7 @@ function AgentsOverview({
           </ul>
         </div>
       </div>
-    </section>
+    </PlateSection>
   );
 }
 
@@ -309,7 +320,7 @@ function AgentsList() {
         <div className="cards">
           {shown.map((a) => (
             <Plate key={a.id} className="card hover:shadow-none agent-card">
-              <div className="card-top items-center [&_.avatar]:size-10 [&_.avatar]:rounded-[10px] [&_.avatar]:text-[20px]">
+              <div className="card-top metope items-center [&_.avatar]:size-10 [&_.avatar]:text-[20px]">
                 <Avatar agent={a} />
                 <div className="min-w-0 flex-1">
                   <div className={`card-title text-[15px] ${isRunning(a.id) ? 'pr-20' : a.pinned ? 'pr-6' : ''}`}>
@@ -368,17 +379,20 @@ function AgentsList() {
           ))}
         </div>
       ) : d.agents.length ? (
-        <div className="empty py-12">No agent matches.</div>
+        <EmptyState icon="search" title="No agent matches." />
       ) : (
-        <div className="flex flex-col items-center gap-4 py-12 text-center">
-          <p className="m-0 max-w-[44ch] text-dim">
-            No agents yet. Hire a specialist from the Agent library, or start with a blank one.
-          </p>
-          <ButtonLink href="#/library">
-            <Icon name="store" size={14} />
-            Hire from Agent library
-          </ButtonLink>
-        </div>
+        <EmptyState
+          icon="bot"
+          title="No agents yet."
+          action={
+            <ButtonLink href="#/library">
+              <Icon name="store" size={14} />
+              Hire from Agent library
+            </ButtonLink>
+          }
+        >
+          Hire a specialist from the Agent library, or start with a blank one.
+        </EmptyState>
       )}
     </>
   );
@@ -412,7 +426,7 @@ const partId = (id: string) => `agent-part-${id}`;
 const TILE =
   'relative flex min-w-0 cursor-pointer gap-2.5 rounded-box border border-line bg-panel/60 text-left text-dim [transition:border-color_0.15s,background-color_0.15s,color_0.15s,box-shadow_0.15s] hover:border-line-2 hover:bg-panel-2 hover:text-ink aria-checked:border-accent aria-checked:bg-accent/8 aria-checked:text-ink aria-checked:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)]';
 const TILE_ICON =
-  'grid size-8 flex-none place-items-center rounded-[9px] border border-line bg-panel-2 text-dim [[aria-checked=true]_&]:border-accent/40 [[aria-checked=true]_&]:bg-accent/12 [[aria-checked=true]_&]:text-accent';
+  'grid size-8 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim [&_svg]:max-w-6 [[aria-checked=true]_&]:border-accent/40 [[aria-checked=true]_&]:bg-accent/12 [[aria-checked=true]_&]:text-accent';
 /** A part of the page: one surface, its sections split by hairlines. */
 const PART = 'scroll-mt-40 rounded-box p-6 max-sm:p-4';
 
@@ -529,7 +543,7 @@ function PartsNav() {
           key={p.id}
           type="button"
           aria-current={seen === p.id ? 'true' : undefined}
-          className="flex items-center gap-2.5 rounded-ctl px-2.5 py-1.5 text-left text-[13px] text-dim [transition:background-color_0.15s,color_0.15s] hover:bg-ink/5 hover:text-ink aria-[current]:bg-ink/5 aria-[current]:font-medium aria-[current]:text-ink"
+          className="flex items-center gap-2.5 rounded-ctl px-2.5 py-1.5 text-left text-[13px] text-dim [transition:background-color_0.15s,color_0.15s] hover:bg-ink/5 hover:text-ink aria-[current]:bg-panel aria-[current]:font-medium aria-[current]:text-ink aria-[current]:shadow-[inset_0_0_0_1px_var(--color-line-2)]"
           onClick={() => document.getElementById(partId(p.id))?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         >
           <Icon name={p.icon} size={14} />
@@ -618,16 +632,16 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
   return (
     <div className="mx-auto max-w-6xl">
       {/* the agent at the top, with Chat and Save: it stays in view on this long page */}
-      {/* (just under the app's own top bar, which is sticky too and 3.5rem tall) */}
-      <div className="sticky top-14 z-10 -mx-3 mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line bg-bg/85 px-3 py-3 backdrop-blur-md max-sm:gap-x-2 max-sm:gap-y-2">
+      {/* (just under the app's own top bar, which is sticky too) */}
+      <div className="cornice sticky top-topbar z-10 mb-9 flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 max-sm:gap-x-2 max-sm:gap-y-2 max-sm:px-3">
         <ButtonLink variant="ghost" size="small" href="#/agents">
           ← <span className="max-sm:sr-only">Agents</span>
         </ButtonLink>
         {/* (on a phone the name takes the picture's room: it is in Identity just below) */}
-        <div className="flex min-w-0 flex-1 items-center gap-3 [&_.avatar]:size-10 [&_.avatar]:rounded-[11px] [&_.avatar]:text-[20px] max-sm:[&_.avatar]:hidden">
+        <div className="metope flex min-w-0 flex-1 items-center gap-3 [&_.avatar]:size-10 [&_.avatar]:text-[20px] max-sm:[&_.avatar]:hidden">
           <Avatar agent={face} />
           <div className="min-w-0">
-            <h1 className="m-0 truncate text-[18px] leading-tight font-semibold text-ink max-sm:text-[16px]">
+            <h1 className="m-0 truncate font-brand text-[20px] leading-tight font-semibold tracking-[0.01em] text-ink max-sm:text-[17px]">
               {a.name.trim() || 'Agent'}
             </h1>
             <p className="m-0 mt-0.5 truncate text-[12.5px] text-dim">{`Edit agent · ${engineLabel(a)}${a.model ? ` · ${a.model}` : ''}`}</p>
@@ -663,7 +677,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
               hint="Who it is and how it works. Click its icon to pick an emoji, or use a picture or GIF of your own."
             >
               <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-4">
-                <div className="flex-none [&_.avatar]:size-15 [&_.avatar]:rounded-[14px] [&_.avatar]:text-[30px]">
+                <div className="metope flex-none [&_.avatar]:size-15 [&_.avatar]:text-[30px]">
                   <Suspense fallback={<Avatar agent={face} lg />}>
                     <EmojiPicker value={a.emoji} onChange={pickEmoji}>
                       <Avatar agent={face} lg />
@@ -865,7 +879,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                     ) : null}
                   </div>
                 ) : (
-                  <p className="m-0 rounded-box border border-dashed border-line-2 px-4 py-3 text-[13px] text-dim">
+                  <p className="m-0 rounded-box border border-line bg-panel-2/50 px-4 py-3 text-[13px] text-dim">
                     No MCP servers yet. <a href="#/settings?tab=mcp">Add one</a> (browser control, GitHub, Blender
                     live…).
                   </p>
