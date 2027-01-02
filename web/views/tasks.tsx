@@ -487,13 +487,16 @@ function TaskBoardPage() {
             Clear
           </Button>
         ) : null}
-        <span className="ml-auto text-[12.5px] text-faint tabular-nums max-sm:hidden">
-          {data ? `${open} open${allProjects ? ' in all projects' : ''}` : ''}
-        </span>
-        <Button size="small" className="max-sm:ml-auto" onClick={() => compose()}>
-          <Icon name="plus" size={14} />
-          New task
-        </Button>
+        {/* (together, so a narrow window moves both to the next row) */}
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-[12.5px] text-faint tabular-nums max-sm:hidden">
+            {data ? `${open} open${allProjects ? ' in all projects' : ''}` : ''}
+          </span>
+          <Button size="small" onClick={() => compose()}>
+            <Icon name="plus" size={14} />
+            New task
+          </Button>
+        </div>
       </div>
       {error ? (
         <div

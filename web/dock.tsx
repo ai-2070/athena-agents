@@ -1187,8 +1187,9 @@ function DockView({ bar }: { bar: HTMLElement }) {
             <Icon name="x" size={15} />
           </IconButton>
         </div>
-        {/* (their buttons pad their own words: less here, so they line up under the title) */}
-        <div className="px-[11px] max-sm:px-[7px]">
+        {/* (their buttons pad their own words: less here, so they line up under the title. Opened, they scroll before they
+            push the message box out of the window) */}
+        <div className="min-h-0 overflow-y-auto px-[11px] max-sm:px-[7px]">
           <TasksAndChats
             tasks={{ filters: true }}
             chats={{
