@@ -53,12 +53,12 @@ export const taskBoard = os.router({
   comments: {
     add: os.comments.add.handler(async ({ input: { projectId, id, text, files: list } }) => {
       const files = await filesFromRequest(projectById(projectId), list ?? []);
-      const task = board.addBoardComment(projectId, id, text, 'you', files);
-      // (while an agent or team works on it, your comment reaches them too)
+      board.addBoardComment(projectId, id, text, 'you', files);
+      // (while an agent or team works on it, your comment reaches them too; blocked work goes on with it)
       void work
         .passToWorker(projectId, id, `A new comment on the task from you:\n\n${text ?? ''}`, files)
         .catch(() => {});
-      return { task };
+      return { task: board.boardTask(projectId, id) };
     }),
     change: os.comments.change.handler(({ input }) => ({
       task: board.changeBoardComment(input.projectId, input.id, input.commentId, input.text),

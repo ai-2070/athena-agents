@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activeProject, chats, emit, saveSettings, workflows } from '../../server/store.ts';
+import { activeProject, chats, emit, questions, saveSettings, workflows } from '../../server/store.ts';
 import { newAgent } from '../../server/library.ts';
 import { admitExecution, updateExecution } from '../../server/execution.ts';
 import { addBrief, listBriefs, trackWork, updateBrief } from '../../server/briefs.ts';
@@ -23,12 +23,14 @@ import {
   boardWork,
   canPickUp,
   checkWork,
+  passToWorker,
   startWork,
   stopWork,
   workerReply,
   BOARD_SENDER,
 } from '../../server/boardwork.ts';
 import { causedBy, recentEvents } from '../../server/automations/events.ts';
+import { addQuestion } from '../../server/questions.ts';
 import { safeUploadsRoot } from '../../server/uploads.ts';
 import { agentBoardTags } from '../../server/boardtagtools.ts';
 import { createProject } from '../../server/projects.ts';
@@ -42,11 +44,14 @@ const calls = vi.hoisted(() => ({
   approvals: [] as Approval[],
   scopes: new Map<string, unknown>(),
   stopped: [] as string[],
-  queued: [] as { chatId: string; text: string }[],
+  queued: [] as { chatId: string; text: string; attachments?: string[] }[],
   // the Brain follows up: a run you start opens its completion check, as irc.ts does
   checked: false,
   // chats at work, and who the Brain picks in a team (a promise a test holds)
   busy: new Set<string>(),
+  made: 0,
+  // messages can't be sent to agents
+  broken: false,
   pick: null as Promise<string | null> | null,
   // what the Brain's model answers (the prompt it was given is kept)
   think: (_system: string, _user: string): string | Promise<string> => 'Brain answer.',
@@ -95,13 +100,17 @@ vi.mock('../../server/engines/index.ts', async (original) => ({
   runInfo: (id: string) => calls.scopes.get(id) ?? null,
   isChatBusy: (chatId: string) => calls.busy.has(chatId),
   askAgent: async () => 'Member final answer.',
-  queueMessage: (_agent: Agent, chat: Chat, text: string) => {
-    calls.queued.push({ chatId: chat.id, text });
+  queueMessage: (agent: Agent, chat: Chat, text: string, attachments: string[] = []) => {
+    if (calls.broken) throw new Error('No engine.');
+    calls.queued.push({ chatId: chat.id, text, ...(attachments.length ? { attachments } : {}) });
+    // (a free chat starts on it at once)
+    calls.busy.add(chat.id);
+    if (calls.checked) trackWork('agent', agent.id, agent.name, text, { chatId: chat.id });
     return { runId: 'queued' };
   },
   startRun: (agent: Agent, chat: Chat, text: string, options: RunOptions) => {
     calls.runs.push({ agentId: agent.id, chatId: chat.id, text, options });
-    const id = options.reservedRunId || `brief-run-${calls.runs.length}`;
+    const id = options.reservedRunId || `brief-run-${(calls.made += 1)}`;
     admitExecution({
       id,
       projectId: activeProject().id,
@@ -132,6 +141,7 @@ afterEach(() => {
   calls.asked = [];
   calls.checked = false;
   calls.busy.clear();
+  calls.broken = false;
   calls.pick = null;
 });
 
@@ -319,6 +329,67 @@ describe('an agent picks up its task', () => {
       await boardWork.wake();
       expect(task(t.id)).toMatchObject({ status: 'in_review', work: { state: 'review' } });
     }
+  });
+
+  /** An agent's task that is Blocked, with its question in Needs you. */
+  async function blockedTask(name: string) {
+    calls.checked = true;
+    const agent = newAgent({ name });
+    const t = addBoardTask(project(), { title: name, assignee: `agent:${agent.id}` });
+    const { work } = await move(t.id, { status: 'in_progress' });
+    updateExecution(work!.runId!, { status: 'completed', answer: 'I need a key.' });
+    updateBrief(work!.briefId!, { status: 'blocked', summary: 'It needs a key.', userAction: 'Add the key.' });
+    const asked = addQuestion({
+      question: 'Which key?',
+      agentId: agent.id,
+      chatId: work!.chatId!,
+      briefId: work!.briefId,
+    });
+    await boardWork.wake();
+    expect(task(t.id)).toMatchObject({ status: 'blocked', work: { state: 'blocked' } });
+    return { agent, id: t.id, work: work!, asked };
+  }
+  const own = 'A new comment on the task from you:\n\nUse 42.';
+
+  it('goes on with blocked work when you comment, with your files, and the question it asked closes', async () => {
+    const { id, work, asked } = await blockedTask('Board commented');
+    const file = path.join(safeUploadsRoot()!, 'key.txt');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '42');
+    await passToWorker(project(), id, own, [{ path: 'key.txt', name: 'key.txt', size: 2, by: 'you', at: 1 }]);
+    expect(calls.queued).toEqual([{ chatId: work.chatId, text: own, attachments: [file] }]);
+    expect(task(id)).toMatchObject({ status: 'in_progress', work: { state: 'working', briefId: work.briefId } });
+    expect(task(id).blockedReason).toBeUndefined();
+    expect(questions.get(asked.id)?.status).toBe('closed');
+    // (a second one reaches it as it works)
+    await passToWorker(project(), id, 'And quickly.');
+    expect(calls.queued).toHaveLength(2);
+  });
+
+  it("leaves it Blocked for anyone else's comment, one that can't be delivered, and work that isn't its worker's now", async () => {
+    const { agent, id, work, asked } = await blockedTask('Board left alone');
+    const still = () => {
+      expect(task(id)).toMatchObject({ status: 'blocked', blockedReason: 'It needs a key.' });
+      expect(questions.get(asked.id)?.status).toBe('waiting');
+    };
+    for (const by of [`agent:${agent.id}`, 'brain', 'automation:au1']) addBoardComment(project(), id, 'Hm.', by);
+    await boardWork.wake();
+    expect(calls.queued).toHaveLength(0);
+    still();
+
+    calls.broken = true;
+    await expect(passToWorker(project(), id, own)).rejects.toThrow('No engine.');
+    calls.broken = false;
+    still();
+
+    await move(id, { assignee: 'you' });
+    await passToWorker(project(), id, own);
+    still();
+    await move(id, { assignee: `agent:${agent.id}` });
+    editBoardTask(project(), id, (x) => void (x.work = { ...work, state: 'stopped' }));
+    await passToWorker(project(), id, own);
+    still();
+    expect(calls.queued).toHaveLength(0);
   });
 
   it('leaves a blocked task alone when its old worker goes on after you gave it to someone else', async () => {
@@ -521,6 +592,20 @@ describe('a team picks up its task', () => {
       await expect.poll(() => isTeamBusy(teamId!)).toBe(false);
       await boardWork.wake();
       expect(task(t.id)).toMatchObject({ status: 'in_progress', work: { state: 'working', briefId } });
+
+      // your comment on it while it is Blocked goes to its thread
+      updateBrief(briefId!, { status: 'blocked', summary: 'Still none.', userAction: 'Give access.' });
+      const asked = addQuestion({ question: 'Access?', agentId: agent.id, teamId, briefId });
+      await boardWork.wake();
+      expect(task(t.id).status).toBe('blocked');
+      await passToWorker(project(), t.id, 'You have access now.');
+      expect(task(t.id)).toMatchObject({ status: 'in_progress', work: { state: 'working', briefId } });
+      expect(questions.get(asked.id)?.status).toBe('closed');
+      expect(
+        getThread(teamId!)
+          .messages.filter((m) => m.from === 'user')
+          .at(-1)?.text,
+      ).toBe('You have access now.');
     } finally {
       setBrainHandlers(null);
     }
@@ -609,11 +694,11 @@ describe('the Brain picks up its task', () => {
     ).rejects.toThrow("isn't working on a Tasks board task");
 
     // your comment while it works reaches that agent
-    const { passToWorker } = await import('../../server/boardwork.ts');
     await passToWorker(project(), t.id, 'Keep it short.');
     expect(calls.queued).toEqual([{ chatId: w.chatId, text: 'Keep it short.' }]);
 
     // the brief the Brain opened settles it
+    calls.busy.clear();
     updateExecution(w.runId!, { status: 'completed', answer: 'The summary is done.' });
     await boardWork.wake();
     expect(task(t.id).work!.state).toBe('working');
@@ -624,6 +709,51 @@ describe('the Brain picks up its task', () => {
     expect(done).toMatchObject({ status: 'in_review', work: { state: 'review' } });
     // (the agent commented itself, so its answer isn't repeated)
     expect(done.comments?.map((c) => c.by)).toEqual(['brain', `agent:${agent.id}`]);
+  });
+
+  it('goes on with its own blocked work when you comment, and is Blocked again when it can not answer', async () => {
+    calls.think = (_system, user) =>
+      user.includes('Use 42.')
+        ? 'Set it to 42.'
+        : `I need the key.${actions([{ do: 'board_update', task: `#${t.number}`, status: 'blocked', blockedReason: 'No key.' }])}`;
+    const t = addBoardTask(project(), { title: 'Set the key', assignee: 'brain' });
+    await move(t.id, { status: 'in_progress' });
+    await expect.poll(() => task(t.id).work!.state).toBe('blocked');
+    expect(task(t.id)).toMatchObject({ status: 'blocked', blockedReason: 'No key.' });
+    const before = task(t.id).work!;
+
+    const think = calls.think;
+    calls.think = () => {
+      expect(task(t.id)).toMatchObject({ status: 'in_progress', work: { state: 'starting' } });
+      throw new Error('No model.');
+    };
+    await passToWorker(project(), t.id, 'Use 42.');
+    expect(task(t.id)).toMatchObject({ status: 'blocked', blockedReason: 'No key.', work: before });
+
+    calls.think = think;
+    await passToWorker(project(), t.id, 'Use 42.');
+    await expect.poll(() => task(t.id).status).toBe('in_review');
+    expect(task(t.id).comments?.at(-1)).toMatchObject({ by: 'brain', text: 'Set it to 42.' });
+  });
+
+  it('goes on with what the Brain handed on, where it was handed to', async () => {
+    const agent = newAgent({ name: 'Brain blocked helper' });
+    calls.think = () =>
+      `Handed on.${actions([{ do: 'delegate', to: 'agent', id: agent.id, message: 'Find the key.' }])}`;
+    const t = addBoardTask(project(), { title: 'Find the key', assignee: 'brain' });
+    await move(t.id, { status: 'in_progress' });
+    await expect.poll(() => task(t.id).work!.runId).toBeTruthy();
+    const w = task(t.id).work!;
+    updateExecution(w.runId!, { status: 'completed', answer: 'Where is it?' });
+    updateBrief(w.briefId!, { status: 'blocked', summary: 'No key.', userAction: 'Say where.' });
+    await boardWork.wake();
+    expect(task(t.id).status).toBe('blocked');
+    await passToWorker(project(), t.id, 'In the drawer.');
+    expect(calls.queued).toEqual([{ chatId: w.chatId, text: 'In the drawer.' }]);
+    expect(task(t.id)).toMatchObject({
+      status: 'in_progress',
+      work: { state: 'working', handedTo: { kind: 'agent', id: agent.id } },
+    });
   });
 
   it('changes nothing when you stop it while it thinks', async () => {

@@ -5,7 +5,7 @@
 // when it can't go on. Workers comment and move their own card with board_task / board_reply (tools.ts). The Brain
 // answers in its private history for the task and does it itself or hands it on, and then the board follows the
 // agent or team it handed it to.
-import { agents, bus, chats, getSettings, listProjects, withProject, workflows } from './store.ts';
+import { agents, bus, chats, getSettings, listProjects, questions, withProject, workflows } from './store.ts';
 import { uid } from './util.ts';
 import { hasBackgroundWork, isChatBusy, queueMessage, runInfo, startRun, stopChat } from './engines/index.ts';
 import { readExecution } from './execution.ts';
@@ -13,6 +13,7 @@ import { listApprovals } from './approvals.ts';
 import { getTeam, getThread, isTeamBusy, postUserMessage, queueUserMessage, stopTeam, teamState } from './teams.ts';
 import { pickMember } from './brain.ts';
 import { listBriefs } from './briefs.ts';
+import { closeQuestion } from './questions.ts';
 import { privateAgentChat, privateTeamId, privateTeamRecord } from './private-conversations.ts';
 import {
   addBoardComment,
@@ -296,7 +297,12 @@ export function stopWork(projectId: string, taskId: string): BoardTask {
   });
 }
 
-/** Your comment (or changed description) reaches the worker while it works: queued, not stopping it. */
+/** Blocked work that can go on: the task still waits for its worker, and is still that worker's. */
+const canGoOn = (t: ProjectTask | null): t is ProjectTask & { work: TaskWork } =>
+  t?.work?.state === 'blocked' && t.status === 'blocked' && t.assignee === workerOf(t.work);
+
+/** Your comment (or changed description) reaches the worker while it works: queued, not stopping it. Blocked work goes
+ *  on with your comment, and its card goes back to In progress; one that can't be delivered leaves it Blocked. */
 export async function passToWorker(
   projectId: string,
   taskId: string,
@@ -305,18 +311,82 @@ export async function passToWorker(
 ): Promise<void> {
   const p = projectOf(projectId);
   await withProject(p, async () => {
-    const w = savedBoardTask(projectId, taskId)?.work;
-    if (!isWorking(w)) return;
+    const t = savedBoardTask(projectId, taskId);
+    const w = t?.work;
+    const blocked = canGoOn(t);
+    if (!w || (!isWorking(w) && !blocked)) return;
     const attachments = files.flatMap((f) => taskFilePath(p, f.path) ?? []);
+    // (what it asked before: your comment answers that. What it asks from now on stays open)
+    const asked = blocked ? askedBy(w) : [];
     // (while the Brain still thinks, nobody has it yet: the comment waits on the task)
     const agentId = agentOf(w);
     if (w.chatId && agentId) {
       const agent = agents.get(agentId);
       const chat = chats.get(agentId, w.chatId);
-      if (agent && chat) queueMessage(agent, chat, text, attachments);
-    } else if (w.teamId && getTeam(w.teamId))
-      await queueUserMessage(w.teamId, text, { attachments, route: pickMember });
+      if (!agent || !chat) return;
+      if ('queued' in queueMessage(agent, chat, text, attachments)) return;
+    } else if (w.teamId) {
+      if (!getTeam(w.teamId)) return;
+      if ('queued' in (await queueUserMessage(w.teamId, text, { attachments, route: pickMember }))) return;
+    } else if (blocked) return brainGoesOn(p, t, text, attachments);
+    if (!blocked) return;
+    for (const id of asked) if (questions.get(id)) closeQuestion(id, 'You sent a new message about this work.');
+    const now = savedBoardTask(projectId, taskId);
+    if (now) goOn(projectId, now);
   });
+}
+
+/** The questions of this work that still wait in Needs you. */
+const askedBy = (w: TaskWork): string[] =>
+  questions
+    .list()
+    .filter(
+      (q) =>
+        q.status === 'waiting' &&
+        ((!!q.briefId && q.briefId === w.briefId) ||
+          (w.teamId ? q.teamId === w.teamId : !!w.chatId && q.chatId === w.chatId)),
+    )
+    .map((q) => q.id);
+
+/** Work the Brain did itself goes on in its conversation for the task. When it can't answer, the card is Blocked again
+ *  as it was. */
+async function brainGoesOn(
+  p: Project,
+  t: ProjectTask & { work: TaskWork },
+  text: string,
+  attachments: string[],
+): Promise<void> {
+  const was = t.work;
+  const operationId = uid('b');
+  const claimed: { task?: ProjectTask } = {};
+  editBoardTask(p.id, t.id, (task) => {
+    if (!canGoOn(task) || task.work.operationId !== was.operationId) return false;
+    const { conversationId, target } = was;
+    task.work = { operationId, conversationId, target, startedAt: Date.now(), state: 'starting' };
+    unblock(task);
+    claimed.task = structuredClone(task);
+  });
+  if (!claimed.task) return;
+  launching.add(operationId);
+  try {
+    await brainStart(p, claimed.task, operationId, text, attachments);
+  } catch {
+    editBoardTask(p.id, t.id, (task) => {
+      if (task.work?.operationId !== operationId || !isWorking(task.work)) return false;
+      task.work = was;
+      task.status = 'blocked';
+      if (t.blockedReason) task.blockedReason = t.blockedReason;
+    });
+  } finally {
+    launching.delete(operationId);
+    void boardWork.wake();
+  }
+}
+/** You got it going again: back to In progress, as your own move there. */
+function unblock(task: ProjectTask): void {
+  task.status = 'in_progress';
+  delete task.blockedReason;
+  startChainOver(task);
 }
 
 /** After you change a task: start its worker, or stop the work when you moved it away or gave it to someone else. */
@@ -468,21 +538,20 @@ function outcome(projectId: string, w: TaskWork): Outcome {
 /** Blocked work whose worker is at it again (you answered its question, or wrote in its chat): followed once more, and
  *  the card goes back to In progress. Not once the task is someone else's. */
 function goOn(projectId: string, t: ProjectTask): void {
-  const w = t.work!;
+  if (!canGoOn(t)) return;
+  const w = t.work;
   const agentId = agentOf(w);
   const again = agentId
     ? !!w.chatId && isChatBusy(w.chatId, projectId)
     : !!w.teamId && !!getTeam(w.teamId) && teamState(w.teamId).working.length > 0;
-  if (!again || t.assignee !== workerOf(w)) return;
+  if (!again) return;
   const followed = agentId ? followedBy('agent', agentId, { chatId: w.chatId }) : followedBy('team', w.teamId!, {});
   editBoardTask(projectId, t.id, (task) => {
-    if (task.work?.operationId !== w.operationId || task.work.state !== 'blocked' || task.status !== 'blocked')
-      return false;
+    if (!canGoOn(task) || task.work.operationId !== w.operationId) return false;
     const { endedAt: _ended, note: _note, briefId: _check, ...rest } = task.work;
     // (from now on: what it said before it was blocked isn't its answer)
     task.work = { ...rest, ...followed, startedAt: Date.now(), state: 'working' };
-    task.status = 'in_progress';
-    delete task.blockedReason;
+    unblock(task);
   });
 }
 
