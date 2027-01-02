@@ -63,6 +63,7 @@ import { isMark } from './teammark.ts';
 import { PAST_NAME, packPast, unpackPast } from './pastchats.ts';
 import { packScene, unpackScene } from './scene/history.ts';
 import type { PackedScene } from './scene/history.ts';
+import { peek, savedCopy } from './savedcopy.ts';
 import type {
   Agent,
   Automation,
@@ -1021,6 +1022,11 @@ export async function restoreBackup(
     const taken = owner(folder);
     if (taken)
       throw new Error(`That folder belongs to the project "${taken.name}". Pick another folder for the restored copy.`);
+    // (from a project taken off the list: the restored one would be saved over its chats and files)
+    if (savedCopy(folder).state !== 'none')
+      throw new Error(
+        `A project is already saved in that folder${peek(folder)?.name ? ` ("${peek(folder)!.name}")` : ''}. Pick another folder for the restored copy, or open that folder as a project instead.`,
+      );
   } else {
     // a new folder in the projects folder that no project uses yet (the original may still be on this PC)
     const base = path.join(projectsRoot(), slugify(name));

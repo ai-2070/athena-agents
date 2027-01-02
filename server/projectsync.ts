@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { activeProject, bus, listProjects, log, projectsStandIn, takeNewDefaultProject } from './store.ts';
 import { updateProject } from './projects.ts';
+import { DIR, savedCopy, savedPath, setCopyAside } from './savedcopy.ts';
+import type { SavedProjectFile } from './savedcopy.ts';
 import { savedOpacity } from '../shared/look.ts';
 import {
   dataPath,
@@ -16,7 +18,6 @@ import {
   readJSON,
   readPlain,
   writeJSON,
-  realTarget,
   sameFolder,
   uid,
 } from './util.ts';
@@ -62,38 +63,18 @@ import type {
   Automation,
   Chat,
   Project,
-  ProjectPeek,
   RestoreResult,
   Routine,
-  SavedProjectSettings,
   SaveStatus,
   Team,
   VoxelWorld,
 } from '../shared/types.ts';
 
 // (the shapes the page reads: shared/types.ts)
-export type { ProjectPeek, RestoreResult, SaveStatus };
-
-/** <project folder>/.dashboard/project.json */
-export interface SavedProjectFile {
-  format: number;
-  app: string;
-  savedAt: number;
-  /** brainPath: the folder it was saved from, so folders inside it move with a copy (older saves: missing) */
-  project: SavedProjectSettings;
-  agents: Agent[];
-  teams: Team[];
-  routines?: Routine[];
-  automations?: Automation[];
-  layout: unknown;
-  brainChat: unknown;
-  tasks?: unknown;
-  /** the Tasks board */
-  board?: unknown;
-}
+export type { RestoreResult, SaveStatus };
+export { peek } from './savedcopy.ts';
 
 const FORMAT = 1;
-const DIR = '.dashboard';
 const KNOWLEDGE_CAP = 50 * 1024 * 1024; // don't copy more than 50 MB of knowledge files
 const CHATS_CAP = 200 * 1024 * 1024; // nor more than 200 MB of agent chats
 const VERSIONS_CAP = 50 * 1024 * 1024; // nor more than 50 MB of agent and team versions
@@ -106,6 +87,8 @@ const MARKS_CAP = 100 * 1024 * 1024; // nor more than 100 MB of team pictures an
 const VERSIONED = ['agents', 'workflows', 'memory', 'automations'] as const;
 const saved = new Map<string, SaveStatus>(); // projectId -> { at, error }
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+// projects not saved into their folder until the next start: another one's copy is in it (adoptSavedFolder)
+const held = new Set<string>();
 
 const projectDir = (id: string, ...p: string[]) => dataPath('projects', id, ...p);
 // Plain .json files only: a link (agents/x.json -> data/secrets.json, or anywhere on the PC) would be
@@ -219,7 +202,7 @@ export function saveProject(id: string): SaveStatus | null {
   const p = all.find((x) => x.id === id);
   if (!p || !exists(p.brainPath)) return null;
   // (projects.json can't be read: this isn't known to be the project that folder belongs to)
-  if (projectsStandIn()) return null;
+  if (projectsStandIn() || held.has(id)) return null;
   // (two projects made on one folder before that was refused: the first keeps it, the other never saves over it)
   if (all.find((x) => sameFolder(x.brainPath, p.brainPath))?.id !== p.id) return null;
   try {
@@ -353,40 +336,11 @@ export function saveStatus(id: string = activeProject().id): SaveStatus | null {
   return saved.get(id) || null;
 }
 
-// Saved data is only read from inside <folder>/.dashboard itself. A link anywhere on the way (the
-// .dashboard folder, chats/, an agent's folder or a file) could point at files elsewhere on the PC, so
-// this gives the real location when it is inside, else null.
-function savedPath(folder: string, ...parts: string[]): string | null {
-  const base = realTarget(folder);
-  if (!base) return null;
-  const dash = path.join(base, DIR);
-  const real = realTarget(path.join(folder, DIR, ...parts));
-  return real && (real === dash || real.startsWith(dash + path.sep)) ? real : null;
-}
-
-function readSaved(folder: string): Partial<SavedProjectFile> | null {
-  const f = savedPath(folder, 'project.json');
-  const j = f && exists(f) ? readJSON<Partial<SavedProjectFile>>(f, null) : null;
-  return j && j.app === 'my-dashboard' ? j : null;
-}
-
-// What a folder holds, if it was saved by the dashboard.
-export function peek(folder: string): ProjectPeek | null {
-  const j = readSaved(folder);
-  if (!j) return null;
-  return {
-    name: j.project?.name || '',
-    description: j.project?.description || '',
-    agents: (j.agents || []).length,
-    teams: (j.teams || []).length,
-    savedAt: j.savedAt || 0,
-  };
-}
-
 // Load a saved copy into a project that has no agents yet (a folder you just opened).
 export function restoreInto(id: string, folder: string): RestoreResult | null {
-  const j = readSaved(folder);
-  if (!j) return null;
+  const copy = savedCopy(folder);
+  if (copy.state !== 'saved') return null;
+  const j = copy.file;
   if (jsonFiles(projectDir(id, 'agents')).length) return null; // never overwrite a project that has agents
   const safe = (x: { id?: unknown } | null | undefined) => typeof x?.id === 'string' && /^[\w.-]+$/.test(x.id);
   // folders inside the folder it was saved from are this folder's now (a copy mustn't work in the original)
@@ -466,6 +420,22 @@ function movedAgent(from: string | undefined, to: string): (a: Agent) => Agent {
 // would otherwise write the empty project over it and drop its skills and world.
 export function adoptSavedFolder(id: string): RestoreResult | null {
   const p = listProjects().find((x) => x.id === id);
+  // (one that can't be loaded is moved aside, whole: this project would be saved over it)
+  if (p && savedCopy(p.brainPath).state === 'unreadable') {
+    try {
+      const aside = setCopyAside(p.brainPath);
+      log(
+        'error',
+        `The project saved in ${p.brainPath} can't be read, so a new one starts there. The saved one is kept in ${aside}.`,
+      );
+    } catch (e) {
+      held.add(id);
+      log(
+        'error',
+        `The project saved in ${p.brainPath} can't be read or moved aside, so this project isn't saved into that folder: ${(e as Error).message}`,
+      );
+    }
+  }
   const restored = p ? restoreInto(id, p.brainPath) : null;
   if (!restored) return null;
   const { description, skills } = restored.project;
@@ -685,7 +655,15 @@ function restoreChats(folder: string, id: string, agentIds: string[], copied = f
       const file = savedPath(folder, 'chats', agentId, name);
       if (!/^[\w-]+$/.test(chatId) || !file || !fs.lstatSync(file).isFile()) continue;
       const c = readJSON<Partial<Chat>>(file, null);
-      if (!c || !Array.isArray(c.items)) continue;
+      if (!c || !Array.isArray(c.items)) {
+        // (the next save takes chats the project doesn't have out of the folder: a damaged one is kept)
+        const kept = path.join(folder, DIR, 'backups', 'damaged-chats', agentId, name);
+        noLinks(path.join(folder, DIR), kept);
+        ensureDir(path.dirname(kept));
+        fs.copyFileSync(file, kept);
+        log('project', `A chat saved in ${folder} can't be read and was left out. It is kept in ${kept}.`);
+        continue;
+      }
       const { _deleted, ...chat } = c;
       const session = copied && chat.sessionId ? { sessionId: null, reseed: true } : {};
       writeJSON(projectDir(id, 'chats', agentId, name), { ...chat, ...session, id: chatId, agentId });

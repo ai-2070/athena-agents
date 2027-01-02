@@ -27,9 +27,18 @@ export const projectsRouter = os.router({
   })),
   reorder: os.reorder.handler(({ input }) => ({ projects: store.reorderProjects(input.ids).map(projects.withLogo) })),
   create: os.create.handler(async ({ input }) => {
+    const from = store.activeProject().id;
     let p: Project & { restored?: RestoreResult | null } = await projects.createProject(input);
     // a folder saved by the dashboard before: load its agents, teams and chats
-    const restored = projectSync.restoreInto(p.id, p.brainPath);
+    let restored: RestoreResult | null;
+    try {
+      restored = projectSync.restoreInto(p.id, p.brainPath);
+    } catch (e) {
+      // (half of it loaded: kept as a project, that half would be saved over the folder's copy)
+      projects.removeProject(p.id);
+      store.setActiveProject(from);
+      throw e;
+    }
     if (restored && !p.description && restored.project.description)
       p = projects.updateProject(p.id, { description: restored.project.description });
     if (restored?.project.skills?.length) p = projects.updateProject(p.id, { skills: restored.project.skills });

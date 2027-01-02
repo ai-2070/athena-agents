@@ -6,9 +6,9 @@ import http from 'node:http';
 import type net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleRpc } from '../../server/rpc.ts';
-import { activeProject, bus } from '../../server/store.ts';
+import { activeProject, bus, listProjects } from '../../server/store.ts';
 import type { ServerEvent } from '../../shared/types.ts';
 
 let base = '';
@@ -133,6 +133,60 @@ describe('projects over oRPC', () => {
       status: 404,
       json: { error: 'That project is unavailable.' },
     });
+  });
+
+  it('refuse a folder whose saved project can’t be read, and leave it as it is', async () => {
+    const folder = folderFor('damaged');
+    const file = path.join(folder, '.dashboard', 'project.json');
+    const chat = path.join(folder, '.dashboard', 'chats', 'a1', 'c1.json');
+    fs.mkdirSync(path.dirname(chat), { recursive: true });
+    fs.writeFileSync(chat, '{"items": []}');
+    const good = JSON.stringify({
+      app: 'my-dashboard',
+      format: 1,
+      project: { name: 'Shop' },
+      agents: [{ id: 'a1', name: 'Ana' }],
+    });
+    const before = activeProject().id;
+    // (a merge conflict, something else's file, and no file at all beside the chats)
+    for (const text of [`<<<<<<< HEAD\n${good}\n=======\n${good}\n>>>>>>> theirs\n`, '{"app": "other"}', null]) {
+      if (text === null) fs.rmSync(file);
+      else fs.writeFileSync(file, text);
+      for (const mode of ['existing', 'new']) {
+        const r = await send('POST', '/api/projects', { name: 'Shop', mode, folder });
+        expect(r.status).toBe(409);
+        expect(r.json.error).toContain(file);
+      }
+      if (text !== null) expect(fs.readFileSync(file, 'utf8')).toBe(text);
+    }
+    expect(activeProject().id).toBe(before);
+    expect(fs.existsSync(path.join(folder, 'BRAIN.md'))).toBe(false);
+    // put right (a mark at its start is fine), it opens with everything
+    fs.writeFileSync(file, `\uFEFF${good}`);
+    const r = await send('POST', '/api/projects', { name: 'Shop', mode: 'existing', folder });
+    expect(r.json.restored).toMatchObject({ agents: 1, chats: 1 });
+  });
+
+  it('don’t keep a project whose saved copy only half loaded', async () => {
+    const folder = folderFor('half');
+    fs.mkdirSync(path.join(folder, '.dashboard', 'teamchats'), { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, '.dashboard', 'project.json'),
+      JSON.stringify({ app: 'my-dashboard', format: 1, project: { name: 'Half' }, agents: [], teams: [] }),
+    );
+    fs.writeFileSync(path.join(folder, '.dashboard', 'teamchats', 't1.json'), '{}');
+    const before = activeProject().id;
+    const copy = vi.spyOn(fs, 'copyFileSync').mockImplementation(() => {
+      throw new Error('The disk is full.');
+    });
+    try {
+      const r = await send('POST', '/api/projects', { name: 'Half', mode: 'existing', folder });
+      expect(r.json.error).toBe('The disk is full.');
+    } finally {
+      copy.mockRestore();
+    }
+    expect(activeProject().id).toBe(before);
+    expect(listProjects().some((p) => p.name === 'Half')).toBe(false);
   });
 
   it('take a project off the list', async () => {

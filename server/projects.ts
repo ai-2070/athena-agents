@@ -32,6 +32,7 @@ import type {
   BrainInfo,
 } from '../shared/types.ts';
 import { sceneAt } from './scene/history.ts';
+import { checkLoadable, savedByAnother } from './savedcopy.ts';
 
 // (the shapes the page reads: shared/types.ts)
 export type { FoundFolder, ProjectOverviewItem, ProjectsOverview, ProjectWithMedia };
@@ -93,11 +94,14 @@ export async function createProject({
     if (!brainPath || !exists(brainPath) || !fs.statSync(brainPath).isDirectory())
       throw new Error(`${brainPath || 'That folder'} doesn't exist.`);
   } else if (!brainPath) {
-    // (a new folder named after the project, numbered when a project of that name already has it)
+    // (a new folder named after the project, numbered when a project already has it, or one of another name that was
+    // taken off the list is still saved in it)
     const base = path.join(PROJECTS_ROOT, slugify(name));
     brainPath = base;
-    for (let i = 2; owner(brainPath); i++) brainPath = `${base}-${i}`;
+    for (let i = 2; owner(brainPath) || savedByAnother(brainPath, name); i++) brainPath = `${base}-${i}`;
   }
+  // (this project is going to be saved over what is in the folder)
+  checkLoadable(brainPath);
   if (mode !== 'existing') {
     if (mode === 'github') {
       if (!repo) throw new Error('Which GitHub repo? Use owner/name or a URL.');
@@ -112,6 +116,7 @@ export async function createProject({
               timeout: 15 * 60_000,
             });
       if (r.code !== 0) throw new Error(`Couldn't clone ${repo}: ${(r.stderr || r.stdout).trim().slice(-500)}`);
+      checkLoadable(brainPath);
     } else {
       ensureDir(brainPath);
       const readme = path.join(brainPath, 'BRAIN.md');
@@ -163,6 +168,11 @@ export function updateProject(id: string, patch: ProjectPatch): Project {
     if (!exists(patch.brainPath)) throw new Error(`${patch.brainPath} doesn't exist.`);
     const taken = list.find((x) => x.id !== id && sameFolder(x.brainPath, String(patch.brainPath)));
     if (taken) throw new Error(`That folder belongs to the project "${taken.name}". Pick another folder.`);
+    // (a folder that was moved has this project's own copy in it)
+    if (savedByAnother(patch.brainPath, p.name, p.brainPath))
+      throw new Error(
+        'Another project is saved in that folder. Open it as a project of its own, or pick another folder.',
+      );
     p.brainPath = path.resolve(patch.brainPath);
   }
   // how strong the Station's background picture and the map's dots are

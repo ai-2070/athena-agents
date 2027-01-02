@@ -186,6 +186,38 @@ describe('auto-save into the project folder', () => {
     expect(() => updateProject(two.id, { brainPath: one.brainPath })).toThrow('belongs to the project "Same name"');
   });
 
+  it("a new project gets a folder no other project's copy is in, and can't be moved onto one", async () => {
+    const gone = await createProject({ name: 'Cafe Uno', mode: 'new' });
+    newAgent({ name: 'Barista' });
+    updateProject(gone.id, { name: 'Renamed cafe' });
+    sync.saveProject(gone.id);
+    removeProject(gone.id);
+    const next = await createProject({ name: 'Cafe Uno', mode: 'new' });
+    expect(next.brainPath).toBe(`${gone.brainPath}-2`);
+    expect(() => updateProject(next.id, { brainPath: gone.brainPath })).toThrow('Another project is saved');
+    // (its own folder, moved)
+    sync.saveProject(next.id);
+    const moved = folder('cafe-moved');
+    fs.cpSync(next.brainPath, moved, { recursive: true });
+    expect(updateProject(next.id, { brainPath: moved }).brainPath).toBe(path.resolve(moved));
+  });
+
+  it('keeps a chat in the folder that can’t be read', async () => {
+    const p = await createProject({ name: 'Chat kept', mode: 'new', folder: folder('chat-kept') });
+    const a = newAgent({ name: 'Writer' });
+    const c = chats.create(a.id);
+    sync.saveProject(p.id);
+    const copied = folder('chat-kept-copy');
+    fs.cpSync(p.brainPath, copied, { recursive: true });
+    fs.writeFileSync(path.join(copied, '.dashboard', 'chats', a.id, `${c.id}.json`), '<<<<<<< HEAD');
+    const copy = await createProject({ name: 'Chat kept', mode: 'existing', folder: copied });
+    expect(sync.restoreInto(copy.id, copied)).toMatchObject({ agents: 1, chats: 0 });
+    sync.saveProject(copy.id);
+    expect(
+      fs.readFileSync(path.join(copied, '.dashboard', 'backups', 'damaged-chats', a.id, `${c.id}.json`), 'utf8'),
+    ).toBe('<<<<<<< HEAD');
+  });
+
   it('of two projects already on one folder, only the first saves into it', async () => {
     const { listProjects, saveProjects } = await import('../../server/store.ts');
     const first = await createProject({ name: 'First owner', mode: 'new', folder: folder('shared-owner') });

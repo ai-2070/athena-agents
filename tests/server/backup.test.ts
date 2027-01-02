@@ -4,7 +4,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { agents, chats, workflows, routines, setSecret, listProjects } from '../../server/store.ts';
-import { createProject, setBackground, setLogo, updateProject } from '../../server/projects.ts';
+import { createProject, removeProject, setBackground, setLogo, updateProject } from '../../server/projects.ts';
+import { saveProject } from '../../server/projectsync.ts';
 import { newAgent } from '../../server/library.ts';
 import { saveSkill, getSkill, skillsLibrary } from '../../server/skills.ts';
 import { saveAgentPreset, listPresets, deletePreset } from '../../server/presets.ts';
@@ -192,6 +193,23 @@ describe('workspace backups', () => {
     expect(project.brainPath).toBe(path.resolve(mine));
     expect(fs.readFileSync(path.join(mine, 'PROJECT.md'), 'utf8')).toBe('My own brief');
     expect(fs.readFileSync(path.join(mine, 'notes', 'idea.md'), 'utf8')).toBe('My own idea');
+  });
+
+  it("won't restore into a folder a project taken off the list is still saved in", async () => {
+    const gone = await createProject({ name: 'Old shop', mode: 'new', folder: folder('old-shop') });
+    const note = path.join(gone.brainPath, '.dashboard', 'knowledge', 'a', 'prices.md');
+    saveProject(gone.id);
+    fs.mkdirSync(path.dirname(note), { recursive: true });
+    fs.writeFileSync(note, 'Bread 3');
+    removeProject(gone.id);
+    const src = listProjects().find((p) => p.name === 'Backed Up')!;
+    const bytes = fs.readFileSync(backup.createBackup(src.id).file);
+    const before = listProjects().length;
+    await expect(backup.restoreBackup(bytes, { folder: gone.brainPath, name: 'Over it' })).rejects.toThrow(
+      /already saved in that folder \("Old shop"\)/,
+    );
+    expect(listProjects()).toHaveLength(before);
+    expect(fs.readFileSync(note, 'utf8')).toBe('Bread 3');
   });
 
   it('turns away files that are not backups, damaged or from a newer version', async () => {
