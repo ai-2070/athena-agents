@@ -23,6 +23,7 @@ import { kTokens } from '../../shared/context.ts';
 import { attachTray } from '../attach.tsx';
 import { Avatar, Icon, reactPage, useAppState } from '../ui/react.tsx';
 import { Button, ButtonLink, IconButton } from '../ui/button.tsx';
+import { Gone } from '../ui/gone.tsx';
 import type { PageContext } from '../ui/react.tsx';
 import type { AgentDetail } from './agents.tsx';
 import type { ChatViewApi } from '../chat/ChatView.tsx';
@@ -48,7 +49,8 @@ function resumeId(chat: Chat): string | null {
   return chat.conversationId.startsWith('gw-') ? chat.conversationId : null;
 }
 
-type Loaded = { kind: 'gone' } | { kind: 'ready'; agent: AgentDetail; chat: Chat; chats: ChatSummary[] };
+type Loaded =
+  { kind: 'gone'; error: unknown } | { kind: 'ready'; agent: AgentDetail; chat: Chat; chats: ChatSummary[] };
 
 /** The project open now: what this page's requests go to. */
 function useOpenProject(): string {
@@ -66,9 +68,8 @@ function ChatPage({ agentId, chatId, view }: { agentId: string; chatId?: string;
     let live = true;
     setLoaded(null);
     void (async () => {
-      const agent = await rpc.agents.get({ id: agentId }).catch(() => null);
+      const agent = await rpc.agents.get({ id: agentId });
       if (!live) return;
-      if (!agent) return setLoaded({ kind: 'gone' });
       view.setTitle(`${agent.emoji || ''} ${agent.name}`);
       const chats = await rpc.agents.chats.list({ id: agentId });
       if (!live) return;
@@ -82,15 +83,14 @@ function ChatPage({ agentId, chatId, view }: { agentId: string; chatId?: string;
       if (!live) return;
       if (!chat) return void location.replace(`#/agents/${agentId}`);
       setLoaded({ kind: 'ready', agent, chat, chats });
-    })();
+    })().catch((error: unknown) => live && setLoaded({ kind: 'gone', error }));
     return () => void (live = false);
   }, [agentId, chatId, view, project]);
   if (!loaded) return null;
   if (loaded.kind === 'gone')
     return (
       <div className="p-10">
-        <p>That agent no longer exists. </p>
-        <a href="#/agents">Back to agents</a>
+        <Gone what="agent" error={loaded.error} href="#/agents" back="Back to agents" />
       </div>
     );
   return <ChatScreen key={project} agent={loaded.agent} first={loaded.chat} firstChats={loaded.chats} />;

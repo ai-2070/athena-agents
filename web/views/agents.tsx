@@ -16,10 +16,22 @@ import { ChipSet, Field, SearchBox, Segmented, Switch } from '../ui/controls.tsx
 import { FormSection } from '../ui/formsection.tsx';
 import { buttonClass, chipClass } from '../ui/classes.ts';
 import { Dot, Pill } from '../ui/marks.tsx';
-import { Avatar, DomNode, Icon, ProjectScoped, reactPage, useAppState } from '../ui/react.tsx';
+import {
+  Avatar,
+  DomNode,
+  Icon,
+  ProjectScoped,
+  reactPage,
+  useAppState,
+  useReconnect,
+  useServerEvents,
+} from '../ui/react.tsx';
 import { ProgramGlyph, PresetGlyph } from '../ui/programmark.tsx';
 import { SelectControl } from '../ui/select.tsx';
 import type { SelectOption } from '../ui/select.tsx';
+import { Gone } from '../ui/gone.tsx';
+import { changedFields, rebase } from '../draft.ts';
+import { useUnsaved } from '../unsaved.ts';
 import { themeColor } from '../theme.ts';
 import type { ModelListing } from '../models.tsx';
 import { defaultModelForEngine } from '../../shared/modeldefaults.ts';
@@ -246,7 +258,7 @@ function AgentsList() {
   const setPick = (p: ChartPick | null) => {
     setPickState((lastPick = p));
     // (the link's ?uses= goes with it, so a reload shows what you picked)
-    if (location.hash.includes('?')) history.replaceState(null, '', '#/agents');
+    if (location.hash.includes('?')) history.replaceState(history.state, '', '#/agents');
   };
   if (!d) return null;
   const q = filter.toLowerCase();
@@ -417,6 +429,8 @@ const TILE_ICON =
 const PART = 'scroll-mt-40 rounded-box p-6 max-sm:p-4';
 
 interface EditorData {
+  /** which load it is from: a new one draws the form again */
+  version: number;
   agent: AgentDetail;
   servers: string[];
   /** each server's label, service and "use for" */
@@ -483,6 +497,7 @@ function VectorMemoryPart({
 function AgentEditor({ id }: { id: string }) {
   const d = useAppState();
   const [data, setData] = useState<EditorData | null>(null);
+  const [missing, setMissing] = useState<unknown>(null);
   // a new number draws the editor again from the server (after History put back an earlier version)
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -493,13 +508,18 @@ function AgentEditor({ id }: { id: string }) {
       rpc.mcp.list().catch((): McpListing => ({ servers: {} })),
       rpc.workflows.list().catch((): Team[] => []),
     ]).then(
-      ([agent, mcp, teams]) =>
-        live && setData({ agent, servers: Object.keys(mcp.servers), info: (mcp as McpListing).info, teams }),
+      ([agent, mcp, teams]) => {
+        if (!live) return;
+        setMissing(null);
+        setData({ version, agent, servers: Object.keys(mcp.servers), info: (mcp as McpListing).info, teams });
+      },
+      (e: unknown) => live && setMissing(e),
     );
     return () => void (live = false);
   }, [id, version]);
+  if (missing) return <Gone what="agent" error={missing} href="#/agents" back="Back to agents" />;
   if (!data || !d) return null;
-  return <EditorForm key={version} data={data} d={d} reload={() => setVersion((v) => v + 1)} />;
+  return <EditorForm key={data.version} data={data} d={d} reload={() => setVersion((v) => v + 1)} />;
 }
 
 /** The list of parts beside the page: a click scrolls to one, and the one in view is lit. */
@@ -547,19 +567,24 @@ const colorValue = (c?: string): string =>
 function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload: () => void }) {
   const { agent, servers, info, teams } = data;
   const id = agent.id;
-  const [a, setA] = useState<Agent>(() => structuredClone(agent));
-  const [dirty, setDirty] = useState(false);
-  const set = <K extends keyof Agent>(k: K, v: Agent[K]) => {
-    setA((x) => ({ ...x, [k]: v }));
-    setDirty(true);
-  };
+  // The agent as it is here, and as it is saved. Save sends only what differs, so what changed meanwhile (an "Always
+  // allow", a skill the Brain gave it) stays; what you didn't touch here follows it.
+  const [{ a, saved }, setForm] = useState<{ a: Agent; saved: Agent }>(() => ({ a: agent, saved: agent }));
+  const setA = (next: (x: Agent) => Agent) => setForm((f) => ({ ...f, a: next(f.a) }));
+  const set = <K extends keyof Agent>(k: K, v: Agent[K]) => setA((x) => ({ ...x, [k]: v }));
+  /** Something already saved, apart from Save. */
+  const keep = (fields: Partial<Agent>) =>
+    setForm((f) => ({ a: { ...f.a, ...fields }, saved: { ...f.saved, ...fields } }));
+  const refresh = () =>
+    void rpc.agents.get({ id }).then(
+      (fresh) => setForm((f) => ({ a: rebase(f.a, f.saved, fresh), saved: fresh })),
+      () => {},
+    );
+  useServerEvents((ev) => ev.type === 'agents' && ev.id === id && !ev.removed && refresh());
+  useReconnect(refresh);
+  const edits = changedFields(a, saved);
   // (saved by its own Save button: the agent may write to it while you edit the rest)
   const memory = useRef<ReturnType<typeof memoryEditor> | null>(null);
-  useEffect(() => {
-    window.onbeforeunload = () => (dirty || memory.current?.dirty() ? true : undefined);
-    return () => void (window.onbeforeunload = null);
-  }, [dirty]);
-
   // (a picture is saved at once, apart from Save: the server keeps the file and tells the open tabs)
   // Picking an emoji (or typing one) goes back to the emoji, but only on Save: until then the picture is kept, so
   // looking around the picker or leaving without saving doesn't lose it.
@@ -567,13 +592,13 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
   const choosePicture = async () => {
     const saved = await pickAgentPicture({ id, name: a.name });
     if (saved) {
-      setA((x) => ({ ...x, picture: saved.picture ?? null }));
+      keep({ picture: saved.picture ?? null });
       setEmojiInstead(false);
     }
   };
   const dropPicture = async (): Promise<boolean> => {
     if (!(await removeAgentPicture({ id }))) return false;
-    setA((x) => ({ ...x, picture: null }));
+    keep({ picture: null });
     setEmojiInstead(false);
     return true;
   };
@@ -582,12 +607,22 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
     if (a.picture) setEmojiInstead(true);
   };
   const face = emojiInstead ? { ...a, picture: null } : a;
+  const dirty = Object.keys(edits).length > 0 || emojiInstead;
+  const settled = useUnsaved(() => dirty || !!memory.current?.dirty());
 
   const save = async (thenChat = false) => {
-    if (!(await attempt(() => rpc.agents.change({ ...a, id }), 'Saved'))) return;
+    const sent = edits.workspace === undefined ? edits : { ...edits, workspace: edits.workspace.trim() };
+    if (!(await attempt(() => rpc.agents.change({ ...sent, id }), 'Saved'))) return;
+    // (what you typed while it saved is still an edit)
+    setForm((f) => ({
+      a:
+        sent.workspace !== undefined && f.a.workspace.trim() === sent.workspace
+          ? { ...f.a, workspace: sent.workspace }
+          : f.a,
+      saved: { ...f.saved, ...sent },
+    }));
     // (the picture is still there if it couldn't be taken away: the form stays not saved, to try again)
     if (emojiInstead && !(await dropPicture())) return;
-    setDirty(false);
     if (thenChat) navigate(`#/agents/${id}`);
   };
   // A new engine or provider may not have the effort level: keep the nearest one it has, the one the Effort field shows.
@@ -595,14 +630,14 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
     x.effort && !(x.engine === 'eve' && x.provider === 'venice')
       ? { ...x, effort: effortFor(x.engine, x.effort, x.provider) }
       : x;
-  const pickEngine = (engine: Agent['engine']) => {
+  const pickEngine = (engine: Agent['engine']) =>
     setA((x) => fit({ ...x, engine, model: defaultModelForEngine(engine, d.settings.defaults, x.provider) }));
-    setDirty(true);
-  };
   const del = async () => {
     if (!(await confirmBox(`Delete ${a.name}? Its chats stay in the data folder.`, { ok: 'Delete', danger: true })))
       return;
-    if (await attempt(() => rpc.agents.remove({ id }), 'Deleted')) navigate('#/agents');
+    if (!(await attempt(() => rpc.agents.remove({ id }), 'Deleted'))) return;
+    settled();
+    navigate('#/agents');
   };
   const clone = async () => {
     const c = await attempt(() => rpc.agents.duplicate({ id }), 'Duplicated');
@@ -610,7 +645,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
   };
   const pin = () =>
     void rpc.agents.change({ id, pinned: !a.pinned }).then(() => {
-      setA((x) => ({ ...x, pinned: !x.pinned }));
+      keep({ pinned: !a.pinned });
       toast(a.pinned ? 'Unpinned' : 'Pinned');
     });
 
@@ -750,7 +785,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                 ))}
               </div>
               <div className="border-t border-line pt-5">
-                <EngineFields a={a} d={d} set={set} fit={(x) => (setA(fit(x)), setDirty(true))} />
+                <EngineFields a={a} d={d} set={set} fit={(x) => setA(() => fit(x))} />
               </div>
             </FormSection>
           </Plate>
@@ -759,7 +794,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
             <div className="flex flex-col gap-6">
               <FormSection icon="file-text" title="Knowledge" hint="Notes, files, folders and web pages it can read.">
                 {/* Save keeps any knowledge linked while editing. */}
-                <Knowledge id={id} synced={(knowledge) => setA((x) => ({ ...x, knowledge }))} />
+                <Knowledge id={id} synced={(knowledge) => keep({ knowledge })} />
               </FormSection>
               <FormSection icon="brain" title="MEMORY.md" end={<Pill>saved on its own</Pill>}>
                 <DomNode make={() => (memory.current = memoryEditor(id, { rows: 10 })).el} deps={[id]} />
@@ -907,7 +942,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                       className="code"
                       value={a.workspace || ''}
                       placeholder={agent.workspacePath}
-                      onChange={(e) => set('workspace', e.target.value.trim())}
+                      onChange={(e) => set('workspace', e.target.value)}
                     />
                   </Field>
                 </div>
@@ -931,11 +966,7 @@ function EditorForm({ data, d, reload }: { data: EditorData; d: AppState; reload
                 Clone
               </Button>
               {/* put back: show it as it is now (changes not saved yet are dropped) */}
-              <DomNode
-                as="span"
-                make={() => historyButton('agent', id, () => (setDirty(false), reload()))}
-                deps={[id]}
-              />
+              <DomNode as="span" make={() => historyButton('agent', id, reload)} deps={[id]} />
               <Button
                 variant="ghost"
                 size="small"
@@ -1351,15 +1382,17 @@ function Knowledge({ id, synced }: { id: string; synced: (knowledge: Agent['know
     await attempt(() => rpc.agents.knowledge.add({ id, name, content }), 'Added');
     await load();
   };
-  const upload = async (files: FileList | null) => {
-    for (const f of files || []) {
+  const upload = async (files: readonly File[]) => {
+    let added = 0;
+    for (const f of files) {
       if (f.size > 5_000_000) {
         toast(`${f.name} is over 5 MB; link its folder instead.`, 'warn');
         continue;
       }
-      await attempt(() => f.text().then((content) => rpc.agents.knowledge.add({ id, name: f.name, content })));
+      if (await attempt(() => f.text().then((content) => rpc.agents.knowledge.add({ id, name: f.name, content }))))
+        added++;
     }
-    toast('Uploaded');
+    if (added) toast(added === 1 ? 'Added 1 file' : `Added ${added} files`);
     await load();
   };
   const addFolder = async () => {
@@ -1430,7 +1463,17 @@ function Knowledge({ id, synced }: { id: string; synced: (knowledge: Agent['know
         <label className={buttonClass('ghost', 'small')}>
           <Icon name="upload" size={13} />
           Upload files
-          <input type="file" multiple hidden onChange={(e) => void upload(e.target.files)} />
+          <input
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              const picked = [...(e.target.files || [])];
+              // (emptied, so the same file can be picked again)
+              e.target.value = '';
+              void upload(picked);
+            }}
+          />
         </label>
         <Button variant="ghost" size="small" onClick={() => void addFolder()}>
           <Icon name="folder-open" size={13} />

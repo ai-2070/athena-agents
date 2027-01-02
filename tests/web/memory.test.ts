@@ -118,6 +118,53 @@ describe('the MEMORY.md editor', () => {
   });
 });
 
+describe('closing the MEMORY.md window', () => {
+  const later = () => new Promise((r) => setTimeout(r, 620));
+  const open = async (typed?: string) => {
+    openMemory('a1', 'Writer');
+    await tick();
+    const win = document.querySelector<HTMLElement>('#modal-root .modal')!;
+    const area = win.querySelector('textarea')!;
+    if (typed !== undefined) {
+      area.value = typed;
+      area.dispatchEvent(new Event('input'));
+    }
+    const esc = () =>
+      area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return { area, esc };
+  };
+  const windows = () => document.querySelectorAll('#modal-root .modal').length;
+  const press = (text: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('.modal.narrow button')]
+      .find((b) => b.textContent === text)!
+      .click();
+
+  it('asks first when there are edits, however it is closed', async () => {
+    const { area, esc } = await open('- Mine.');
+    esc();
+    await tick();
+    expect(document.querySelector('.modal.narrow')?.textContent).toContain(
+      'Close without saving your changes to MEMORY.md?',
+    );
+    press('Cancel');
+    await later();
+    expect(windows()).toBe(1);
+    expect(area.value).toBe('- Mine.');
+    document.querySelector<HTMLButtonElement>('.modal-head button[aria-label="Close"]')!.click();
+    await tick();
+    press('Close');
+    await later();
+    expect(windows()).toBe(0);
+  });
+
+  it('closes at once when nothing was changed', async () => {
+    const { esc } = await open();
+    esc();
+    await later();
+    expect(windows()).toBe(0);
+  });
+});
+
 describe('the MEMORY.md button', () => {
   it('wears one button, not a primary one with the quiet classes added on', () => {
     const b = memoryButton('a1');

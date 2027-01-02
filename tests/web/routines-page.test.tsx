@@ -1,7 +1,7 @@
 // The routine editor (React around the plain-DOM @ menu): mentioning, saving, running, the runs list.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { state } from '../../web/core.ts';
+import { connectEvents, state } from '../../web/core.ts';
 import * as routines from '../../web/views/routines.tsx';
 import type { AppState } from '../../shared/types.ts';
 
@@ -30,19 +30,35 @@ const run = {
 };
 
 let runsData: unknown[];
+// what was changed elsewhere since
+let elsewhere: object;
+// the server's events, sent by the test
+let socket: { onmessage?: (m: { data: string }) => void } = {};
+const serverEvent = (ev: object) => act(async () => socket.onmessage?.({ data: JSON.stringify({ ts: 0, ...ev }) }));
 beforeEach(() => {
   document.body.innerHTML = '<div id="modal-root"></div><div id="toasts"></div><section id="view"></section>';
   el = document.getElementById('view')!;
   requests = [];
   runsData = [run];
+  elsewhere = {};
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      constructor() {
+        socket = this as typeof socket;
+      }
+    },
+  );
+  connectEvents();
   state.data = { agents: [{ id: 'a1', name: 'Writer', emoji: '✍️', specialty: 'Posts' }] } as unknown as AppState;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method || 'GET';
     const body = init.body ? JSON.parse(String(init.body)) : null;
     requests.push({ method, url, body });
     const json = (v: unknown) => new Response(JSON.stringify(v));
-    if (url === '/api/routines/r1' && method === 'GET') return json(routine);
-    if (url === '/api/routines/r1' && method === 'PUT') return json({ ...routine, ...body, mentions: [] });
+    if (url === '/api/routines/r1' && method === 'GET') return json({ ...routine, ...elsewhere });
+    if (url === '/api/routines/r1' && method === 'PUT')
+      return json({ ...routine, ...elsewhere, ...body, mentions: [] });
     if (url === '/api/routines' && method === 'GET')
       return json([
         { ...routine, schedule: { type: 'daily', times: ['09:00', '15:30'], days: [1, 3] }, enabled: true },
@@ -116,11 +132,7 @@ describe('the routine editor', () => {
     await settle();
     const calls = requests.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.url}`);
     expect(calls).toEqual(['PUT /api/routines/r1', 'POST /api/routines/r1/run']);
-    expect(requests.find((r) => r.method === 'PUT')!.body).toMatchObject({
-      name: 'Evening news',
-      text: 'Find news.',
-      schedule: { type: 'none' },
-    });
+    expect(requests.find((r) => r.method === 'PUT')!.body).toEqual({ name: 'Evening news' });
     expect(requests.find((r) => r.url === '/api/routines/r1/run')!.body).toEqual({ input: '' });
   });
 
@@ -166,6 +178,54 @@ describe('the routine editor', () => {
     expect([...side.querySelectorAll('button')].some((b) => b.textContent === 'Run now')).toBe(true);
   });
 
+  it('follows a change made elsewhere, and a save leaves it alone', async () => {
+    await open();
+    const ta = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="What to do"]')!;
+    await typeInto(ta, 'Find more news.');
+    // (the Brain switches it off and has it run at seven)
+    elsewhere = { enabled: false, schedule: { type: 'daily', times: ['07:00'] } };
+    await serverEvent({ type: 'routines', id: 'r1' });
+    await settle();
+    expect(el.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false');
+    expect(el.querySelector('[data-time-picker]')!.textContent).toContain('07:00 AM');
+    expect(ta.value).toBe('Find more news.');
+    await act(async () => btn('Save').click());
+    await settle();
+    expect(requests.find((r) => r.method === 'PUT')!.body).toEqual({ text: 'Find more news.' });
+    expect(btn('Save').disabled).toBe(true);
+  });
+
+  it('keeps what you type while it saves, as not saved yet', async () => {
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const answer = await ok(url, init);
+      if (init.method === 'PUT') await new Promise((r) => setTimeout(r, 15));
+      return answer;
+    });
+    await open();
+    const ta = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="What to do"]')!;
+    await typeInto(ta, 'Find more news.');
+    await act(async () => btn('Save').click());
+    await typeInto(ta, 'Find more news today.');
+    await settle();
+    expect(ta.value).toBe('Find more news today.');
+    expect(el.textContent).toContain('Unsaved changes');
+  });
+
+  it('the list shows the routines of another project once it is opened', async () => {
+    state.data = { ...state.data!, project: { id: 'p1' } } as unknown as AppState;
+    await act(async () => routines.render(el, []));
+    await settle(100);
+    const lists = () => requests.filter((r) => r.method === 'GET' && r.url === '/api/routines').length;
+    const before = lists();
+    await act(async () => {
+      state.data = { ...state.data!, project: { id: 'p2' } } as unknown as AppState;
+      for (const fn of state.listeners) fn(state.data);
+    });
+    await settle(100);
+    expect(lists()).toBeGreaterThan(before);
+  });
+
   it('has one routine switch and saves daily times without a separate schedule switch', async () => {
     await open();
     expect(el.querySelectorAll('[role="switch"]')).toHaveLength(1);
@@ -178,7 +238,6 @@ describe('the routine editor', () => {
     await act(async () => btn('Save').click());
     await settle();
     expect(requests.filter((r) => r.method === 'PUT').at(-1)!.body).toMatchObject({
-      enabled: true,
       schedule: { type: 'daily', times: ['09:00', '10:00'] },
     });
   });

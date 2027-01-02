@@ -27,6 +27,8 @@ export interface DialogSpec {
   medium?: boolean;
   /** Called once, however it closes. */
   onClose?: () => void;
+  /** Asked before Esc, the X or a click outside closes it; false keeps it open. close() doesn't ask. */
+  mayClose?: () => boolean | Promise<boolean>;
   /** What gets focus when it opens: by default its first text box, else the dialog itself. */
   focus?: () => HTMLElement | null | undefined;
   /** Fade and shrink away when closed, like it did when it opened (the dialog stays until that is done). On unless false. */
@@ -37,6 +39,8 @@ export interface DialogSpec {
 
 export interface OpenDialog {
   close: () => void;
+  /** Closes it as Esc does: asks first when the dialog has a mayClose. */
+  leave: () => void;
   /** The backdrop (.modal-back); the dialog is the .modal inside it. */
   el: HTMLDivElement;
 }
@@ -47,6 +51,8 @@ interface Entry {
   id: number;
   spec: DialogSpec;
   open: boolean;
+  /** mayClose is being asked */
+  asking?: boolean;
   view: { current: HTMLDivElement | null };
 }
 
@@ -76,6 +82,18 @@ function closeEntry(entry: Entry): void {
     update(entries.filter((e) => e !== entry && e.open));
   }
   entry.spec.onClose?.();
+}
+
+/** Esc, the X or a click outside: closes it if the dialog lets go. */
+async function leaveEntry(entry: Entry): Promise<void> {
+  const { mayClose } = entry.spec;
+  if (mayClose) {
+    if (entry.asking) return;
+    entry.asking = true;
+    const ok = await Promise.resolve(mayClose()).finally(() => (entry.asking = false));
+    if (!ok) return;
+  }
+  closeEntry(entry);
 }
 
 /** How long a closing dialog may take at most. */
@@ -160,7 +178,7 @@ function DialogView({
   return (
     <Dialog.Root
       open={entry.open}
-      onOpenChange={(open) => !open && closeEntry(entry)}
+      onOpenChange={(open) => !open && void leaveEntry(entry)}
       onOpenChangeComplete={(open) => !open && remove(entry)}
     >
       <Dialog.Portal container={container}>
@@ -203,7 +221,7 @@ export function openDialog(spec: DialogSpec): OpenDialog {
   update([...entries, entry]);
   const el = entry.view.current;
   if (!el) throw new Error('The dialog did not open.');
-  return { close: () => closeEntry(entry), el };
+  return { close: () => closeEntry(entry), leave: () => void leaveEntry(entry), el };
 }
 
 /** A dialog with React content, for React pages. content gets close(); it draws <div className="modal-body">
@@ -211,7 +229,12 @@ export function openDialog(spec: DialogSpec): OpenDialog {
 export function openModal(
   title: ReactNode,
   content: (close: () => void) => ReactNode,
-  { narrow = false, medium = false, onClose }: { narrow?: boolean; medium?: boolean; onClose?: () => void } = {},
+  {
+    narrow = false,
+    medium = false,
+    onClose,
+    mayClose,
+  }: { narrow?: boolean; medium?: boolean; onClose?: () => void; mayClose?: DialogSpec['mayClose'] } = {},
 ): OpenDialog {
   let handle: OpenDialog | null = null;
   const close = () => handle?.close();
@@ -223,6 +246,7 @@ export function openModal(
     narrow,
     medium,
     onClose,
+    mayClose,
     content: <ModalContent render={() => content(close)} />,
   });
   return handle;

@@ -1,7 +1,7 @@
 // The Agents page (React): the list, and the editor's Save, knowledge and Delete.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { state } from '../../web/core.ts';
+import { connectEvents, state } from '../../web/core.ts';
 import * as agents from '../../web/views/agents.tsx';
 import { engineLabel } from '../../web/views/agents.tsx';
 import type { Agent, AppState } from '../../shared/types.ts';
@@ -51,8 +51,20 @@ let extra: Partial<Agent>;
 let removeFails: boolean;
 let requests: { method: string; url: string; body: unknown }[];
 let el: HTMLElement;
+// the server's events, sent by the test
+let socket: { onmessage?: (m: { data: string }) => void } = {};
+const serverEvent = (ev: object) => act(async () => socket.onmessage?.({ data: JSON.stringify({ ts: 0, ...ev }) }));
 
 beforeEach(() => {
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      constructor() {
+        socket = this as typeof socket;
+      }
+    },
+  );
+  connectEvents();
   document.body.innerHTML = '<div id="modal-root"></div><div id="toasts"></div><section id="view"></section>';
   el = document.getElementById('view')!;
   folders = [];
@@ -94,6 +106,7 @@ beforeEach(() => {
       folders = [...folders, body.folder];
       return json({ ok: true });
     }
+    if (url === '/api/agents/gone') return new Response('{"error":"No such agent."}', { status: 404 });
     if (url === '/api/mcp') return json({ servers: { github: {} } });
     if (url.startsWith('/api/models'))
       return json([
@@ -260,7 +273,6 @@ describe('the agent editor', () => {
     await settle();
     expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/agents/a1')!.body).toMatchObject({
       name: 'Writer Pro',
-      systemPrompt: 'Be brief.',
     });
     expect(btn(el, 'Save').disabled).toBe(true);
   });
@@ -325,16 +337,98 @@ describe('the agent editor', () => {
     await type(field('Specialty'), 'Long posts');
     await act(async () => btn(el, 'Save').click());
     await settle();
-    expect((requests.find((r) => r.method === 'PUT' && r.url === '/api/agents/a1')!.body as Agent).knowledge).toEqual({
-      folders: ['C:\\brand'],
+    // (the folder is saved already: Save leaves it alone)
+    expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/agents/a1')!.body).toEqual({
+      specialty: 'Long posts',
     });
+  });
+
+  it('follows what is saved elsewhere, and a save leaves that alone', async () => {
+    await open(['a1', 'edit']);
+    await type(field('Name'), 'Writer Pro');
+    // (an "Always allow" in Needs you, and the Brain changed the specialty)
+    extra = { alwaysAllow: ['run_command'], specialty: 'Long posts' };
+    await serverEvent({ type: 'agents', id: 'a1' });
+    await settle();
+    expect(field('Name').value).toBe('Writer Pro');
+    expect(field('Specialty').value).toBe('Long posts');
+    expect(el.textContent).toContain('run_command');
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/agents/a1')!.body).toEqual({
+      name: 'Writer Pro',
+    });
+  });
+
+  it('sends a field you emptied as empty', async () => {
+    await open(['a1', 'edit']);
+    await type(field('Specialty'), '');
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/agents/a1')!.body).toEqual({ specialty: '' });
+  });
+
+  it('takes a working folder with a space in it', async () => {
+    await open(['a1', 'edit']);
+    for (const c of 'C:/My Work ') await type(field('Working folder'), field('Working folder').value + c);
+    expect(field('Working folder').value).toBe('C:/My Work ');
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/agents/a1')!.body).toEqual({
+      workspace: 'C:/My Work',
+    });
+    expect(btn(el, 'Save').disabled).toBe(true);
+  });
+
+  it('keeps what you type while it saves as not saved yet', async () => {
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const answer = await ok(url, init);
+      if (init.method === 'PUT') await new Promise((r) => setTimeout(r, 15));
+      return answer;
+    });
+    await open(['a1', 'edit']);
+    await type(field('Name'), 'Writer Pro');
+    await act(async () => btn(el, 'Save').click());
+    await type(field('Name'), 'Writer Pro Max');
+    await settle();
+    expect(field('Name').value).toBe('Writer Pro Max');
+    expect(btn(el, 'Save').disabled).toBe(false);
+  });
+
+  it('says so when the agent is gone', async () => {
+    await open(['gone', 'edit']);
+    expect(el.textContent).toContain('That agent no longer exists.');
+    expect(el.querySelector('a')?.getAttribute('href')).toBe('#/agents');
+  });
+
+  it('says how many files were added, and the same file can be picked again', async () => {
+    await open(['a1', 'edit']);
+    const box = el.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+    const pick = async (files: File[]) => {
+      Object.defineProperty(box, 'files', { configurable: true, value: files });
+      await act(async () => box.dispatchEvent(new Event('change', { bubbles: true })));
+      await settle();
+    };
+    const big = new File(['x'], 'big.txt');
+    Object.defineProperty(big, 'size', { value: 6_000_000 });
+    await pick([big]);
+    expect(document.getElementById('toasts')!.textContent).toContain('big.txt is over 5 MB');
+    expect(document.getElementById('toasts')!.textContent).not.toContain('Added');
+    await pick([new File(['x'], 'a.txt'), new File(['y'], 'b.txt')]);
+    expect(document.getElementById('toasts')!.textContent).toContain('Added 2 files');
+    expect(box.value).toBe('');
   });
 
   it('warns before leaving with changes not saved', async () => {
     await open(['a1', 'edit']);
-    expect(window.onbeforeunload?.(new Event('beforeunload') as BeforeUnloadEvent)).toBeUndefined();
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(asks()).toBe(false);
     await type(field('Specialty'), 'Changed');
-    expect(window.onbeforeunload?.(new Event('beforeunload') as BeforeUnloadEvent)).toBe(true);
+    expect(asks()).toBe(true);
+    await act(async () => btn(el, 'Save').click());
+    await settle();
+    expect(asks()).toBe(false);
   });
 
   it('offers a picture or GIF, and without one shows the emoji', async () => {

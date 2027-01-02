@@ -27,12 +27,15 @@ import {
   ProjectScoped,
   reactPage,
   useAppState,
+  useReconnect,
   useServerEvents,
 } from '../ui/react.tsx';
 import { agentGlyph } from '../agentface.ts';
 import type { FaceOf } from '../agentface.ts';
 import { Dot, Pill } from '../ui/marks.tsx';
 import { Webhooks } from './webhook-list.tsx';
+import { changedFields, rebase } from '../draft.ts';
+import { useUnsaved } from '../unsaved.ts';
 import type { PillTone } from '../ui/classes.ts';
 import type {
   AppState,
@@ -42,6 +45,7 @@ import type {
   RoutineMentionKind,
   RoutineRun,
   RoutineRunTarget,
+  Schedule,
   TeamListing,
 } from '../../shared/types.ts';
 
@@ -175,6 +179,7 @@ function RoutinesList() {
   );
   useEffect(() => void reload(), [reload]);
   useServerEvents((ev) => (ev.type === 'routines' || ev.type === 'routine-run') && void reload());
+  useReconnect(() => void reload());
   if (!teams || !list) return <p className="text-dim">Loading routines…</p>;
   return (
     <>
@@ -334,26 +339,71 @@ function RoutineEditor({ id }: { id: string }) {
   return <EditorForm key={loaded.id} first={team ? { ...BLANK, text: `@${team.name} ` } : loaded} teams={teams} />;
 }
 
+/** What the editor changes, as the saved routine has it. */
+const draftOf = (r: Routine) => ({
+  name: r.name,
+  description: r.description || '',
+  text: r.text,
+  schedule: structuredClone<Schedule>(r.schedule || { type: 'none' }),
+  enabled: r.enabled,
+});
+type RoutineDraft = ReturnType<typeof draftOf>;
+
 function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) {
   const d = useAppState();
   const id = first.id;
   // The schedule editor changes the draft in place.
-  const r = useRef<Routine>(structuredClone(first));
+  const r = useRef<{ schedule: Schedule }>({ schedule: draftOf(first).schedule });
   const [name, setName] = useState(first.name);
   const [description, setDescription] = useState(first.description || '');
   const [text, setText] = useState(first.text);
-  const [dirty, setDirty] = useState(false);
+  // as it is saved: Save sends only what differs from it
+  const [saved, setSaved] = useState<RoutineDraft>(() => draftOf(first));
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
   // a draft has no id yet: its first Save makes the routine
   const isNew = !id;
   // The schedule editor tells us when its fields change (the side card shows its summary).
-  const [kind, setKind] = useState(first.schedule?.type || 'none');
+  const [kind, setKind] = useState<string>(r.current.schedule.type);
   const [, scheduleChanged] = useState(0);
+  // (a new number makes the schedule editor again, from a schedule changed elsewhere)
+  const [scheduleVersion, setScheduleVersion] = useState(0);
   // the newest run, from the runs list, for the side card
   const [last, setLast] = useState<RoutineRun | null>(null);
   // One switch controls manual and scheduled runs.
   const [active, setActive] = useState(first.enabled);
+  const draft: RoutineDraft = { name, description, text, schedule: r.current.schedule, enabled: active };
+  // (the switch of a saved routine is saved at once, apart from Save)
+  const edits = changedFields(isNew ? draft : { ...draft, enabled: saved.enabled }, saved);
+  const dirty = Object.keys(edits).length > 0;
+  const settled = useUnsaved(() => dirty);
+  const latest = useRef({ draft, saved });
+  latest.current = { draft, saved };
+  /** It is saved as `now`: what you didn't change since `was` follows it. */
+  const follow = (now: RoutineDraft, was: RoutineDraft = latest.current.saved) => {
+    const mine = latest.current.draft;
+    const next = rebase(mine, was, now);
+    setName(next.name);
+    setDescription(next.description);
+    setText(next.text);
+    setActive(next.enabled);
+    if (JSON.stringify(next.schedule) !== JSON.stringify(mine.schedule)) {
+      r.current.schedule = structuredClone(next.schedule);
+      setKind(next.schedule.type);
+      setScheduleVersion((n) => n + 1);
+    }
+    setSaved(now);
+  };
+  // the Brain or another tab changed it
+  const refresh = () => {
+    if (isNew) return;
+    void rpc.routines.get({ id }).then(
+      (fresh) => follow(draftOf(fresh)),
+      () => {},
+    );
+  };
+  useServerEvents((ev) => ev.type === 'routines' && ev.id === id && !ev.removed && refresh());
+  useReconnect(refresh);
   const canSave = dirty && !saving && !!name.trim() && !!text.trim();
   const missing = first.mentions.filter((m) => m.missing);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -380,19 +430,23 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
     // never an empty routine
     if (!text.trim()) return (toast('Write what the routine should do first', 'warn'), ta.current?.focus(), false);
     if (!name.trim()) return (toast('Give the routine a name', 'warn'), false);
-    if (r.current.schedule?.type === 'daily' && r.current.schedule.times?.some((time) => !time))
+    if (r.current.schedule.type === 'daily' && r.current.schedule.times?.some((time) => !time))
       return (toast('Choose each daily time, or remove empty times', 'warn'), false);
     setSaving(true);
-    const body = { name, description, text, schedule: r.current.schedule, enabled: r.current.enabled };
+    const sent = structuredClone(draft);
     const out = await attempt(
-      () => (isNew ? rpc.routines.create(body) : rpc.routines.change({ ...body, id })),
+      () => (isNew ? rpc.routines.create(sent) : rpc.routines.change({ ...edits, id })),
       isNew ? 'Routine added' : 'Saved',
     );
+    if (out && isNew) {
+      // (what you typed while it was made goes along: the page opens again as the saved routine's)
+      const since = changedFields(latest.current.draft, sent);
+      if (Object.keys(since).length) await attempt(() => rpc.routines.change({ ...since, id: out.id }));
+    }
     setSaving(false);
     if (!out) return false;
-    r.current.mentions = out.mentions;
-    setDirty(false);
-    if (isNew) navigate(`#/routines/${out.id}`);
+    if (isNew) (settled(), navigate(`#/routines/${out.id}`));
+    else follow(draftOf(out), { ...sent, enabled: latest.current.saved.enabled });
     return true;
   };
   const run = async () => {
@@ -403,19 +457,14 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
   };
   const switchActive = (v: boolean) => {
     setActive(v);
-    r.current.enabled = v;
-    if (isNew) setDirty(true);
-    else
-      void attempt(() => rpc.routines.change({ id, enabled: v }), v ? 'Routine on' : 'Routine off').then((ok) => {
-        if (!ok) {
-          r.current.enabled = !v;
-          setActive(!v);
-        }
-      });
+    if (isNew) return;
+    void attempt(() => rpc.routines.change({ id, enabled: v }), v ? 'Routine on' : 'Routine off').then((ok) =>
+      ok ? setSaved((s) => ({ ...s, enabled: v })) : setActive(!v),
+    );
   };
   const del = async () => {
     if (!(await confirmBox(`Delete the routine "${name}"?`, { ok: 'Delete', danger: true }))) return;
-    if (await attempt(() => rpc.routines.remove({ id }), 'Deleted')) navigate('#/routines');
+    if (await attempt(() => rpc.routines.remove({ id }), 'Deleted')) (settled(), navigate('#/routines'));
   };
 
   // who the text mentions
@@ -508,13 +557,13 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
           <FormSection icon="pen-line" title="Details">
             <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
               <Field label="Name">
-                <input value={name} onChange={(e) => (setName(e.target.value), setDirty(true))} />
+                <input value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
               <Field label="Description">
                 <input
                   value={description}
                   placeholder="Optional, shown on the card"
-                  onChange={(e) => (setDescription(e.target.value), setDirty(true))}
+                  onChange={(e) => setDescription(e.target.value)}
                 />
               </Field>
             </div>
@@ -547,7 +596,7 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
               placeholder={
                 'What should be done? Type @ to mention who does it and the skills to use.\n\ne.g. @Researcher find the 3 most interesting AI stories from the last day, with links. Then @Content Team writes one X post about the best one using @Brand voice.'
               }
-              onChange={(e) => (setText(e.target.value), setDirty(true))}
+              onChange={(e) => setText(e.target.value)}
             />
             {/* who the text mentions, read back as chips */}
             <div className="rt-who flex flex-col gap-3 rounded-box border border-line bg-panel-2/40 px-4 py-3.5">
@@ -614,18 +663,14 @@ function EditorForm({ first, teams }: { first: Routine; teams: TeamListing[] }) 
               </div>
               <DomNode
                 make={() =>
-                  scheduleEditor(
-                    r.current,
-                    () => (setDirty(true), setKind(r.current.schedule?.type || 'none'), scheduleChanged((n) => n + 1)),
-                    {
-                      inputLabel: 'Additional instructions for scheduled runs (optional)',
-                      inputHint:
-                        'Added to the main instructions when this routine runs automatically. Not used by Run now.',
-                      showToggle: false,
-                    },
-                  )
+                  scheduleEditor(r.current, () => (setKind(r.current.schedule.type), scheduleChanged((n) => n + 1)), {
+                    inputLabel: 'Additional instructions for scheduled runs (optional)',
+                    inputHint:
+                      'Added to the main instructions when this routine runs automatically. Not used by Run now.',
+                    showToggle: false,
+                  })
                 }
-                deps={[id]}
+                deps={[id, scheduleVersion]}
               />
               {kind !== 'none' ? <p className="hint m-0">Runs while the dashboard is open.</p> : null}
             </div>
@@ -716,6 +761,7 @@ function Runs({ id, onLatest }: { id: string; onLatest?: (run: RoutineRun | null
   useEffect(() => (load(), () => clearTimeout(timer.current)), [load]);
   useEffect(() => onLatest?.(runs?.[0] ?? null), [runs, onLatest]);
   useServerEvents((ev) => ev.type === 'routine-run' && (ev as { routineId?: string }).routineId === id && load());
+  useReconnect(load);
   if (!runs) return null;
   if (!runs.length)
     return (
@@ -850,6 +896,8 @@ export const { render, unmount } = reactPage((p) =>
       <RoutineEditor id={p[0]} />
     </ProjectScoped>
   ) : (
-    <RoutinesList />
+    <ProjectScoped>
+      <RoutinesList />
+    </ProjectScoped>
   ),
 );

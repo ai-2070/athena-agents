@@ -46,6 +46,7 @@ import { autosizeTextareas } from './autosize.ts';
 import { followDesktopLinks } from './desktoplinks.ts';
 import { navLimits, panelSwitch, sidebarPanel } from './navlimits.tsx';
 import { gatewayStatusLinks } from './gateway-status.ts';
+import { watchPages } from './unsaved.ts';
 
 applySavedLook();
 autosizeTextareas();
@@ -520,7 +521,7 @@ onEvent((ev) => {
   current?.view?.onEvent?.(ev);
 });
 
-window.addEventListener('hashchange', route);
+watchPages(() => void route());
 // files dropped where nothing takes them must not open in the tab (from the start, not once the state loads)
 guardPageDrops();
 // the desktop app: links that leave the page open in the default browser

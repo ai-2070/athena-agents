@@ -410,7 +410,7 @@ function SettingsPage() {
   const go = (t: TabId, { sub, find }: { sub?: string; find?: string } = {}) => {
     lastTab = t;
     // the tab reads ?sub= when it draws (Connections: Accounts or Outbox)
-    history.replaceState(null, '', `#/settings?tab=${t}${sub ? `&sub=${sub}` : ''}`);
+    history.replaceState(history.state, '', `#/settings?tab=${t}${sub ? `&sub=${sub}` : ''}`);
     if (t === tab) {
       // (a hit in a part of the open tab, which may show another part now: drawn again on it, then found)
       if (sub) {

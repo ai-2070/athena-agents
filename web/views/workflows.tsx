@@ -7,9 +7,11 @@ import { attempt, navigate, confirmBox, promptBox, ago, lightbox } from '../core
 import { rpc } from '../client/rpc.ts';
 import { scheduleEditor, scheduleText } from '../schedule.tsx';
 import { Field, Switch } from '../ui/controls.tsx';
-import { DomNode, Icon, ProjectScoped, reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
+import { DomNode, Icon, ProjectScoped, reactPage, useAppState, useReconnect, useServerEvents } from '../ui/react.tsx';
 import { Dot, Pill } from '../ui/marks.tsx';
 import { SelectControl } from '../ui/select.tsx';
+import { changedFields } from '../draft.ts';
+import { useUnsaved } from '../unsaved.ts';
 import type { AppState, Schedule, Team, TeamStep } from '../../shared/types.ts';
 
 /** One entry of GET /api/tools → tools. */
@@ -107,13 +109,16 @@ function Status({ st }: { st: string }) {
 function WorkflowsList() {
   const d = useAppState();
   const [data, setData] = useState<{ list: Workflow[]; templates: WorkflowTemplate[] } | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
   useEffect(() => {
     let live = true;
     void Promise.all([rpc.workflows.list(), rpc.workflows.templates.list()]).then(
       ([list, templates]) => live && setData({ list, templates }),
+      (e: unknown) => live && setFailed(e),
     );
     return () => void (live = false);
   }, []);
+  if (failed) return <p className="text-red">{`Couldn’t load the workflows: ${(failed as Error).message}`}</p>;
   if (!data || !d) return null;
   const create = async () => {
     const name = await promptBox('Name the workflow', { value: 'New workflow' });
@@ -205,23 +210,40 @@ function WorkflowEditor({ id }: { id: string }) {
   return <EditorForm first={loaded.wf} tools={loaded.tools} d={d} />;
 }
 
+/** What the editor changes, as the saved workflow has it. */
+const draftOf = (wf: Workflow) => ({
+  name: wf.name,
+  description: wf.description || '',
+  steps: structuredClone(wf.steps),
+  schedule: structuredClone<Schedule>(wf.schedule || { type: 'none' }),
+  enabled: wf.enabled,
+});
+
 function EditorForm({ first, tools, d }: { first: Workflow; tools: ToolInfo[]; d: AppState }) {
   const id = first.id;
   // the schedule editor (plain DOM) changes schedule and enabled on this object directly
-  const sched = useRef<Workflow>(structuredClone(first));
+  const sched = useRef<{ schedule: Schedule; enabled?: boolean }>(draftOf(first));
   const [name, setName] = useState(first.name);
   const [description, setDescription] = useState(first.description || '');
   const [steps, setSteps] = useState<WorkflowStep[]>(() => structuredClone(first.steps));
-  const [dirty, setDirty] = useState(false);
+  // as it is saved: Save sends only what differs from it
+  const [saved, setSaved] = useState(() => draftOf(first));
+  const [, scheduleChanged] = useState(0);
   const [input, setInput] = useState('');
   const [runsVersion, setRunsVersion] = useState(0);
-  const change = (next: WorkflowStep[]) => (setSteps(next), setDirty(true));
+  const change = (next: WorkflowStep[]) => setSteps(next);
   const setStep = (i: number, patch: Partial<WorkflowStep>) =>
     change(steps.map((s, j) => (j === i ? { ...s, ...patch } : s)));
 
+  const { schedule, enabled } = sched.current;
+  const edits = changedFields({ name, description, steps, schedule, enabled }, saved);
+  const dirty = Object.keys(edits).length > 0;
+  const settled = useUnsaved(() => dirty);
   const save = async () => {
-    const r = await attempt(() => rpc.workflows.change({ ...sched.current, name, description, steps, id }), 'Saved');
-    if (r) setDirty(false);
+    const sent = structuredClone(edits);
+    const r = await attempt(() => rpc.workflows.change({ ...sent, id }), 'Saved');
+    // (what you typed while it saved is still an edit)
+    if (r) setSaved((s) => ({ ...s, ...sent }));
     return r;
   };
   const run = async () => {
@@ -230,7 +252,8 @@ function EditorForm({ first, tools, d }: { first: Workflow; tools: ToolInfo[]; d
   };
   const del = async () => {
     if (!(await confirmBox(`Delete workflow "${name}"?`, { ok: 'Delete', danger: true }))) return;
-    await attempt(() => rpc.workflows.remove({ id }));
+    if (!(await attempt(() => rpc.workflows.remove({ id }), 'Deleted'))) return;
+    settled();
     navigate('#/workflows');
   };
 
@@ -251,10 +274,10 @@ function EditorForm({ first, tools, d }: { first: Workflow; tools: ToolInfo[]; d
           <Plate className="panel">
             <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
               <Field label="Name">
-                <input value={name} onChange={(e) => (setName(e.target.value), setDirty(true))} />
+                <input value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
               <Field label="Description">
-                <input value={description} onChange={(e) => (setDescription(e.target.value), setDirty(true))} />
+                <input value={description} onChange={(e) => setDescription(e.target.value)} />
               </Field>
             </div>
           </Plate>
@@ -356,7 +379,7 @@ function EditorForm({ first, tools, d }: { first: Workflow; tools: ToolInfo[]; d
             <div className="panel-head">
               <h2>Schedule</h2>
             </div>
-            <DomNode make={() => scheduleEditor(sched.current, () => setDirty(true))} deps={[id]} />
+            <DomNode make={() => scheduleEditor(sched.current, () => scheduleChanged((n) => n + 1))} deps={[id]} />
           </Plate>
           <Plate className="panel">
             <div className="panel-head">
@@ -509,6 +532,7 @@ function Runs({ id, version }: { id: string; version: number }) {
   }, [id]);
   useEffect(() => (load(), () => clearTimeout(timer.current)), [load, version]);
   useServerEvents((ev) => ev.type === 'workflow-run' && load());
+  useReconnect(load);
   if (!runs) return null;
   if (!runs.length) return <p className="empty py-6">No runs yet.</p>;
   return (
@@ -578,6 +602,8 @@ export const { render, unmount } = reactPage((p) =>
       <WorkflowEditor id={p[0]} />
     </ProjectScoped>
   ) : (
-    <WorkflowsList />
+    <ProjectScoped>
+      <WorkflowsList />
+    </ProjectScoped>
   ),
 );

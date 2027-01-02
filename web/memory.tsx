@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createAppRoot } from './ui/root.tsx';
-import { attempt, ago, onEvent, onState, state, confirmBox } from './core.ts';
+import { attempt, ago, onEvent, onState, state } from './core.ts';
 import { projectAt } from './client/connection.ts';
 import { rpcAt } from './client/rpc.ts';
 import { domButton } from './ui/dom.ts';
@@ -13,6 +13,7 @@ import { Button } from './ui/button.tsx';
 import { icon } from './icons.ts';
 import { historyButton } from './history.tsx';
 import { openModal } from './ui/overlays.tsx';
+import { askToDrop } from './unsaved.ts';
 import { Icon } from './ui/react.tsx';
 import type { MemoryInfo } from '../shared/types.ts';
 
@@ -261,20 +262,12 @@ export function openMemory(
   { projectId }: { projectId?: string } = {},
 ): void {
   const ed = memoryEditor(owner, { rows: 18, projectId });
-  const close = async (shut: () => void) => {
-    if (
-      ed.dirty() &&
-      !(await confirmBox('Close without saving your changes to MEMORY.md?', { ok: 'Close', danger: true }))
-    )
-      return;
-    shut();
-  };
   const m = openModal(
     <span className="flex items-center gap-2">
       <Icon name="file-text" size={16} />
       {` ${name} · MEMORY.md`}
     </span>,
-    (shut) => (
+    () => (
       <>
         <div
           className="modal-body"
@@ -283,12 +276,13 @@ export function openMemory(
           }}
         />
         <div className="modal-foot">
-          <Button variant="ghost" onClick={() => void close(shut)}>
+          <Button variant="ghost" onClick={() => m.leave()}>
             Close
           </Button>
         </div>
       </>
     ),
+    { mayClose: () => !ed.dirty() || askToDrop('Close without saving your changes to MEMORY.md?', 'Close') },
   );
   m.el.classList.add('[&_.modal]:w-[min(760px,100%)]');
   setTimeout(() => ed.el.querySelector('textarea')?.focus(), 30);

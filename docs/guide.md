@@ -80,7 +80,7 @@ The Station's usage readout shows available Venice balances separately from Clau
 
    > Build a small team to review this project's docs. Have one agent find confusing setup steps and another suggest clearer wording. Do not change files yet.
 
-3. **Review the agents and their access.** Check their models, instructions, tools and work folders. In an agent's editor, choose an emoji for its icon or type your own, or click **Picture or GIF…** to use a picture instead (PNG, JPG, WebP or GIF up to 5 MB; an animated GIF moves, though a desk monitor on the Station shows its first frame). The emoji stays for places that only show text, and **Back to the emoji** takes the picture away. Picking an emoji for an agent that has a picture goes back to the emoji when you save; until then **Keep the picture** changes your mind. A picture stays as it is when you put back an earlier version from History, and a deleted agent brought back gets its picture back. You can also add a ready-made agent from the **Agent library** instead of asking the Brain to build one. Each comes with its instructions, tools and skills, and is told that its role is where it's strongest, not a limit: it takes on nearby work it can do well and asks for a tool it doesn't have (see **Agents ask for tools**).
+3. **Review the agents and their access.** Check their models, instructions, tools and work folders. In an agent's editor, choose an emoji for its icon or type your own, or click **Picture or GIF…** to use a picture instead (PNG, JPG, WebP or GIF up to 5 MB; an animated GIF moves, though a desk monitor on the Station shows its first frame). The emoji stays for places that only show text, and **Back to the emoji** takes the picture away. Picking an emoji for an agent that has a picture goes back to the emoji when you save; until then **Keep the picture** changes your mind. A picture stays as it is when you put back an earlier version from History, and a deleted agent brought back gets its picture back. You can also add a ready-made agent from the **Agent library** instead of asking the Brain to build one. Each comes with its instructions, tools and skills, and is told that its role is where it's strongest, not a limit: it takes on nearby work it can do well and asks for a tool it doesn't have (see **Agents ask for tools**). **Save** saves what you changed, and leaves alone what was changed elsewhere meanwhile. Leaving an agent's editor, a routine or an automation with changes not saved yet asks first.
 4. **Follow the work.** Click a team or agent on the Station to open its panel and chat. Team chats show the conversation and handoffs; individual chats let you work with one agent directly.
 5. **Handle anything waiting on you.** Check **Needs you** for permissions and **Outbox** for agents' questions and outgoing drafts. Results that agents save as artifacts appear in **Artifacts**; files they create stay in their work folders.
 
@@ -266,7 +266,7 @@ Every agent, and the Brain, keeps a **MEMORY.md** for each project: short notes 
 
 - **Agents add to it as they learn**, with the memory tools every agent has. With **Ask first** autonomy you approve each change.
 - **The Brain keeps its own** and can add a note to an agent's memory when you ask it to ("Tell the Writer to remember we use British spelling"). It never rewrites an agent's memory, and the self-improvement review can't change any memory.
-- **Read and change it yourself.** Open an agent's editor or its chat page and use **MEMORY.md**. For the Brain, use the page icon at the top of the Brain chat, or **Settings → The Brain's model**. **History** shows earlier versions, who changed them and can restore one.
+- **Read and change it yourself.** Open an agent's editor or its chat page and use **MEMORY.md**. For the Brain, use the page icon at the top of the Brain chat, or **Settings → The Brain's model**. **History** shows earlier versions, who changed them and can restore one. Closing the window with changes not saved yet asks first.
 
 A chat's **Clear memory** button is different: it starts that chat fresh and leaves MEMORY.md alone (pressed while the agent answers, the answer it is writing is forgotten too). Don't keep keys or passwords in a memory.
 
@@ -349,7 +349,7 @@ A routine runs by hand, at a set time or on a webhook. An **automation** also st
 
 **Ask the Brain.** "When a task gets blocked, have the Researcher look into it." The Brain writes the automation and leaves it off. It can switch one on only after testing the steps as they are, and says so in its answer and in the activity log. If it changes the steps of one that is on, that one goes off until it is tested again. In Telegram, Slack and Discord, and in a task's own conversation, the Brain can't reach automations.
 
-**History** (under **Settings**) brings back earlier versions. The switch isn't part of them.
+**History** (under **Settings**) brings back earlier versions, in place of changes you hadn't saved. The switch isn't part of them.
 
 ## Webhooks: let other services start a routine or an automation
 
