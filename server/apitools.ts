@@ -23,6 +23,35 @@ export function mcpToolName(server: string, tool: string, taken: { has(name: str
   return name;
 }
 
+/** How long an agent's turn waits for a server's tools, and for one that had none to give a moment ago. Eve gives the
+ *  whole list 30 seconds. (Tests make them short.) */
+export const TOOL_WAIT = { first: 12_000, again: 500, remember: 60_000 };
+// servers that were too slow or failed, and when: one shouldn't hold up every step of every agent
+const troubled = new Map<string, { at: number; config: string }>();
+
+/** A server's tools, or an error when they don't come soon. It goes on starting meanwhile, so a slow one (npx getting
+ *  its package) is there for a later step. */
+async function toolsSoon(server: string, config: string): Promise<Awaited<ReturnType<typeof mcp.listTools>>> {
+  const was = troubled.get(server);
+  // (one whose settings changed since starts over)
+  const known = !!was && was.config === config && Date.now() - was.at < TOOL_WAIT.remember;
+  const ms = known ? TOOL_WAIT.again : TOOL_WAIT.first;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('it is taking long to answer')), ms);
+  });
+  try {
+    const tools = await Promise.race([mcp.listTools(server), late]);
+    troubled.delete(server);
+    return tools;
+  } catch (e) {
+    if (!known) troubled.set(server, { at: Date.now(), config });
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function gatherTools(
   agent: Agent,
   onEvent: (ev: RunEvent) => void,
@@ -36,12 +65,16 @@ export async function gatherTools(
     defs.map((d): [string, ToolRoute] => [d.function.name, { kind: 'builtin', name: d.function.name }]),
   );
   const servers = mcp.listServers();
-  // (a server you turned off isn't started or offered)
-  for (const server of (agent.mcpServers || []).filter((n) => mcp.isEnabled(n, servers))) {
+  // (a server you turned off isn't started or offered; the others are asked at once, and keep their order)
+  const asked = (agent.mcpServers || [])
+    .filter((n) => mcp.isEnabled(n, servers))
+    .map((server) => ({ server, listed: toolsSoon(server, JSON.stringify(servers[server])) }));
+  await Promise.allSettled(asked.map((a) => a.listed));
+  for (const { server, listed } of asked) {
     // a copy of a service (one account of several) is named by its label: "[OOMOL: Work] Send an email"
     const shown = mcp.accountOf(server, servers) || server;
     try {
-      const tools = await mcp.listTools(server);
+      const tools = await listed;
       for (const t of tools) {
         const name = mcpToolName(server, t.name, route);
         route.set(name, { kind: 'mcp', server, name: t.name, risk: mcp.mcpToolRisk(t) });

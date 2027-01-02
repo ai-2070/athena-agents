@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import type { ChildProcess } from 'node:child_process';
 import type { Stream } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -10,7 +11,19 @@ import { SSEClientTransport, SseError } from '@modelcontextprotocol/sdk/client/s
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { ErrorCode, McpError, ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
-import { HOME, IS_WIN, BRIDGE_SCRIPT, PORT, dataPath, readJSON, writeJSON, which, exists } from './util.ts';
+import {
+  HOME,
+  IS_WIN,
+  BRIDGE_SCRIPT,
+  PORT,
+  dataPath,
+  readJSON,
+  writeJSON,
+  which,
+  exists,
+  killTreeOf,
+  shimTarget,
+} from './util.ts';
 import { activeProject, emit, log, internalToken, agents, workflows, listProjects, withProject } from './store.ts';
 import type {
   BrainToolGrant,
@@ -44,7 +57,7 @@ export interface McpToolResult {
 /** How Claude Code is told to start one MCP server (--mcp-config). */
 export type ClaudeMcpServer =
   | { command: string; args: string[]; env: Record<string, string> }
-  | { type: 'http'; url: string; headers: Record<string, string> };
+  | { type: 'http' | 'sse'; url: string; headers: Record<string, string> };
 
 /** A server entry in someone else's config (~/.claude.json, Claude Desktop): anything goes. */
 interface ForeignServer {
@@ -1114,7 +1127,7 @@ export function saveServer(name: string, input: McpServerInput): McpServerConfig
   const useFor = cleanUseFor(String(cfg.useFor ?? ''));
   const kind = resolveKind(cfg.kind, servers);
   const next: McpServerConfig = {
-    type: cfg.type || (cfg.url ? 'http' : 'stdio'),
+    type: cfg.type === 'sse' ? 'http' : cfg.type || (cfg.url ? 'http' : 'stdio'),
     command: cfg.command || '',
     args: Array.isArray(cfg.args)
       ? cfg.args
@@ -1124,6 +1137,9 @@ export function saveServer(name: string, input: McpServerInput): McpServerConfig
     env: cfg.env || {},
     url: cfg.url || '',
     headers: cfg.headers || {},
+    ...(cfg.url && (cfg.type === 'sse' || cfg.sse || (servers[clean]?.sse && servers[clean].url === cfg.url))
+      ? { sse: true }
+      : {}),
     description: cfg.description || '',
     enabled: cfg.enabled !== false,
     ...(label ? { label } : {}),
@@ -1504,15 +1520,52 @@ export function renameServer(from: string, to: string, cfg?: McpServerInput): st
   return clean;
 }
 
-// Windows can't spawn npx/uvx .cmd shims directly; resolve or wrap them.
+// Windows can't spawn npx/uvx .cmd shims directly. One that npm made only starts node with a script: that is started
+// itself, so its arguments arrive as they are. Any other goes through cmd.exe, which would run part of an argument as
+// a command of its own ("…?a=1&b=2"): one that could be read so is refused.
 export function resolveCommand(command: string, args: string[]): { command: string; args: string[] } {
   if (!IS_WIN) return { command, args };
   const found = which(command);
   if (found && /\.exe$/i.test(found)) return { command: found, args };
+  const direct = found && shimTarget(found);
+  if (direct) return { command: direct.command, args: [...direct.args, ...args] };
+  // (an argument with a space is sent in quotes, where only these still mean something)
+  const bad = [command, ...args].find((a) => (/\s/.test(a) ? /["%\r\n]/ : /["%&|<>^\r\n]/).test(a));
+  if (bad !== undefined)
+    throw new Error(
+      `"${command}" is a .cmd or .bat file, and "${bad.slice(0, 80)}" has characters that can't be passed to one safely. Give the program it starts as the command instead.`,
+    );
   return { command: process.env.ComSpec || 'cmd.exe', args: ['/c', command, ...args] };
 }
 
+/** How a local server is started, for an agent's own config. null (and a line in the log) when it can't be: the agent
+ *  runs without it. */
+export function startable(name: string, cfg: McpServerConfig): { command: string; args: string[] } | null {
+  try {
+    return resolveCommand(cfg.command, cfg.args || []);
+  } catch (e) {
+    log('error', `MCP server "${name}" was left out: ${errText(e)}`);
+    return null;
+  }
+}
+
 // ---------- live connections ----------
+/** A local server's process. On Windows the one we start is often a wrapper (cmd.exe, npx) that the server runs under,
+ *  and ending a wrapper leaves the server going: whatever is still there shortly after its input closed is ended whole. */
+class LocalServer extends StdioClientTransport {
+  override async close(): Promise<void> {
+    // (the SDK keeps its process to itself. Its own close ends only the wrapper, and then the rest can't be found)
+    const child = (this as unknown as { _process?: ChildProcess })._process;
+    if (IS_WIN && child?.pid && child.exitCode === null) {
+      const closed = new Promise<void>((r) => child.once('close', () => r()));
+      child.stdin?.end();
+      await Promise.race([closed, wait(2000)]);
+      if (child.exitCode === null) await killTreeOf(child.pid);
+    }
+    await super.close();
+  }
+}
+
 const clients = new Map<string, Promise<Client>>();
 // Only the connection that closed: an old one closing after a settings change must not drop the new one
 // (the next call would start yet another server and leave this one running).
@@ -1597,7 +1650,7 @@ async function connect(name: string, { test = false } = {}): Promise<Client> {
     const client = new Client({ name: 'athena-agents', version: '1.6.0' });
     if (cfg.type === 'stdio') {
       const { command, args } = resolveCommand(cfg.command, cfg.args || []);
-      const transport = new StdioClientTransport({
+      const transport = new LocalServer({
         command,
         args,
         env: { ...process.env, ...(cfg.env || {}) } as Record<string, string>,
@@ -1635,9 +1688,11 @@ async function connect(name: string, { test = false } = {}): Promise<Client> {
           );
         }
         c2.onclose = () => dropClient(name, job);
+        noteSse(name, cfg, true);
         return c2;
       }
     }
+    if (cfg.type !== 'stdio') noteSse(name, cfg, false);
     // A server that crashed is started fresh next time.
     client.onclose = () => dropClient(name, job);
     return client;
@@ -1654,6 +1709,31 @@ async function connect(name: string, { test = false } = {}): Promise<Client> {
     if (clients.get(name) === job) clients.delete(name);
     throw new Error(withOutput(name, `Couldn't start MCP server "${name}": ${errText(e)}`));
   }
+}
+
+/** Keeps which way a link's server speaks: Claude Code has to be told, and only tries that one. */
+function noteSse(name: string, asked: McpServerConfig, sse: boolean): void {
+  const servers = listServers();
+  const cfg = servers[name];
+  if (!cfg || cfg.url !== asked.url || !!cfg.sse === sse) return;
+  const { sse: _was, ...rest } = cfg;
+  servers[name] = { ...rest, ...(sse ? { sse } : {}) };
+  saveAll(servers);
+}
+
+/** A link's server that no longer knows our session (it was restarted): nothing was done with the request. */
+function sessionEnded(client: Client, e: unknown): boolean {
+  const { transport } = client;
+  if (!(transport instanceof StreamableHTTPClientTransport) || !transport.sessionId) return false;
+  return e instanceof StreamableHTTPError && (e.code === 404 || (e.code === 400 && /session/i.test(e.message)));
+}
+
+/** Lets a connection that is no use any more go, unless another took its place already. */
+async function letGo(name: string, client: Client): Promise<void> {
+  const job = clients.get(name);
+  if (job && (await job.catch(() => null)) === client) dropClient(name, job);
+  forgetTools(name, client);
+  void client.close().catch(() => {});
 }
 
 export async function disconnect(name: string) {
@@ -1715,7 +1795,7 @@ function forgetTools(name: string, client?: Client): void {
 }
 
 /** The server's tools. test (the Test button) always asks the server again. */
-export async function listTools(name: string, { test = false } = {}): Promise<McpTool[]> {
+export async function listTools(name: string, { test = false, again = false } = {}): Promise<McpTool[]> {
   const client = await connect(name, { test });
   const kept = toolLists.get(name);
   if (!test && kept && kept.client === client && Date.now() - kept.at < TOOL_LIST_MS) return kept.tools;
@@ -1740,7 +1820,11 @@ export async function listTools(name: string, { test = false } = {}): Promise<Mc
       seen.add(cursor);
     }
     return all;
-  })().catch((e: unknown) => {
+  })().catch(async (e: unknown) => {
+    if (!again && sessionEnded(client, e)) {
+      await letGo(name, client);
+      return listTools(name, { test, again: true });
+    }
     throw requestError(name, `${name} listing its tools`, e);
   });
   const entry = { client, at: Date.now(), tools };
@@ -1769,22 +1853,33 @@ export async function callTool(
 ): Promise<McpToolResult> {
   const stopped = () => new CallRefused('Stopped before the tool ran.');
   if (signal?.aborted) throw stopped();
-  const client = await untilStopped(connect(server), signal, stopped).catch((e: unknown) => {
-    throw new CallRefused(errText(e));
-  });
-  // (stopped while it connected: the call is never sent)
-  if (signal?.aborted) throw stopped();
-  let r: CallToolResult;
-  try {
-    // The SDK's return type also covers the old { toolResult } shape; servers today send CallToolResult.
-    r = (await client.callTool({ name: tool, arguments: args || {} }, undefined, {
+  const open = async () => {
+    const client = await untilStopped(connect(server), signal, stopped).catch((e: unknown) => {
+      throw new CallRefused(errText(e));
+    });
+    // (stopped while it connected: the call is never sent)
+    if (signal?.aborted) throw stopped();
+    return client;
+  };
+  const send = (to: Client) =>
+    to.callTool({ name: tool, arguments: args || {} }, undefined, {
       timeout: TIMEOUTS.call,
       maxTotalTimeout: TIMEOUTS.callMax,
       resetTimeoutOnProgress: true,
       onprogress: () => {},
       ...(signal ? { signal } : {}),
+    });
+  const client = await open();
+  let r: CallToolResult;
+  try {
+    // The SDK's return type also covers the old { toolResult } shape; servers today send CallToolResult.
+    r = (await send(client).catch(async (e: unknown) => {
+      if (!sessionEnded(client, e)) throw e;
+      await letGo(server, client);
+      return send(await open());
     })) as CallToolResult;
   } catch (e) {
+    if (e instanceof CallRefused) throw e;
     const error = requestError(server, `${server}.${tool}`, e);
     throw outcomeKnown(e) ? new CallRefused(error.message) : error;
   }
@@ -1816,7 +1911,10 @@ function untilStopped<T>(p: Promise<T>, signal: AbortSignal | undefined, err: ()
 }
 
 export async function testServer(name: string): Promise<{ name: string; description: string }[]> {
-  const tools = await listTools(name, { test: true });
+  const tools = await listTools(name, { test: true }).finally(() => {
+    // (one that is turned off was only started for this)
+    if (!isEnabled(name)) void disconnect(name);
+  });
   return tools.map((t) => ({ name: t.name, description: (t.description || '').slice(0, 300) }));
 }
 
@@ -1853,6 +1951,7 @@ function readImportable(): ImportableServer[] {
         env: cfg.env || {},
         url: cfg.url,
         headers: cfg.headers || {},
+        ...(cfg.type === 'sse' ? { sse: true } : {}),
       });
     }
   };
@@ -1894,9 +1993,14 @@ export function claudeMcpConfig(
     const cfg = all[n];
     if (!cfg || cfg.enabled === false) continue;
     if (cfg.type === 'stdio') {
-      const { command, args } = resolveCommand(cfg.command, cfg.args || []);
-      mcpServers[n] = { command, args, env: cfg.env || {} };
-    } else mcpServers[n] = { type: 'http', url: cfg.url, headers: cfg.headers || {} };
+      const start = startable(n, cfg);
+      if (start) mcpServers[n] = { ...start, env: cfg.env || {} };
+    } else
+      mcpServers[n] = {
+        type: cfg.sse || cfg.type === 'sse' ? 'sse' : 'http',
+        url: cfg.url,
+        headers: cfg.headers || {},
+      };
   }
   return { mcpServers };
 }

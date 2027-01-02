@@ -3121,6 +3121,8 @@ export interface McpServerConfig {
   env: Record<string, string>;
   url: string;
   headers: Record<string, string>;
+  /** A link that only speaks the older way (SSE), as its config said or connecting found out. */
+  sse?: boolean;
   description: string;
   enabled: boolean;
   /** This copy's own name ("Work", "Client A"), for a service added more than once (several accounts). */
@@ -3140,6 +3142,7 @@ export interface McpServerInput {
   env?: Record<string, string>;
   url?: string;
   headers?: Record<string, string>;
+  sse?: boolean;
   description?: string;
   enabled?: boolean;
   label?: string;
@@ -3169,6 +3172,7 @@ export interface ImportableServer {
   env: Record<string, string>;
   url?: string;
   headers: Record<string, string>;
+  sse?: boolean;
 }
 
 export interface BridgeServerConfig {

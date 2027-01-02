@@ -10,7 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { which, spawnCommand, run as runCmd, BRIDGE_SCRIPT, dataPath, ensureDir } from '../util.ts';
 import { agents, log, rememberAlwaysAllow } from '../store.ts';
-import { listServers, resolveCommand } from '../mcp.ts';
+import { listServers, startable } from '../mcp.ts';
 import { toolDefs, workspaceOf } from '../tools.ts';
 import { knowledgeRoots } from '../knowledge.ts';
 import { safeUploadsRoot, withAttachments } from '../uploads.ts';
@@ -149,7 +149,9 @@ export function mcpServers(agent: Agent, runId = ''): Record<string, McpEntry> {
     if (out[key]) continue;
     if (cfg.type === 'stdio') {
       // (on Windows, npx and uvx are .cmd files it can't start directly)
-      const { command, args } = resolveCommand(cfg.command, cfg.args || []);
+      const start = startable(name, cfg);
+      if (!start) continue;
+      const { command, args } = start;
       out[key] = {
         type: 'local',
         command: [command, ...args],

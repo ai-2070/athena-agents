@@ -7,10 +7,16 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as mcp from '../../server/mcp.ts';
+import { gatherTools, TOOL_WAIT } from '../../server/apitools.ts';
+import { newAgent } from '../../server/library.ts';
+import { until } from './wait.ts';
 
 // A tiny stdio MCP server: "crash" prints and quits, "progress" reports progress while it works, "quiet" doesn't.
 const FAKE = `
 const mode = process.argv[2];
+if (process.env.PID_FILE) require('fs').writeFileSync(process.env.PID_FILE, String(process.pid));
+// (one that goes on when its input closes)
+if (process.env.STAYS) setInterval(() => {}, 1000);
 if (process.env.COUNT_FILE) require('fs').appendFileSync(process.env.COUNT_FILE, 'x');
 if (mode === 'slowcrash') setTimeout(() => process.exit(1), 400);
 if (mode === 'crash') {
@@ -144,6 +150,183 @@ describe('a call that fails', () => {
       expect(e, name).toBeInstanceOf(Error);
       expect(e, name).not.toBeInstanceOf(mcp.CallRefused);
     }
+  });
+});
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const pidIn = async (file: string) => {
+  await until(() => fs.existsSync(file) && !!fs.readFileSync(file, 'utf8'));
+  return Number(fs.readFileSync(file, 'utf8'));
+};
+
+describe("a local server's process", () => {
+  it('ends with its connection, also under a wrapper', async () => {
+    const pidFile = path.join(dir, 'wrapped.pid');
+    let command = process.execPath;
+    let args = [script, 'paged'];
+    if (process.platform === 'win32') {
+      command = path.join(dir, 'wrapped.cmd');
+      args = [];
+      fs.writeFileSync(command, `@echo off\r\n"${process.execPath}" "${script}" paged\r\n`);
+    }
+    mcp.saveServer('wrapped', { type: 'stdio', command, args, env: { PID_FILE: pidFile, STAYS: '1' } });
+    await mcp.listTools('wrapped');
+    const pid = await pidIn(pidFile);
+    expect(alive(pid)).toBe(true);
+    await mcp.disconnect('wrapped');
+    await until(() => !alive(pid));
+    expect(alive(pid)).toBe(false);
+  }, 20_000);
+
+  it('ends after the test of a server that is turned off', async () => {
+    const pidFile = path.join(dir, 'off.pid');
+    mcp.saveServer('off', {
+      type: 'stdio',
+      command: process.execPath,
+      args: [script, 'paged'],
+      env: { PID_FILE: pidFile },
+      enabled: false,
+    });
+    expect((await mcp.testServer('off')).map((t) => t.name)).toEqual(['first', 'second']);
+    const pid = await pidIn(pidFile);
+    await until(() => !alive(pid));
+    expect(alive(pid)).toBe(false);
+  }, 20_000);
+});
+
+describe('starting a .cmd on Windows', () => {
+  if (process.platform !== 'win32') return;
+  it("starts an npm shim's script itself, and refuses what cmd.exe would run", () => {
+    fs.writeFileSync(path.join(dir, 'cli.js'), '');
+    const shim = path.join(dir, 'tool.cmd');
+    fs.writeFileSync(shim, '@ECHO off\r\n"%_prog%"  "%dp0%\\cli.js" %*\r\n');
+    const args = ['-y', 'x', 'https://x.example/mcp?core=true&all=1', 'a "b"'];
+    const direct = mcp.resolveCommand(shim, args);
+    expect(direct.command).toMatch(/node\.exe$/i);
+    expect(direct.args).toEqual([path.join(dir, 'cli.js'), ...args]);
+    // the npx that comes with Node
+    fs.writeFileSync(shim, 'SET "NPX_CLI_JS=%~dp0\\cli.js"\r\n"%NODE_EXE%" "%NPX_CLI_JS%" %*\r\n');
+    expect(mcp.resolveCommand(shim, ['&']).args).toEqual([path.join(dir, 'cli.js'), '&']);
+    // node with options of its own isn't only its script; and any other .cmd goes through cmd.exe
+    for (const text of ['"%_prog%" --import tsx "%dp0%\\cli.js" %*\r\n', '@echo off\r\necho %*\r\n']) {
+      fs.writeFileSync(shim, text);
+      expect(mcp.resolveCommand(shim, ['-y', 'a & b']).args).toEqual(['/c', shim, '-y', 'a & b']);
+      for (const bad of ['x&calc', 'a|b', '"', 'a "b', '%PATH%', 'a %PATH%', 'a\nb', '>x'])
+        expect(() => mcp.resolveCommand(shim, [bad]), bad).toThrow(/can't be passed to one safely/);
+    }
+    // an agent runs without the one that can't start
+    mcp.saveServer('odd', { type: 'stdio', command: shim, args: ['x&calc'] });
+    expect(Object.keys(mcp.claudeMcpConfig('a1', ['odd']).mcpServers)).toEqual(['dashboard']);
+  });
+});
+
+describe("an agent's tools", () => {
+  it('come without those of a server that is slow, and wait for it only once', async () => {
+    const was = { ...TOOL_WAIT };
+    Object.assign(TOOL_WAIT, { first: 250, again: 20 });
+    try {
+      local('slowstart', 'slowcrash');
+      local('fine', 'paged');
+      await mcp.listTools('fine');
+      const agent = newAgent({ name: 'Api', engine: 'eve', toolGroups: [], mcpServers: ['slowstart', 'fine'] });
+      const told: string[] = [];
+      const names = async () =>
+        (await gatherTools(agent, (ev) => ev.kind === 'status' && told.push(ev.text))).defs.map((d) => d.function.name);
+      expect(await names()).toEqual(expect.arrayContaining(['fine__first', 'fine__second']));
+      expect(told.join()).toContain('slowstart unavailable');
+      // (given the longer wait again, it would have said how it failed)
+      TOOL_WAIT.first = 30_000;
+      told.length = 0;
+      await names();
+      expect(told.join()).toContain('taking long');
+    } finally {
+      Object.assign(TOOL_WAIT, was);
+    }
+  });
+});
+
+describe('a server at a link that forgets or speaks the older way', () => {
+  let server: http.Server;
+  let base = '';
+  let session = 0;
+  const calls: string[] = [];
+  let events: http.ServerResponse | null = null;
+  const answer = (m: { id?: number; method: string; params?: { protocolVersion?: string } }) =>
+    m.method === 'initialize'
+      ? {
+          protocolVersion: m.params?.protocolVersion,
+          capabilities: { tools: {} },
+          serverInfo: { name: 'fake', version: '1' },
+        }
+      : m.method === 'tools/list'
+        ? { tools: [{ name: 'hello', inputSchema: { type: 'object' } }] }
+        : { content: [{ type: 'text', text: 'hi' }] };
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (d) => (body += d));
+      req.on('end', () => {
+        if (req.url === '/sse' && req.method === 'GET') {
+          events = res.writeHead(200, { 'content-type': 'text/event-stream' });
+          return void res.write('event: endpoint\ndata: /say\n\n');
+        }
+        if (req.method !== 'POST' || req.url === '/sse') return void res.writeHead(405).end();
+        const m = JSON.parse(body) as Parameters<typeof answer>[0];
+        const reply = JSON.stringify({ jsonrpc: '2.0', id: m.id, result: answer(m) });
+        if (req.url === '/say') {
+          res.writeHead(202).end();
+          if (m.id !== undefined) events?.write(`event: message\ndata: ${reply}\n\n`);
+          return;
+        }
+        if (m.method === 'initialize') session++;
+        else if (req.headers['mcp-session-id'] !== `s${session}`)
+          return void res.writeHead(404).end('Session not found');
+        if (m.id === undefined) return void res.writeHead(202).end();
+        calls.push(m.method);
+        res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': `s${session}` }).end(reply);
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => {
+    server.closeAllConnections();
+    return new Promise<void>((r) => server.close(() => r()));
+  });
+
+  it('is connected again when it no longer knows the session', async () => {
+    mcp.saveServer('restarts', { type: 'http', url: `${base}/mcp` });
+    expect((await mcp.callTool('restarts', 'hello')).text).toBe('hi');
+    // (restarted: what it knew is gone)
+    session = 50;
+    calls.length = 0;
+    expect((await mcp.callTool('restarts', 'hello')).text).toBe('hi');
+    expect(calls).toEqual(['initialize', 'tools/call']);
+    session = 90;
+    expect((await mcp.listTools('restarts', { test: true })).map((t) => t.name)).toEqual(['hello']);
+  });
+
+  it('is handed to Claude Code as the older kind, once that is known', async () => {
+    const kind = (name: string) => mcp.claudeMcpConfig('a1', [name]).mcpServers[name];
+    mcp.saveServer('older', { type: 'http', url: `${base}/sse` });
+    expect(kind('older')).toMatchObject({ type: 'http' });
+    expect((await mcp.listTools('older')).map((t) => t.name)).toEqual(['hello']);
+    expect(kind('older')).toMatchObject({ type: 'sse', url: `${base}/sse` });
+    // kept when something else of it changes, not with another link
+    mcp.saveServer('older', { type: 'http', url: `${base}/sse`, description: 'Old one' });
+    expect(kind('older')).toMatchObject({ type: 'sse' });
+    mcp.saveServer('older', { type: 'http', url: `${base}/mcp` });
+    expect(kind('older')).toMatchObject({ type: 'http' });
+    mcp.saveServer('said', { type: 'sse', url: `${base}/sse` });
+    expect(kind('said')).toMatchObject({ type: 'sse' });
+    expect(mcp.listServers().said).toMatchObject({ type: 'http', sse: true });
   });
 });
 

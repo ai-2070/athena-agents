@@ -1562,6 +1562,7 @@ export function mcpConfigFrom(act: BrainAction, base: McpServerConfig): McpServe
     env: patchKeys(base.env || {}, keyPatch(act.env)),
     url: type === 'http' ? url : '',
     headers: patchKeys(base.headers || {}, keyPatch(act.headers)),
+    ...(base.sse && type === 'http' && url === base.url ? { sse: true } : {}),
     description: act.description !== undefined ? String(act.description ?? '').slice(0, 300) : base.description || '',
     enabled: act.enabled !== undefined ? act.enabled !== false : base.enabled !== false,
     label:

@@ -317,8 +317,14 @@ export function shimTarget(shim: string): { command: string; args: string[] } | 
     return null;
   }
   // "%dp0%\node_modules\@openai\codex\bin\codex.js" (npm) or "%~dp0\..\codex\bin\codex.js" (pnpm)
-  const m = /"%~?dp0%?\\?([^"%]+?\.[cm]?js)"/i.exec(text);
+  // or "NPX_CLI_JS=%~dp0\node_modules\npm\bin\npx-cli.js" (the npx and npm that come with Node)
+  const m = /"%~?dp0%?\\?([^"%]+?\.[cm]?js)"/i.exec(text) || /"NP[MX]_CLI_JS=%~dp0\\?([^"%]+?\.js)"/i.exec(text);
   if (!m) return null;
+  // (one that starts something other than node, or node with options of its own, is not just its script)
+  const prog = /"_prog=(?!%)([^"]+)"/i.exec(text)?.[1]?.trim();
+  if (prog && !/^node(\.exe)?$/i.test(prog)) return null;
+  const before = text.slice(text.lastIndexOf('\n', m.index) + 1, m.index);
+  if (/("%_prog%"|node\.exe"|\bnode)\s+\S.*$/i.test(before)) return null;
   const dir = path.dirname(shim);
   const script = path.resolve(dir, m[1].replace(/\\/g, '/'));
   if (!exists(script)) return null;
@@ -516,19 +522,25 @@ const SETTLE_MS = 5000;
 // Processes started as their own group (run() off Windows): killTree ends the whole group, not just the first.
 const groups = new WeakSet<ChildProcess>();
 
+/** Windows: ends a process and everything it started. */
+export function killTreeOf(pid: number): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { windowsHide: true })
+        .on('error', () => resolve())
+        .on('exit', () => resolve());
+    } catch {
+      resolve(); // already gone
+    }
+  });
+}
+
 export function killTree(child: ChildProcess | null | undefined) {
   if (!child) return;
   const group = groups.has(child) && child.pid ? child.pid : 0;
   // (the first process may have ended while what it started goes on)
   if (child.exitCode != null && !group) return;
-  if (IS_WIN && child.pid) {
-    try {
-      spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }).on('error', () => {});
-    } catch {
-      /* already gone */
-    }
-    return;
-  }
+  if (IS_WIN && child.pid) return void killTreeOf(child.pid);
   const send = (sig: NodeJS.Signals) => {
     try {
       if (group) process.kill(-group, sig);
