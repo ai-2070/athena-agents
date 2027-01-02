@@ -326,6 +326,12 @@ export function addBoardTask(
   });
 }
 
+/** What you do with a task yourself starts a new chain: the automations that led to it so far don't count any more. */
+export function startChainOver(t: ProjectTask): void {
+  delete t.automation?.depth;
+  delete t.automation?.webhook;
+}
+
 /** Moves (status, rank) or edits a task in its own project. Leaving Blocked drops its reason. by: who makes any new tag. */
 export function changeBoardTask(
   projectId: string,
@@ -369,10 +375,7 @@ export function changeBoardTask(
       t.automation = t.automation?.stepId
         ? { ...t.automation, depth: automation.depth, webhook: automation.webhook }
         : automation;
-    else if (by === 'you' && t.automation) {
-      delete t.automation.depth;
-      delete t.automation.webhook;
-    }
+    else if (by === 'you') startChainOver(t);
     t.updatedAt = Math.max(Date.now(), t.updatedAt + 1);
     write(f, [t.id], by);
     return card(p, t, f.tags, true);
@@ -429,12 +432,18 @@ export function savedBoardTask(projectId: string, id: string): ProjectTask | nul
   return withProject(projectOf(projectId), () => read().tasks.find((x) => x.id === id) || null);
 }
 
-/** Every project's tasks that have work going (starting, working or waiting). */
+/** Every project's tasks that have work going (starting, working or waiting), or that is blocked and may go on once
+ *  you answer. */
 export function tasksWithWork(): { projectId: string; task: ProjectTask }[] {
   return listProjects().flatMap((p) =>
     withProject(p, () =>
       read()
-        .tasks.filter((t) => t.work && ['starting', 'working', 'waiting'].includes(t.work.state))
+        .tasks.filter(
+          (t) =>
+            t.work &&
+            (['starting', 'working', 'waiting'].includes(t.work.state) ||
+              (t.work.state === 'blocked' && t.status === 'blocked')),
+        )
         .map((task) => ({ projectId: p.id, task })),
     ),
   );

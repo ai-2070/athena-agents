@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activeProject, chats, workflows } from '../../server/store.ts';
+import { activeProject, chats, emit, saveSettings, workflows } from '../../server/store.ts';
 import { newAgent } from '../../server/library.ts';
 import { admitExecution, updateExecution } from '../../server/execution.ts';
 import { addBrief, listBriefs, trackWork, updateBrief } from '../../server/briefs.ts';
@@ -14,6 +14,7 @@ import {
   addBoardTask,
   changeBoardTask,
   editBoardTask,
+  removeBoardTask,
   restoredBoard,
   savedBoardTask,
 } from '../../server/taskboard.ts';
@@ -27,6 +28,7 @@ import {
   workerReply,
   BOARD_SENDER,
 } from '../../server/boardwork.ts';
+import { causedBy, recentEvents } from '../../server/automations/events.ts';
 import { safeUploadsRoot } from '../../server/uploads.ts';
 import { agentBoardTags } from '../../server/boardtagtools.ts';
 import { createProject } from '../../server/projects.ts';
@@ -43,6 +45,9 @@ const calls = vi.hoisted(() => ({
   queued: [] as { chatId: string; text: string }[],
   // the Brain follows up: a run you start opens its completion check, as irc.ts does
   checked: false,
+  // chats at work, and who the Brain picks in a team (a promise a test holds)
+  busy: new Set<string>(),
+  pick: null as Promise<string | null> | null,
   // what the Brain's model answers (the prompt it was given is kept)
   think: (_system: string, _user: string): string | Promise<string> => 'Brain answer.',
   asked: [] as string[],
@@ -65,6 +70,7 @@ vi.mock('../../server/brainrun.ts', async (orig) => ({
 vi.mock('../../server/brain.ts', async (original) => ({
   ...(await original<typeof import('../../server/brain.ts')>()),
   brainModel: () => ({ provider: 'openrouter', model: 'mock' }),
+  pickMember: async () => calls.pick,
   think: async (system: string, user: string) => (calls.asked.push(user), calls.think(system, user)),
 }));
 // copying a reply's files: a test can do something meanwhile
@@ -87,6 +93,7 @@ vi.mock('../../server/engines/index.ts', async (original) => ({
   ...(await original<typeof import('../../server/engines/index.ts')>()),
   ...(await stopFake()),
   runInfo: (id: string) => calls.scopes.get(id) ?? null,
+  isChatBusy: (chatId: string) => calls.busy.has(chatId),
   askAgent: async () => 'Member final answer.',
   queueMessage: (_agent: Agent, chat: Chat, text: string) => {
     calls.queued.push({ chatId: chat.id, text });
@@ -124,6 +131,8 @@ afterEach(() => {
   calls.think = () => 'Brain answer.';
   calls.asked = [];
   calls.checked = false;
+  calls.busy.clear();
+  calls.pick = null;
 });
 
 const project = () => activeProject().id;
@@ -274,6 +283,106 @@ describe('an agent picks up its task', () => {
     expect(task(t.id)).toMatchObject({ status: 'in_review', work: { state: 'review' } });
   });
 
+  it('follows blocked work again once you answer: back to In progress, and its worker can reply', async () => {
+    for (const checked of [true, false]) {
+      calls.checked = checked;
+      const agent = newAgent({ name: `Board asker ${checked}` });
+      const t = addBoardTask(project(), { title: 'Needs a key', assignee: `agent:${agent.id}` });
+      const { work } = await move(t.id, { status: 'in_progress' });
+      const chat = chats.get(agent.id, work!.chatId!)!;
+      if (checked) {
+        updateExecution(work!.runId!, { status: 'completed', answer: 'I need a key.' });
+        updateBrief(work!.briefId!, { status: 'blocked', summary: 'It needs a key.', userAction: 'Add the key.' });
+      } else {
+        // (follow-ups are off: the worker said so itself)
+        const own = scope(agent, chat.id, `board-${t.id}`, work!.runId!);
+        await workerReply(own, agent.id, { text: 'I need a key.', status: 'blocked' });
+        updateExecution(work!.runId!, { status: 'completed', answer: 'Waiting.' });
+      }
+      await boardWork.wake();
+      await boardWork.wake();
+      expect(task(t.id)).toMatchObject({ status: 'blocked', work: { state: 'blocked' } });
+
+      // your answer starts its chat again
+      const { startRun } = await import('../../server/engines/index.ts');
+      const { runId } = startRun(agent, chat, 'Your answer: 42', {});
+      calls.busy.add(chat.id);
+      await boardWork.wake();
+      expect(task(t.id)).toMatchObject({ status: 'in_progress', work: { state: 'working' } });
+      expect(task(t.id).blockedReason).toBeUndefined();
+      expect(task(t.id).work!.note).toBeUndefined();
+      const again = scope(agent, chat.id, `board-${t.id}`, runId);
+      expect(await workerReply(again, agent.id, { text: 'Found it.' })).toContain('Commented');
+      calls.busy.clear();
+      updateExecution(runId, { status: 'completed', answer: 'Done with the key.' });
+      if (checked) updateBrief(work!.briefId!, { status: 'done', summary: 'Done.' });
+      await boardWork.wake();
+      expect(task(t.id)).toMatchObject({ status: 'in_review', work: { state: 'review' } });
+    }
+  });
+
+  it('leaves a blocked task alone when its old worker goes on after you gave it to someone else', async () => {
+    calls.checked = true;
+    const agent = newAgent({ name: 'Board former' });
+    const t = addBoardTask(project(), { title: 'Handed on', assignee: `agent:${agent.id}` });
+    const { work } = await move(t.id, { status: 'in_progress' });
+    updateExecution(work!.runId!, { status: 'completed', answer: 'Stuck.' });
+    updateBrief(work!.briefId!, { status: 'blocked', summary: 'Stuck.', userAction: 'Help.' });
+    await boardWork.wake();
+    await move(t.id, { assignee: 'you' });
+    calls.busy.add(work!.chatId!);
+    await boardWork.wake();
+    expect(task(t.id)).toMatchObject({ status: 'blocked', work: { state: 'blocked' } });
+  });
+
+  it("settles from the worker's own answer once follow-ups are turned off while it works", async () => {
+    calls.checked = true;
+    const agent = newAgent({ name: 'Board unchecked' });
+    const t = addBoardTask(project(), { title: 'Unchecked', assignee: `agent:${agent.id}` });
+    const { work } = await move(t.id, { status: 'in_progress' });
+    saveSettings({ brainFollowsUp: false });
+    try {
+      updateExecution(work!.runId!, { status: 'completed', answer: 'All of it is done.' });
+      await boardWork.wake();
+      expect(task(t.id)).toMatchObject({ status: 'in_review', work: { state: 'review' } });
+      expect(task(t.id).comments?.at(-1)?.text).toBe('All of it is done.');
+    } finally {
+      saveSettings({ brainFollowsUp: true });
+    }
+  });
+
+  it("isn't part of an automation whose work happened to wake the board", async () => {
+    const agent = newAgent({ name: 'Board bystander' });
+    const t = addBoardTask(project(), { title: 'Bystander', assignee: `agent:${agent.id}` });
+    const { work } = await move(t.id, { status: 'in_progress' });
+    boardWork.start();
+    try {
+      await boardWork.wake();
+      updateExecution(work!.runId!, { status: 'completed', answer: 'Done.' });
+      const webhook = { webhookId: 'w', deliveryId: 'd', askFirst: true };
+      causedBy({ automationId: 'au1', runId: 'ar1', depth: 3, going: true, webhook }, () => emit('run', {}));
+      await boardWork.wake();
+    } finally {
+      boardWork.stop();
+    }
+    const moved = recentEvents().findLast((e) => e.subject.id === t.id);
+    expect(moved).toMatchObject({ type: 'task_moved', depth: 0, fields: { 'task.status': 'in_review' } });
+    expect(moved!.webhook).toBeUndefined();
+  });
+
+  it('starts a new chain of automations when you start it yourself, and not when an automation does', async () => {
+    const agent = newAgent({ name: 'Board chain' });
+    const made = { id: 'au1', stepId: 'new_task', runId: 'ar1', depth: 3 };
+    const add = (title: string) =>
+      addBoardTask(project(), { title, assignee: `agent:${agent.id}` }, 'automation:au1', [], made);
+    const mine = add('Mine');
+    await startWork(project(), mine.id);
+    expect(task(mine.id).automation).toEqual({ id: 'au1', stepId: 'new_task', runId: 'ar1' });
+    const its = add('Its own');
+    await causedBy({ automationId: 'au1', depth: 3, going: true }, () => startWork(project(), its.id));
+    expect(task(its.id).automation?.depth).toBe(3);
+  });
+
   it('shows Needs you while an approval for its conversation waits', async () => {
     const agent = newAgent({ name: 'Board approver' });
     const t = addBoardTask(project(), { title: 'Send it', assignee: `agent:${agent.id}`, status: 'in_progress' });
@@ -367,6 +476,26 @@ describe('a team picks up its task', () => {
     const done = task(t.id);
     expect(done.status).toBe('in_review');
     expect(done.comments?.at(-1)).toMatchObject({ by: `team:${team.id}`, text: 'Member final answer.' });
+  });
+
+  it('stays stopped when you stop it, or remove it, while the Brain still picks who takes it', async () => {
+    const members = ['one', 'two'].map((n) => newAgent({ name: `Board picked ${n}` }).id);
+    const team = workflows.save({ name: 'Board pickers', members, lead: null, steps: [] });
+    for (const how of ['stop', 'remove']) {
+      let picked!: (id: string | null) => void;
+      calls.pick = new Promise((r) => (picked = r));
+      const t = addBoardTask(project(), { title: 'Pick one', assignee: `team:${team.id}` });
+      const { work } = await move(t.id, { status: 'in_progress' });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(stopWork(project(), t.id).work!.state).toBe('stopped');
+      if (how === 'remove') removeBoardTask(project(), t.id);
+      picked(members[0]);
+      await new Promise((r) => setTimeout(r, 20));
+      await boardWork.wake();
+      if (how === 'stop') expect(task(t.id).work).toMatchObject({ state: 'stopped' });
+      // (the message was posted before you stopped: nobody took it)
+      expect(getThread(work!.teamId!).messages.some((m) => members.includes(m.from))).toBe(false);
+    }
   });
 
   it('waits for the check again when you start blocked work once more', async () => {

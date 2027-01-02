@@ -5,12 +5,12 @@
 // when it can't go on. Workers comment and move their own card with board_task / board_reply (tools.ts). The Brain
 // answers in its private history for the task and does it itself or hands it on, and then the board follows the
 // agent or team it handed it to.
-import { agents, bus, chats, listProjects, withProject, workflows } from './store.ts';
+import { agents, bus, chats, getSettings, listProjects, withProject, workflows } from './store.ts';
 import { uid } from './util.ts';
 import { hasBackgroundWork, isChatBusy, queueMessage, runInfo, startRun, stopChat } from './engines/index.ts';
 import { readExecution } from './execution.ts';
 import { listApprovals } from './approvals.ts';
-import { getTeam, getThread, isTeamBusy, postUserMessage, queueUserMessage, stopTeam } from './teams.ts';
+import { getTeam, getThread, isTeamBusy, postUserMessage, queueUserMessage, stopTeam, teamState } from './teams.ts';
 import { pickMember } from './brain.ts';
 import { listBriefs } from './briefs.ts';
 import { privateAgentChat, privateTeamId, privateTeamRecord } from './private-conversations.ts';
@@ -20,6 +20,7 @@ import {
   changeBoardTask,
   editBoardTask,
   savedBoardTask,
+  startChainOver,
   tagLine,
   tagsOf,
   tasksWithWork,
@@ -145,6 +146,8 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
         startedAt: Date.now(),
         state: 'starting',
       };
+      // (your own start, as your own move does: an automation's keeps its place in the chain)
+      if (!currentCause()) startChainOver(task);
       // Start on a card in To do or Blocked moves it to In progress, where the board follows the work it started
       if (task.status === 'todo' || task.status === 'blocked') {
         task.status = 'in_progress';
@@ -155,6 +158,12 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
     if (!claimed.task) return saved;
     const task = claimed.task;
     launching.add(operationId);
+    // (stopped while it was starting, or the task removed: it stays as it is)
+    const begun = (patch: Partial<TaskWork>): BoardTask =>
+      editBoardTask(projectId, taskId, (now) => {
+        if (now.work?.operationId !== operationId || !isWorking(now.work)) return false;
+        now.work = { ...now.work, ...patch };
+      });
     const begin = async (): Promise<BoardTask> => {
       try {
         // (the card editBoardTask gave back has the task's tags: no other read of the board)
@@ -182,9 +191,9 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
           });
           started = { messageId: message.id, ...followedBy('team', teamId!, { messageId: message.id }) };
         }
-        return setWork(projectId, taskId, operationId, { ...started, state: 'working' });
+        return begun({ ...started, state: 'working' });
       } catch (e) {
-        return setWork(projectId, taskId, operationId, {
+        return begun({
           state: 'needs-review',
           endedAt: Date.now(),
           note: `It didn't start: ${e instanceof Error ? e.message : String(e)}`,
@@ -200,7 +209,7 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
     // (an agent starts at once; a team first picks who takes it and the Brain thinks, which ask a model: the card says
     // Starting meanwhile)
     if (target.kind === 'agent') return launch();
-    void launch();
+    void launch().catch(() => {}); // (the task was removed meanwhile)
     return saved;
   });
 }
@@ -361,7 +370,9 @@ function briefOf(kind: 'agent' | 'team', w: TaskWork, targetId: string): BrainBr
 
 function fromBrief(b: ReturnType<typeof briefOf>, answer: () => string): Outcome | null {
   if (!b) return null;
-  if (b.status === 'open') return { state: 'pending', waiting: false };
+  // (follow-ups turned off since: nobody checks this any more, so its own answer settles it)
+  if (b.status === 'open')
+    return b.automatic && getSettings().brainFollowsUp === false ? null : { state: 'pending', waiting: false };
   if (b.status === 'done') return { state: 'completed', answer: answer() || b.summary || '' };
   if (b.status === 'blocked' || b.status === 'stuck')
     return { state: 'blocked', summary: b.summary || 'The work cannot continue.', action: b.userAction || '' };
@@ -452,6 +463,27 @@ function outcome(projectId: string, w: TaskWork): Outcome {
           'It was saved but may not have started (the dashboard stopped). Open the chat to check, then start it again.',
         );
   return started(projectId, w);
+}
+
+/** Blocked work whose worker is at it again (you answered its question, or wrote in its chat): followed once more, and
+ *  the card goes back to In progress. Not once the task is someone else's. */
+function goOn(projectId: string, t: ProjectTask): void {
+  const w = t.work!;
+  const agentId = agentOf(w);
+  const again = agentId
+    ? !!w.chatId && isChatBusy(w.chatId, projectId)
+    : !!w.teamId && !!getTeam(w.teamId) && teamState(w.teamId).working.length > 0;
+  if (!again || t.assignee !== workerOf(w)) return;
+  const followed = agentId ? followedBy('agent', agentId, { chatId: w.chatId }) : followedBy('team', w.teamId!, {});
+  editBoardTask(projectId, t.id, (task) => {
+    if (task.work?.operationId !== w.operationId || task.work.state !== 'blocked' || task.status !== 'blocked')
+      return false;
+    const { endedAt: _ended, note: _note, briefId: _check, ...rest } = task.work;
+    // (from now on: what it said before it was blocked isn't its answer)
+    task.work = { ...rest, ...followed, startedAt: Date.now(), state: 'working' };
+    task.status = 'in_progress';
+    delete task.blockedReason;
+  });
 }
 
 /** Settles a task's work: moves the card and adds the worker's answer as a comment. */
@@ -556,25 +588,29 @@ class BoardWorkLoop {
         this.again = false;
         await Promise.resolve();
         try {
-          this.drain();
+          // (whatever woke it, an automation's own work included, isn't what led to the tasks settled here)
+          await ledBy(undefined, async () => this.drain());
         } catch {
           /* the next pass tries again */
         }
       } while (this.again);
-    })().finally(() => {
+      // (at once: a wake between the last look and a later cleanup would get no pass)
       this.pending = undefined;
-    });
+    })();
     return this.pending;
   }
 
   /** One pass over every task with work going. */
   drain(): void {
     const list = tasksWithWork();
-    this.going = list.length > 0;
+    this.going = list.some(({ task }) => isWorking(task.work));
     for (const { projectId, task } of list) {
       try {
-        withProject(projectOf(projectId), () => settle(projectId, task, outcome(projectId, task.work!)));
+        withProject(projectOf(projectId), () =>
+          isWorking(task.work) ? settle(projectId, task, outcome(projectId, task.work)) : goOn(projectId, task),
+        );
       } catch (e) {
+        if (!isWorking(task.work)) continue; // (blocked work stays blocked)
         try {
           setWork(projectId, task.id, task.work!.operationId, {
             state: 'needs-review',
