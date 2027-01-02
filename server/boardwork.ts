@@ -29,7 +29,16 @@ import { ask, history, stopAsks } from './overseer.ts';
 import { tagLabel } from '../shared/boardtags.ts';
 import { taskFilePath, workerFiles } from './boardfiles.ts';
 import { currentCause, ledBy } from './automations/events.ts';
-import type { BoardTag, BoardTask, Project, ProjectTask, ServerEvent, TaskFile, TaskWork } from '../shared/types.ts';
+import type {
+  BoardTag,
+  BoardTask,
+  BrainBrief,
+  Project,
+  ProjectTask,
+  ServerEvent,
+  TaskFile,
+  TaskWork,
+} from '../shared/types.ts';
 
 /** How the board signs what it sends (the chat and the team thread show it). */
 export const BOARD_SENDER = 'Tasks board (you)';
@@ -163,7 +172,7 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
             userInitiated: true,
           });
           void run.promise.catch(() => {});
-          started = { runId: run.runId };
+          started = { runId: run.runId, ...followedBy('agent', target.id, { chatId, messageId: run.runId }) };
         } else {
           const message = await postUserMessage(teamId!, text, {
             attachments,
@@ -171,7 +180,7 @@ export async function startWork(projectId: string, taskId: string): Promise<Boar
             messageId: operationId,
             route: pickMember,
           });
-          started = { messageId: message.id };
+          started = { messageId: message.id, ...followedBy('team', teamId!, { messageId: message.id }) };
         }
         return setWork(projectId, taskId, operationId, { ...started, state: 'working' });
       } catch (e) {
@@ -222,9 +231,19 @@ async function brainStart(
   const team = d?.kind === 'branch' && d.sent?.messageId ? privateTeamRecord(d.id) : null;
   const handed: Partial<TaskWork> =
     d?.kind === 'agent' && d.sent?.chatId && d.sent.runId
-      ? { handedTo: { kind: 'agent', id: d.id }, chatId: d.sent.chatId, runId: d.sent.runId }
+      ? {
+          handedTo: { kind: 'agent', id: d.id },
+          chatId: d.sent.chatId,
+          runId: d.sent.runId,
+          ...followedBy('agent', d.id, { chatId: d.sent.chatId, messageId: d.sent.runId }),
+        }
       : team
-        ? { handedTo: { kind: 'team', id: team.target.id }, teamId: d!.id, messageId: d!.sent!.messageId }
+        ? {
+            handedTo: { kind: 'team', id: team.target.id },
+            teamId: d!.id,
+            messageId: d!.sent!.messageId,
+            ...followedBy('team', d!.id, { messageId: d!.sent!.messageId }),
+          }
         : {};
   // (what it said as it handed the work on is the task's note of who does it; done alone, its answer settles it)
   if (handed.handedTo && same() && answer.answer.trim() && !brainCommented(savedBoardTask(p.id, t.id)!))
@@ -314,15 +333,31 @@ type Outcome =
   | { state: 'needs-review'; note: string };
 const review = (note: string): Outcome => ({ state: 'needs-review', note });
 
-// The newest completion check in this conversation since the work started (a follow-up keeps the same one).
-const briefOf = (kind: 'agent' | 'team', w: TaskWork, targetId: string) =>
-  listBriefs().findLast(
-    (b) =>
-      b.kind === kind &&
-      b.targetId === targetId &&
-      (kind === 'team' || b.chatId === w.chatId) &&
-      b.ts >= w.startedAt - 1000,
+// The completion checks of a task's own chat or thread, oldest first.
+const checksIn = (kind: 'agent' | 'team', targetId: string, chatId?: string) =>
+  listBriefs().filter((b) => b.kind === kind && b.targetId === targetId && (kind === 'team' || b.chatId === chatId));
+/** The check that follows work just started there. (A new try at blocked work opens its earlier check again, with the
+ *  time that one was made: only its id says it is about this try.) */
+function followedBy(
+  kind: 'agent' | 'team',
+  targetId: string,
+  { chatId, messageId }: { chatId?: string; messageId?: string },
+): Pick<TaskWork, 'briefId'> {
+  const b = checksIn(kind, targetId, chatId).findLast(
+    (x) => x.status === 'open' || (!!messageId && x.messageId === messageId),
   );
+  return b ? { briefId: b.id } : {};
+}
+/** The newest completion check since the work started: the one it was saved with, or one made after it. */
+function briefOf(kind: 'agent' | 'team', w: TaskWork, targetId: string): BrainBrief | undefined {
+  const all = checksIn(kind, targetId, w.chatId);
+  const at = w.briefId ? all.findIndex((b) => b.id === w.briefId) : -1;
+  if (at >= 0) return all.at(-1);
+  // (saved without one: made since, or an earlier one opened again since)
+  return all.findLast(
+    (b) => b.ts >= w.startedAt - 1000 || (!!b.revision && b.status !== 'stopped' && (b.updatedAt || 0) >= w.startedAt),
+  );
+}
 
 function fromBrief(b: ReturnType<typeof briefOf>, answer: () => string): Outcome | null {
   if (!b) return null;

@@ -2585,6 +2585,8 @@ export interface TaskWork {
   teamId?: string;
   runId?: string;
   messageId?: string;
+  /** the completion check following it (none: follow-ups were off, or it was saved before this was kept) */
+  briefId?: string;
   startedAt: number;
   state: TaskWorkState;
   endedAt?: number;

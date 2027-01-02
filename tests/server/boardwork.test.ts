@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activeProject, chats, workflows } from '../../server/store.ts';
 import { newAgent } from '../../server/library.ts';
 import { admitExecution, updateExecution } from '../../server/execution.ts';
-import { addBrief, listBriefs, updateBrief } from '../../server/briefs.ts';
+import { addBrief, listBriefs, trackWork, updateBrief } from '../../server/briefs.ts';
 import { history } from '../../server/overseer.ts';
-import { getThread, isTeamBusy } from '../../server/teams.ts';
+import { getThread, isTeamBusy, setBrainHandlers } from '../../server/teams.ts';
 import {
   addBoardComment,
   addBoardTask,
@@ -41,6 +41,8 @@ const calls = vi.hoisted(() => ({
   scopes: new Map<string, unknown>(),
   stopped: [] as string[],
   queued: [] as { chatId: string; text: string }[],
+  // the Brain follows up: a run you start opens its completion check, as irc.ts does
+  checked: false,
   // what the Brain's model answers (the prompt it was given is kept)
   think: (_system: string, _user: string): string | Promise<string> => 'Brain answer.',
   asked: [] as string[],
@@ -109,6 +111,7 @@ vi.mock('../../server/engines/index.ts', async (original) => ({
       startedAt: Date.now(),
       status: 'running',
     });
+    if (calls.checked) trackWork('agent', agent.id, agent.name, text, { chatId: chat.id, messageId: id });
     return { runId: id, promise: Promise.resolve(''), signal: new AbortController().signal };
   },
 }));
@@ -120,6 +123,7 @@ afterEach(() => {
   calls.queued = [];
   calls.think = () => 'Brain answer.';
   calls.asked = [];
+  calls.checked = false;
 });
 
 const project = () => activeProject().id;
@@ -233,6 +237,43 @@ describe('an agent picks up its task', () => {
     expect(blocked.comments?.at(-1)?.text).toContain('Add the password');
   });
 
+  it('waits for the check again when you start blocked work once more, also work saved without the id of its check', async () => {
+    calls.checked = true;
+    const agent = newAgent({ name: 'Board retrier' });
+    const t = addBoardTask(project(), { title: 'Deploy again', assignee: `agent:${agent.id}` });
+    const check = () => listBriefs().findLast((b) => b.targetId === agent.id)!;
+    const first = await move(t.id, { status: 'in_progress' });
+    const { id } = check();
+    expect(first.work!.briefId).toBe(id);
+    updateExecution(first.work!.runId!, { status: 'completed', answer: 'I need a key.' });
+    updateBrief(id, {
+      status: 'blocked',
+      summary: 'It needs a key.',
+      userAction: 'Add the key.',
+      ts: Date.now() - 60_000,
+    });
+    await boardWork.wake();
+    expect(task(t.id).status).toBe('blocked');
+
+    for (const saved of ['with', 'without']) {
+      const again = await move(t.id, { status: 'in_progress' });
+      // (the same check, opened again)
+      expect(check()).toMatchObject({ id, status: 'open' });
+      if (saved === 'without') editBoardTask(project(), t.id, (x) => void delete x.work!.briefId);
+      updateExecution(again.work!.runId!, { status: 'completed', answer: 'Half of it is done.' });
+      await boardWork.wake();
+      expect(task(t.id)).toMatchObject({ status: 'in_progress', work: { state: 'working' } });
+      updateBrief(id, { status: 'blocked', summary: 'The key is wrong.', userAction: 'Add another key.' });
+      await boardWork.wake();
+      expect(task(t.id)).toMatchObject({ status: 'blocked', blockedReason: 'The key is wrong.' });
+    }
+    const last = await move(t.id, { status: 'in_progress' });
+    updateExecution(last.work!.runId!, { status: 'completed', answer: 'Deployed.' });
+    updateBrief(id, { status: 'done', summary: 'It is deployed.' });
+    await boardWork.wake();
+    expect(task(t.id)).toMatchObject({ status: 'in_review', work: { state: 'review' } });
+  });
+
   it('shows Needs you while an approval for its conversation waits', async () => {
     const agent = newAgent({ name: 'Board approver' });
     const t = addBoardTask(project(), { title: 'Send it', assignee: `agent:${agent.id}`, status: 'in_progress' });
@@ -326,6 +367,34 @@ describe('a team picks up its task', () => {
     const done = task(t.id);
     expect(done.status).toBe('in_review');
     expect(done.comments?.at(-1)).toMatchObject({ by: `team:${team.id}`, text: 'Member final answer.' });
+  });
+
+  it('waits for the check again when you start blocked work once more', async () => {
+    setBrainHandlers({
+      reply: async () => null,
+      idle: () => {},
+      assigned: (x, msg) => void trackWork('team', x.id, x.name, msg.text, { messageId: msg.id, ts: msg.ts }),
+    });
+    try {
+      const agent = newAgent({ name: 'Board team retrier' });
+      const team = workflows.save({ name: 'Board retriers', members: [agent.id], lead: agent.id, steps: [] });
+      const t = addBoardTask(project(), { title: 'Research again', assignee: `team:${team.id}` });
+      await move(t.id, { status: 'in_progress' });
+      await expect.poll(() => task(t.id).work!.messageId).toBeTruthy();
+      const { teamId, briefId } = task(t.id).work!;
+      await expect.poll(() => isTeamBusy(teamId!)).toBe(false);
+      updateBrief(briefId!, { status: 'blocked', summary: 'No access.', userAction: 'Give access.', ts: 1 });
+      await boardWork.wake();
+      expect(task(t.id).status).toBe('blocked');
+
+      await move(t.id, { status: 'in_progress' });
+      await expect.poll(() => task(t.id).work!.messageId).toBeTruthy();
+      await expect.poll(() => isTeamBusy(teamId!)).toBe(false);
+      await boardWork.wake();
+      expect(task(t.id)).toMatchObject({ status: 'in_progress', work: { state: 'working', briefId } });
+    } finally {
+      setBrainHandlers(null);
+    }
   });
 });
 
