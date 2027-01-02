@@ -14,6 +14,7 @@ import { SelectControl } from '../ui/select.tsx';
 import { DomNode, Icon, useAppState, useReconnect, useServerEvents } from '../ui/react.tsx';
 import { logo } from '../icons.ts';
 import { mergeNames } from '../draft.ts';
+import { mayLeave, useUnsaved } from '../unsaved.ts';
 import type { DotTone } from '../ui/classes.ts';
 import type {
   GatewayChatListing,
@@ -76,6 +77,8 @@ export function GatewaysTab() {
   });
   useReconnect(() => void load().catch(() => {}));
   if (!list) return null;
+  // (a form half filled in goes when something else shows in its place)
+  const show = (v: View) => void mayLeave().then((ok) => ok && setView(v));
   const open = view && view.kind !== 'edit' ? list.find((g) => g.id === view.id) : null;
   // (undefined: a new one; null: the one being edited is gone)
   const editing = view?.kind === 'edit' && view.id ? (list.find((g) => g.id === view.id) ?? null) : undefined;
@@ -89,7 +92,7 @@ export function GatewaysTab() {
             key={platform}
             variant="ghost"
             size="small"
-            onClick={() => setView({ kind: 'edit', id: null, platform })}
+            onClick={() => show({ kind: 'edit', id: null, platform })}
           >
             <Icon name="plus" size={13} />
             <PlatformLogo platform={platform} size={14} />
@@ -98,7 +101,7 @@ export function GatewaysTab() {
         ))}
       >
         {list.length ? (
-          list.map((g) => <GatewayRow key={g.id} g={g} open={setView} />)
+          list.map((g) => <GatewayRow key={g.id} g={g} open={show} />)
         ) : (
           <PanelNote>
             No gateways yet. Add a Telegram, Slack or Discord bot to talk to your agents from there.
@@ -292,6 +295,15 @@ function GatewayForm({
   }, [g?.id]);
   const [botToken, setBotToken] = useState('');
   const [appToken, setAppToken] = useState('');
+  const [first] = useState([name, projectId, target, needsYou, homeChat].join('\n'));
+  useUnsaved(
+    () =>
+      !!(botToken.trim() || appToken.trim()) ||
+      [name, projectId, target, needsYou, homeChat].join('\n') !== first ||
+      ids(users).join() !== opened.current.users.join() ||
+      ids(channels).join() !== opened.current.channels.join(),
+    { stays: true },
+  );
   const [busy, setBusy] = useState(false);
   // (set once saved: saving again changes the same gateway, also when its token or turning it on failed)
   const [id, setId] = useState(g?.id);

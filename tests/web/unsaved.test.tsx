@@ -2,9 +2,11 @@
 // Leaving a page with edits not saved yet: asked once, for a link, Back and closing the tab.
 // (jsdom has a real history: Back changes the address and its own state)
 import { act } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppRoot } from '../../web/ui/root.tsx';
-import { replaceAddress, replacePage, useUnsaved, watchPages } from '../../web/unsaved.ts';
+import { state } from '../../web/core.ts';
+import { mayLeave, replaceAddress, replacePage, switchProject, useUnsaved, watchPages } from '../../web/unsaved.ts';
+import type { AppState } from '../../shared/types.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 40)));
@@ -16,6 +18,18 @@ let asked: number;
 let shown: string[];
 let stop: () => void;
 let root: { unmount: () => void };
+let stays: boolean;
+function Editor() {
+  done = useUnsaved(() => dirty, { stays });
+  return null;
+}
+const draw = async () => {
+  const r = createAppRoot(document.getElementById('view')!, { strict: true });
+  await act(async () => r.render(<Editor />));
+  root = r;
+};
+/** Would closing the tab ask? */
+const unsavedStill = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 const go = async (move: () => void) => {
   move();
   await settle();
@@ -34,13 +48,8 @@ beforeEach(async () => {
     () => shown.push(location.hash),
     () => (asked++, new Promise((r) => (answer = r))),
   );
-  function Editor() {
-    done = useUnsaved(() => dirty);
-    return null;
-  }
-  const r = createAppRoot(document.getElementById('view')!, { strict: true });
-  await act(async () => r.render(<Editor />));
-  root = r;
+  stays = false;
+  await draw();
 });
 afterEach(() => {
   stop();
@@ -138,4 +147,93 @@ it('the browser asks before the tab closes, only with edits', () => {
   expect(asks()).toBe(false);
   dirty = true;
   expect(asks()).toBe(true);
+});
+
+describe('opening another project', () => {
+  const press = (label: string) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.modal button')].find((b) => b.textContent === label)!.click(),
+    );
+  const questions = () => document.querySelectorAll('.modal').length;
+  const openProject = (id: string, ok = true) => {
+    const sent: string[] = [];
+    const answer = switchProject(async () => {
+      sent.push(id);
+      if (ok) open = id;
+      return ok || undefined;
+    });
+    return { sent, answer };
+  };
+  let open: string;
+  beforeEach(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div><div id="toasts"></div>');
+    open = 'p1';
+    state.data = { project: { id: 'p1' }, projects: [] } as unknown as AppState;
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(JSON.stringify({ project: { id: open }, projects: [] }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+  });
+  afterEach(async () => {
+    await act(() => new Promise((r) => setTimeout(r, 520)));
+    vi.unstubAllGlobals();
+    state.data = null;
+  });
+
+  it('sends nothing until you say so, and nothing at all when you stay', async () => {
+    dirty = true;
+    const { sent, answer } = openProject('p2');
+    await settle();
+    expect(questions()).toBe(1);
+    expect(sent).toEqual([]);
+    await press('Cancel');
+    expect(await answer).toBeUndefined();
+    expect(sent).toEqual([]);
+    expect(await act(async () => unsavedStill())).toBe(true);
+  });
+
+  it('asks once: not again for the page that follows, but still when the project did not open', async () => {
+    dirty = true;
+    const failed = openProject('p2', false);
+    await settle();
+    await press('Leave');
+    await settle();
+    expect(failed.sent).toEqual(['p2']);
+    expect(await failed.answer).toBeUndefined();
+    expect(unsavedStill()).toBe(true);
+    await act(() => new Promise((r) => setTimeout(r, 520)));
+    const went = openProject('p2');
+    await settle();
+    await press('Leave');
+    await settle();
+    expect(await went.answer).toBe(true);
+    await link('#/station2');
+    expect(asked).toBe(0);
+    expect(shown.at(-1)).toBe('#/station2');
+  });
+
+  it('does not ask when all is saved', async () => {
+    const { sent, answer } = openProject('p2');
+    expect(await answer).toBe(true);
+    expect(sent).toEqual(['p2']);
+    expect(questions()).toBe(0);
+  });
+
+  it('does not ask about what stays through it, which another page still does', async () => {
+    stays = true;
+    act(() => root.unmount());
+    await draw();
+    dirty = true;
+    const { answer } = openProject('p2');
+    expect(await answer).toBe(true);
+    expect(questions()).toBe(0);
+    const leave = mayLeave();
+    await settle();
+    expect(questions()).toBe(1);
+    await press('Cancel');
+    expect(await leave).toBe(false);
+  });
 });

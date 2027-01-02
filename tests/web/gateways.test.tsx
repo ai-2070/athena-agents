@@ -178,6 +178,27 @@ describe('Settings › Gateways', () => {
     });
   });
 
+  it('asks before something else takes the place of its form', async () => {
+    await open('#/settings?tab=gateways&instance=g1');
+    const name = () => [...el.querySelectorAll('input')].find((i) => i.value.startsWith('Phone'))!;
+    await act(async () => button('Messages').click());
+    await settle();
+    // (nothing was changed)
+    expect(document.querySelector('.modal')).toBeNull();
+    await act(async () => button('Edit').click());
+    await settle();
+    await type(name(), 'Phone 2');
+    await act(async () => button('Messages').click());
+    await settle();
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.modal button')]
+        .find((b) => b.textContent === 'Cancel')!
+        .click(),
+    );
+    await settle();
+    expect(name().value).toBe('Phone 2');
+  });
+
   it("shows a bot's messages from its link, and retries a failed one", async () => {
     await open('#/settings?tab=gateways&messages=g1');
     expect(el.textContent).toContain('Messages · Phone');

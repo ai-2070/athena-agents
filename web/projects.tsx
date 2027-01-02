@@ -29,6 +29,7 @@ import type { BackupListing, BackupSummary } from './backup.tsx';
 import { attachTray, PICKER_LABELLED } from './attach.tsx';
 import type { AttachTray } from './attach.tsx';
 import type { Project, ProjectsOverview } from '../shared/types.ts';
+import { switchProject } from './unsaved.ts';
 
 export type NewProjectMode = 'new' | 'existing' | 'github' | 'backup';
 /** A project just made, copied or added: what was loaded back from its folder or copied with it. */
@@ -63,12 +64,15 @@ export async function cloneProject(p: ProjectRef): Promise<boolean> {
     await promptBox('Clone project', { label: 'Name of the copy', value: `${p.name} (copy)`, ok: 'Clone' })
   )?.trim();
   if (!name) return false;
-  const made = await attempt(
-    () => rpc.projects.clone({ id: p.id, name }),
-    (r) => `Cloned as ${r.name}: ${r.restored?.agents ?? 0} agents, ${r.restored?.teams ?? 0} teams`,
-  );
+  const made = await switchProject(async () => {
+    const copy = await attempt(
+      () => rpc.projects.clone({ id: p.id, name }),
+      (r) => `Cloned as ${r.name}: ${r.restored?.agents ?? 0} agents, ${r.restored?.teams ?? 0} teams`,
+    );
+    if (copy) await attempt(() => rpc.projects.activate({ id: copy.id }));
+    return copy;
+  });
   if (!made) return false;
-  await attempt(() => rpc.projects.activate({ id: made.id }));
   refreshSoon(0);
   return true;
 }
@@ -310,12 +314,14 @@ function NewProjectWindow({ info, startMode, onDone, close, made, tray }: NewPro
   const restore = async () => {
     if (!pick) return toast('Drop a backup file first.', 'error');
     setBusy('Restoring…');
-    const p = await attempt(() =>
-      restoreBackup(pick.src, {
-        name: name.trim(),
-        folder: touchedFolder.current ? folder.trim() : '',
-        description: about.trim(),
-      }),
+    const p = await switchProject(() =>
+      attempt(() =>
+        restoreBackup(pick.src, {
+          name: name.trim(),
+          folder: touchedFolder.current ? folder.trim() : '',
+          description: about.trim(),
+        }),
+      ),
     );
     setBusy(null);
     if (!p) return;
@@ -330,14 +336,16 @@ function NewProjectWindow({ info, startMode, onDone, close, made, tray }: NewPro
     setBusy(created ? 'Uploading files…' : mode === 'github' ? 'Cloning…' : 'Creating…');
     const p =
       created ||
-      (await attempt(() =>
-        rpc.projects.create({
-          name: name.trim() || repoName(),
-          mode,
-          folder: folder.trim(),
-          repo: repo.trim(),
-          description: about.trim(),
-        }),
+      (await switchProject(() =>
+        attempt(() =>
+          rpc.projects.create({
+            name: name.trim() || repoName(),
+            mode,
+            folder: folder.trim(),
+            repo: repo.trim(),
+            description: about.trim(),
+          }),
+        ),
       ));
     if (!p) {
       setBusy(null);
@@ -682,17 +690,19 @@ function LauncherWindow({ o, close }: { o: StartScreen; close: () => void }) {
   const [query, setQuery] = useState('');
   const open = async (p: StartScreen['projects'][number]) => {
     if (p.id !== o.active) {
-      const r = await attempt(() => rpc.projects.activate({ id: p.id }), `Opened ${p.name}`);
+      const r = await switchProject(() => attempt(() => rpc.projects.activate({ id: p.id }), `Opened ${p.name}`));
       if (!r) return;
     } else void launcherDone();
     close();
     refreshSoon(0);
   };
   const addFound = async (f: StartScreen['found'][number]) => {
-    const p = await attempt(
-      () => rpc.projects.create({ name: f.name, mode: 'existing', folder: f.folder }),
-      (r) =>
-        r.restored ? `Loaded ${f.name}: ${r.restored.agents} agents, ${r.restored.teams} teams` : `Added ${f.name}`,
+    const p = await switchProject(() =>
+      attempt(
+        () => rpc.projects.create({ name: f.name, mode: 'existing', folder: f.folder }),
+        (r) =>
+          r.restored ? `Loaded ${f.name}: ${r.restored.agents} agents, ${r.restored.teams} teams` : `Added ${f.name}`,
+      ),
     );
     if (!p) return;
     close();

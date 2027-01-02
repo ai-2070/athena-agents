@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { attempt, copy, ago, confirmBox } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
+import { mayLeave, useUnsaved } from '../unsaved.ts';
 import { serverUrl } from '../client/connection.ts';
 import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Switch, Tabs } from '../ui/controls.tsx';
 import { reactPage, useAppState, useServerEvents } from '../ui/react.tsx';
@@ -38,7 +39,7 @@ export function ConnectionsTab() {
         { value: 'outbox' as const, label: <>Outbox {pending ? <Badge hot>{pending}</Badge> : null}</> },
       ]}
       value={sub}
-      onChange={(s) => setSub((lastSub = s))}
+      onChange={(s) => void mayLeave().then((ok) => ok && setSub((lastSub = s)))}
       rowClassName="[&>.tabs]:flex-1"
     >
       {sub === 'outbox' ? <Outbox /> : <AccountsPanel />}
@@ -62,12 +63,20 @@ function AccountsForms({ loaded, reload }: { loaded: Loaded; reload: () => Promi
   const { settings, secrets, accounts } = loaded;
   const callback = fullUrl('/oauth/x/callback');
   const rdCallback = fullUrl('/oauth/reddit/callback');
-  const x = useRef({ clientId: settings.x.clientId, secret: '' });
+  const x = useRef({ clientId: settings.x.clientId || '', secret: '' });
   const rd = useRef({
     clientId: settings.reddit?.clientId || '',
     secret: '',
     username: settings.reddit?.username || '',
   });
+  useUnsaved(
+    () =>
+      !!(x.current.secret.trim() || rd.current.secret.trim()) ||
+      x.current.clientId.trim() !== (settings.x.clientId || '') ||
+      rd.current.clientId.trim() !== (settings.reddit?.clientId || '') ||
+      rd.current.username.trim().replace(/^\/?u\//, '') !== (settings.reddit?.username || ''),
+    { stays: true },
+  );
   const saved = (s: { set: boolean; hint?: string } | undefined, otherwise: string) =>
     s?.set ? `saved (${s.hint})` : otherwise;
 

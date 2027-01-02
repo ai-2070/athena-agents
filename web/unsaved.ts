@@ -1,13 +1,47 @@
-// Edits not saved yet: asks before leaving the page (a link, Esc, Back) or closing the tab would drop them.
+// Edits not saved yet: asks before leaving the page (a link, Esc, Back), showing another part of it, opening another
+// project or closing the tab would drop them.
 import { useCallback, useEffect, useRef } from 'react';
-import { confirmBox } from './core.ts';
+import { confirmBox, refreshState, state } from './core.ts';
 
-const drafts = new Set<() => boolean>();
-const unsaved = (): boolean => [...drafts].some((dirty) => dirty());
+interface Draft {
+  dirty: () => boolean;
+  /** it stays as it is when another project is opened (Settings that aren't the project's) */
+  stays: boolean;
+  /** saved, deleted or given up: what comes next doesn't ask */
+  settled: boolean;
+}
+const drafts = new Set<Draft>();
+const unsaved = (all: Iterable<Draft> = drafts): boolean => [...all].some((d) => !d.settled && d.dirty());
 
 /** Asks about edits that are about to be dropped. true: drop them. */
 export const askToDrop = (text = 'You have changes that aren’t saved. Leave without saving them?', ok = 'Leave') =>
   confirmBox(text, { ok, danger: true });
+
+let question: Promise<boolean> | null = null;
+/** The question on screen, or a new one: two things that would drop the same edits ask once. */
+const askOnce = (): Promise<boolean> => (question ??= askToDrop().finally(() => (question = null)));
+
+/** Before showing something else in place of an editor on this page (another tab of Settings): asks if it has edits.
+ *  false: leave it as it is. */
+export const mayLeave = async (): Promise<boolean> => !unsaved() || (await askOnce());
+
+/** Opens another project (go() sends it; undefined: it failed), after asking about edits that go with the one open now.
+ *  undefined too when you stay: then nothing was sent. */
+export async function switchProject<T>(go: () => Promise<T | undefined>): Promise<T | undefined> {
+  const going = [...drafts].filter((d) => !d.stays);
+  if (!unsaved(going)) return go();
+  if (!(await askOnce())) return undefined;
+  const before = state.data?.project?.id;
+  // (not asked again on the way, by a page opened right after)
+  for (const d of going) d.settled = true;
+  try {
+    return await go();
+  } finally {
+    await refreshState();
+    // it didn't open: the edits are still here
+    if (state.data?.project?.id === before) for (const d of going) d.settled = false;
+  }
+}
 
 if (typeof window !== 'undefined')
   window.addEventListener('beforeunload', (e) => {
@@ -17,18 +51,18 @@ if (typeof window !== 'undefined')
     e.returnValue = true;
   });
 
-/** While this editor is on the page, leaving it asks first when dirty() says there are edits. Returns done(): what was
- *  typed is saved or deleted, so going on must not ask. */
-export function useUnsaved(dirty: () => boolean): () => void {
+/** While this editor is on the page, leaving it asks first when dirty() says there are edits. stays: opening another
+ *  project doesn't drop them. Returns done(): what was typed is saved or deleted, so going on must not ask. */
+export function useUnsaved(dirty: () => boolean, { stays = false }: { stays?: boolean } = {}): () => void {
   const latest = useRef(dirty);
   latest.current = dirty;
-  const settled = useRef(false);
+  const draft = useRef<Draft>({ dirty: () => latest.current(), stays, settled: false });
   useEffect(() => {
-    const ask = () => !settled.current && latest.current();
-    drafts.add(ask);
-    return () => void drafts.delete(ask);
+    const d = draft.current;
+    drafts.add(d);
+    return () => void drafts.delete(d);
   }, []);
-  return useCallback(() => void (settled.current = true), []);
+  return useCallback(() => void (draft.current.settled = true), []);
 }
 
 // ---------- going to another page ----------
@@ -47,7 +81,7 @@ export function replacePage(hash: string): void {
 /** Calls route() for every new address (#/…), after asking when the page has unsaved edits. Staying goes back to the
  *  page's own place in the browser's history, so Back and Forward still lead where they did: each place is numbered,
  *  since nothing else tells a new link from Back. Returns how to stop. */
-export function watchPages(route: () => void, ask: () => Promise<boolean> = askToDrop): () => void {
+export function watchPages(route: () => void, ask: () => Promise<boolean> = askOnce): () => void {
   const placeNow = (): number | undefined => (history.state as { place?: number } | null)?.place;
   const number = (place: number) => history.replaceState({ ...(history.state as object | null), place }, '');
   // the place the address is at, and the one the page on screen belongs to

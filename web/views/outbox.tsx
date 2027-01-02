@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '../ui/button.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { attempt, toast, ago, refreshSoon } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
+import { useUnsaved } from '../unsaved.ts';
 import { fetchFile } from '../client/http.ts';
 import { fileUrl } from '../client/connection.ts';
 import { openFile } from '../filepreview.tsx';
@@ -145,6 +146,7 @@ function Questions() {
 
 function Compose({ accounts, added }: { accounts: string[]; added: () => void }) {
   const [text, setText] = useState('');
+  useUnsaved(() => !!text.trim());
   const [account, setAccount] = useState(accounts[0]);
   const [busy, setBusy] = useState(false);
   const save = async () => {
@@ -235,6 +237,13 @@ function PostCard({ p, chats, changed }: { p: OutboxPost; chats: GatewayChatChoi
     .map((c) => ({ value: chatValue(c), label: `${c.title} · ${c.instanceName}` }));
   const [chat, setChat] = useState(chatValue(p.gateway));
   const picked = chats.find((c) => chatValue(c) === chat);
+  useUnsaved(
+    () =>
+      editable &&
+      (JSON.stringify([parts, images, title]) !== fromServer ||
+        chat !== chatValue(p.gateway) ||
+        (discussing && !!note.trim())),
+  );
   const edits = () => ({
     parts,
     ...(p.images ? { images } : {}),

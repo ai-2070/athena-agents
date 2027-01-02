@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { attempt, copy } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
+import { useUnsaved } from '../unsaved.ts';
 import { Button, IconButton } from '../ui/button.tsx';
 import { FieldRow, PanelNote, Row, RowActions, Section, Sections, Segmented, SwitchRow } from '../ui/controls.tsx';
 import { Dot } from '../ui/marks.tsx';
@@ -126,6 +127,7 @@ function OwnTunnel({ s, save, check }: { s: WebhookStatus; save: (url: string) =
   const [open, setOpen] = useState(!!s.publicUrl);
   const [url, setUrl] = useState(s.publicUrl);
   useEffect(() => setUrl(s.publicUrl), [s.publicUrl]);
+  useUnsaved(() => url.trim() !== s.publicUrl, { stays: true });
   if (!open)
     return (
       <PanelNote>

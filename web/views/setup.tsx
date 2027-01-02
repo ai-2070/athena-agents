@@ -15,7 +15,7 @@ import { LookTab } from './look.tsx';
 import { AboutTab } from './about.tsx';
 import { Tabs } from '../ui/controls.tsx';
 import { Icon, reactPage } from '../ui/react.tsx';
-import { replaceAddress } from '../unsaved.ts';
+import { mayLeave, replaceAddress } from '../unsaved.ts';
 import type { ComponentType } from 'react';
 
 type TabId = 'general' | 'connections' | 'gateways' | 'mcp' | 'programs' | 'webhooks' | 'look' | 'about';
@@ -408,7 +408,9 @@ function SettingsPage() {
     pendingFind.current = null;
   }, [tab, drawn]);
 
-  const go = (t: TabId, { sub, find }: { sub?: string; find?: string } = {}) => {
+  const go = async (t: TabId, { sub, find }: { sub?: string; find?: string } = {}) => {
+    // (another tab, or this one drawn again, drops what is typed in it)
+    if ((t !== tab || sub) && !(await mayLeave())) return;
     lastTab = t;
     // the tab reads ?sub= when it draws (Connections: Accounts or Outbox)
     replaceAddress(`#/settings?tab=${t}${sub ? `&sub=${sub}` : ''}`);
@@ -426,7 +428,7 @@ function SettingsPage() {
   const choose = (hit: Hit) => {
     if ('here' in hit) {
       if (panel.current) focusText(panel.current, hit.here, 0);
-    } else go(hit.tab, { sub: hit.sub, find: hit.find });
+    } else void go(hit.tab, { sub: hit.sub, find: hit.find });
   };
 
   return (
@@ -435,7 +437,7 @@ function SettingsPage() {
         label="Settings"
         tabs={TABS.filter((t) => !t.hidden || t.id === tab).map((t) => ({ value: t.id, label: t.label }))}
         value={tab}
-        onChange={(t) => go(t)}
+        onChange={(t) => void go(t)}
         rowClassName="@container mb-9 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line [&>.tabs]:-mb-px [&>.tabs]:min-w-0 [&>.tabs]:flex-1 [&>.tabs]:border-b-0 [&>.tabs]:[mask-image:linear-gradient(to_right,transparent,#000_var(--fade-start,0px),#000_calc(100%-var(--fade-end,0px)),transparent)] [&>.tabs>button]:py-3.5 @max-[66rem]:[&>.tabs]:basis-full"
         aside={<SettingsSearch onChoose={choose} />}
       >

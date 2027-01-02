@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { state } from '../../web/core.ts';
 import * as general from '../../web/views/settings.tsx';
+import * as setup from '../../web/views/setup.tsx';
 import { setPath } from '../../web/views/settings.tsx';
 import type { AppState, VeniceAccountInfo } from '../../shared/types.ts';
 
@@ -223,6 +224,43 @@ describe('General & keys', () => {
     );
     await settle();
     expect(row.querySelector('input')!.value).toBe('sk-or-1');
+  });
+
+  it('asks before another tab, or another page, drops settings and keys not saved yet', async () => {
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const press = async (text: string) => {
+      await act(async () =>
+        [...document.querySelectorAll<HTMLButtonElement>('.modal button')].find((b) => b.textContent === text)!.click(),
+      );
+      await settle();
+    };
+    const tab = (text: string) =>
+      [...el.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === text)!;
+    location.hash = '#/settings?tab=general';
+    await act(async () => setup.render(el));
+    await settle();
+    expect(asks()).toBe(false);
+    await type(fieldInput('Claude Code model'), 'opus');
+    expect(asks()).toBe(true);
+    await act(async () => tab('About').click());
+    await settle();
+    expect(document.querySelector('.modal')?.textContent).toContain('You have changes that aren’t saved.');
+    await press('Cancel');
+    expect(fieldInput('Claude Code model').value).toBe('opus');
+    expect(location.hash).toContain('tab=general');
+    await act(async () => button('Save settings').click());
+    await settle();
+    expect(asks()).toBe(false);
+    // (a pasted key has a Save of its own)
+    await type(el.querySelector<HTMLInputElement>('.ai-key input')!, 'sk-or-1');
+    expect(asks()).toBe(true);
+    await act(() => new Promise((r) => setTimeout(r, 520)));
+    await act(async () => tab('About').click());
+    await settle();
+    await press('Leave');
+    expect(tab('About').getAttribute('aria-selected')).toBe('true');
+    expect(asks()).toBe(false);
+    act(() => setup.unmount());
   });
 
   it('session search starts off and saves at once', async () => {

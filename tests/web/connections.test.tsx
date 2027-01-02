@@ -124,6 +124,19 @@ describe('the Outbox', () => {
     expect(count.textContent).toBe('281/280');
   });
 
+  it('a post you are writing or changing counts as not saved, one as the server has it does not', async () => {
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    await openOutbox();
+    expect(asks()).toBe(false);
+    const text = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Text"]')!;
+    await type(text, 'Hello you');
+    expect(asks()).toBe(true);
+    await type(text, 'Hello world');
+    expect(asks()).toBe(false);
+    await type(el.querySelector<HTMLTextAreaElement>('textarea[aria-label="New post"]')!, 'Mine');
+    expect(asks()).toBe(true);
+  });
+
   it('a double click saves one draft, and a failed save can be tried again', async () => {
     await openOutbox();
     const ok = globalThis.fetch;
@@ -359,6 +372,22 @@ describe('Connections', () => {
     expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/settings')!.body).toEqual({
       x: { clientId: 'new-id' },
     });
+  });
+
+  it('asks before the Outbox takes the place of a form half filled in', async () => {
+    await openConnections('#/settings?tab=connections&sub=accounts');
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(asks()).toBe(false);
+    const name = () => el.querySelector<HTMLInputElement>('input[placeholder^="Your Reddit username"]')!;
+    await type(name(), 'ada');
+    expect(asks()).toBe(true);
+    await act(async () =>
+      [...el.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent?.startsWith('Outbox'))!.click(),
+    );
+    await settle();
+    await act(async () => btn(document.querySelector('.modal')!, 'Cancel').click());
+    await settle();
+    expect(name().value).toBe('ada');
   });
 
   it("keeps the other app's half-filled form on Save, and your own when saving fails", async () => {

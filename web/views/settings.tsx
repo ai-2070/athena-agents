@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { ReactNode } from 'react';
 import { attempt, toast, refreshSoon, navigate } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
+import { useUnsaved } from '../unsaved.ts';
 import type { SettingsChange } from '../../shared/api/settings.ts';
 import { brainModelChip, openModelPicker } from '../models.tsx';
 import { memoryButton, BRAIN } from '../memory.tsx';
@@ -123,6 +124,7 @@ function GeneralForm({
   const patch = useRef<Patch>({});
   // (the save bar shows while there is something in the patch)
   const [dirty, setDirty] = useState(false);
+  useUnsaved(() => Object.keys(patch.current).length > 0, { stays: true });
   const setP = (path: string, value: unknown) => {
     setPath(patch.current, path, value);
     setDirty(true);
@@ -936,6 +938,7 @@ function SecretField({
   optional?: boolean;
 }) {
   const [value, setValue] = useState('');
+  useUnsaved(() => !!value.trim(), { stays: true });
   const saved = secrets[k] || { set: false };
   const [testing, setTesting] = useState(false);
   const [account, setAccount] = useState<VeniceAccountInfo | null>(null);

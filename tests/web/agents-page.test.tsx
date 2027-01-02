@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectEvents, state } from '../../web/core.ts';
 import * as agents from '../../web/views/agents.tsx';
 import { engineLabel } from '../../web/views/agents.tsx';
+import { openProjectMenu } from '../../web/projects.tsx';
 import type { Agent, AppState } from '../../shared/types.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -311,7 +312,53 @@ describe('the agent editor', () => {
     });
   });
 
-  it('opening another project loads the editor again from it (the old unsaved form is gone)', async () => {
+  it('asks before another project opens over unsaved edits, and sends nothing when you stay', async () => {
+    Element.prototype.getAnimations ??= () => [];
+    const projects = [
+      { id: 'p1', name: 'Alpha' },
+      { id: 'p2', name: 'Beta' },
+    ];
+    state.data = { ...state.data!, project: { ...projects[0], skills: [] }, projects } as unknown as AppState;
+    let opened = 'p1';
+    const was = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url === '/api/projects/p2/activate') opened = 'p2';
+      if (url === '/api/state')
+        return new Response(
+          JSON.stringify({ ...state.data!, project: { ...projects.find((p) => p.id === opened)!, skills: [] } }),
+        );
+      return was(url, init);
+    });
+    const sent = () => requests.filter((r) => r.url === '/api/projects/p2/activate').length;
+    const pick = async () => {
+      await act(async () => openProjectMenu(document.body));
+      await settle();
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>('.proj-menu [data-id="p2"] .st-menu-item')!.click(),
+      );
+      await settle();
+    };
+    const press = async (text: string) => {
+      await act(async () => btn(document.querySelector('.modal')!, text).click());
+      await act(() => new Promise((r) => setTimeout(r, 540)));
+    };
+    await open(['a1', 'edit']);
+    await type(field('Name'), 'Unsaved A edit');
+    await pick();
+    expect(document.querySelectorAll('.modal')).toHaveLength(1);
+    await press('Cancel');
+    expect(sent()).toBe(0);
+    expect(field('Name').value).toBe('Unsaved A edit');
+    await pick();
+    await press('Leave');
+    expect(sent()).toBe(1);
+    expect(document.querySelector('.modal')).toBeNull();
+    expect(field('Name').value).toBe('Writer');
+    expect(btn(el, 'Save').disabled).toBe(true);
+  });
+
+  // (from another tab, or by the server: too late to ask)
+  it('a project opened elsewhere loads the editor again from it, never saving the old form into it', async () => {
     await open(['a1', 'edit']);
     await type(field('Name'), 'Unsaved A edit');
     const loads = () => requests.filter((r) => r.method === 'GET' && r.url === '/api/agents/a1').length;
