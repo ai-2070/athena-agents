@@ -874,7 +874,7 @@ const TOOLS: ToolDef[] = [
     ),
     run: async ({ url, offset, max_chars }: { url: string; offset?: number; max_chars?: number }, ctx) => {
       if (!/^https?:\/\//i.test(String(url))) throw new Error('Only http(s) URLs.');
-      const page = await readPage(String(url), ctx.runId || `agent:${ctx.agent.id}`, ctx.signal);
+      const page = await readPage(String(url), ctx.runId || `agent:${ctx.agent.id}`, ctx.signal, Number(offset) > 0);
       return { text: pagePart(page, offset, max_chars) };
     },
   },

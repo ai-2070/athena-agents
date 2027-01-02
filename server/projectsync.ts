@@ -10,17 +10,7 @@ import { updateProject } from './projects.ts';
 import { DIR, savedCopy, savedPath, setCopyAside } from './savedcopy.ts';
 import type { SavedProjectFile } from './savedcopy.ts';
 import { savedOpacity } from '../shared/look.ts';
-import {
-  dataPath,
-  ensureDir,
-  exists,
-  isPlainDir,
-  readJSON,
-  readPlain,
-  writeJSON,
-  sameFolder,
-  uid,
-} from './util.ts';
+import { dataPath, ensureDir, exists, isPlainDir, readJSON, readPlain, writeJSON, sameFolder, uid } from './util.ts';
 import { cleanAutomation, cleanAutomations } from './automations/clean.ts';
 import {
   VERSIONS_KEPT,

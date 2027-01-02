@@ -3,13 +3,16 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { callTool } from '../../server/tools.ts';
-import { htmlToMarkdown, forgetPages } from '../../server/webread.ts';
+import { forgetPages, pageTextOf } from '../../server/webread.ts';
+import { htmlToMarkdown } from '../../server/htmlmarkdown.ts';
 import { awaitHandoffs } from '../../server/handoffs.ts';
 import { saveHandoff } from '../../server/execution.ts';
 import { activeProject } from '../../server/store.ts';
 
 let server: http.Server;
 let hits = 0;
+// what /changing answers next
+let changing = { status: 200, text: '' };
 const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 const reader = { id: 'reader', name: 'Reader', toolGroups: ['browser'] };
 
@@ -18,6 +21,8 @@ beforeAll(async () => {
     hits++;
     if (req.url === '/long')
       return void res.writeHead(200, { 'content-type': 'text/plain' }).end(`${'x'.repeat(30_000)}THE-END`);
+    if (req.url === '/changing')
+      return void res.writeHead(changing.status, { 'content-type': 'text/plain' }).end(changing.text);
     if (req.url === '/pic')
       return void res.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from([0x89, 0x50]));
     res
@@ -43,9 +48,93 @@ describe('htmlToMarkdown', () => {
     expect(md).toContain('```\na\n  b\n```');
     expect(md).not.toMatch(/Menu|x\(\)|\bF\b/);
   });
+
+  it('keeps what is written with < and > in code, links and headings', () => {
+    const md = htmlToMarkdown(
+      '<h2>The &lt;dialog&gt; element</h2><p>Use <code>&lt;div&gt;</code> or <code>Array&lt;string&gt;</code>: see <a href="/d">&lt;details&gt; here</a>, when 1 < 2 and 3 > 2. &amp;lt; stays.</p>',
+      'https://example.com/',
+    );
+    expect(md).toBe(
+      '## The <dialog> element\n\nUse `<div>` or `Array<string>`: see [<details> here](https://example.com/d), when 1 < 2 and 3 > 2. &lt; stays.',
+    );
+  });
+
+  it('reads a page that is all in one form, and links however they are quoted', () => {
+    expect(
+      htmlToMarkdown(
+        `<body><form id="aspnetForm"><p>The <a href="/it's">first</a>, <a href=/b class=x>second</a> and <a data-href="/no" name="c">third</a>.</p><select><option>No</option></select></form></body>`,
+        'https://example.com/',
+      ),
+    ).toBe("The [first](https://example.com/it's), [second](https://example.com/b) and third.");
+  });
+
+  it('reads any 5 MB of broken page in a few seconds', () => {
+    const size = 5 * 1024 * 1024;
+    const pieces = [
+      '<',
+      '<!--',
+      '<form ',
+      '<a href="x">',
+      '<title',
+      '<h1>',
+      '</nav ',
+      '<svg><a href=x><code>',
+      '<p>a</p>',
+    ];
+    const pages = [
+      ...pieces.map((p) => p.repeat(Math.ceil(size / p.length))),
+      `<pre>${' '.repeat(size)}x</pre>`,
+      `<a href${' '.repeat(size)}>x</a>`,
+    ];
+    // (each took minutes to hours when the time grew with the square of the length)
+    for (const page of pages) {
+      const from = performance.now();
+      htmlToMarkdown(page);
+      expect(performance.now() - from).toBeLessThan(15_000);
+    }
+  }, 180_000);
+});
+
+describe('the encoding of a page', () => {
+  const bytes = (...n: number[]) => new Uint8Array(n);
+  const ascii = (s: string, ...rest: number[]) => new Uint8Array([...Buffer.from(s, 'latin1'), ...rest]);
+  it('is what the site, or the page itself, says', () => {
+    expect(pageTextOf(bytes(0x93, 0xfa, 0x96, 0x7b), 'text/html; charset=Shift_JIS')).toBe('日本');
+    expect(pageTextOf(ascii('<meta charset="windows-1251">', 0xcf, 0xf0), 'text/html')).toMatch(/Пр$/);
+    expect(
+      pageTextOf(
+        ascii('<meta http-equiv="Content-Type" content="text/html; charset=euc-kr">', 0xc7, 0xd1),
+        'text/html',
+      ),
+    ).toMatch(/한$/);
+    expect(pageTextOf(ascii('<?xml version="1.0" encoding="ISO-8859-1"?>', 0xe9), 'application/rss+xml')).toMatch(/é$/);
+    expect(pageTextOf(bytes(0xff, 0xfe, 0x41, 0x00), 'text/plain')).toBe('A');
+  });
+  it('is UTF-8 when nothing says, or Western European when it isn’t', () => {
+    const utf8 = new Uint8Array(Buffer.from('é日'));
+    expect(pageTextOf(utf8, 'text/html')).toBe('é日');
+    expect(pageTextOf(utf8, 'text/html; charset=made-up')).toBe('é日');
+    expect(pageTextOf(bytes(0x63, 0x61, 0x66, 0xe9), 'text/html')).toBe('café');
+    // (cut in the middle of a letter: still UTF-8)
+    expect(pageTextOf(utf8.subarray(0, 4), 'text/html', true)).toBe('é');
+  });
 });
 
 describe('fetch_url', () => {
+  it('reads a page again from its start, and never answers with an old error', async () => {
+    const read = async (args: object = {}) =>
+      (await callTool(reader, 'fetch_url', { url: `${base()}/changing`, ...args })).text;
+    changing = { status: 503, text: 'Busy' };
+    expect(await read()).toContain('HTTP 503');
+    changing = { status: 200, text: `one${'x'.repeat(30_000)}end-one` };
+    expect(await read()).toMatch(/^HTTP 200 .*\n\none/);
+    changing = { status: 200, text: `two${'x'.repeat(30_000)}end-two` };
+    // (the next part is of the page as it was when its first part was read)
+    expect(await read({ offset: 20_000 })).toContain('end-one');
+    expect(await read()).toMatch(/\n\ntwo/);
+    expect(await read({ offset: 20_000 })).toContain('end-two');
+  });
+
   it('returns a page as Markdown', async () => {
     const r = (await callTool(reader, 'fetch_url', { url: `${base()}/` })).text;
     expect(r).toMatch(/^HTTP 200 /);
