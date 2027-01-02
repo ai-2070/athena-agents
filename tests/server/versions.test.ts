@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agents, workflows } from '../../server/store.ts';
+import type { Workflow } from '../../server/workflows.ts';
 import { newAgent } from '../../server/library.ts';
 import * as skills from '../../server/skills.ts';
 import { applyActions } from '../../server/overseer.ts';
@@ -178,6 +179,12 @@ describe('agents and teams', () => {
     workflows.save({ ...workflows.get(t.id)!, lastScheduledAt: 999_999 } as Partial<Team>);
     restoreVersion('team', t.id, historyOf('team', t.id).versions[0].id);
     expect(workflows.get(t.id)).toMatchObject({ description: 'Goal A', lastScheduledAt: 999_999 });
+    // one brought back with its schedule on starts from now
+    const before = Date.now();
+    workflows.save({ ...workflows.get(t.id)!, enabled: true });
+    workflows.remove(t.id);
+    undelete('team', t.id);
+    expect((workflows.get(t.id) as Workflow).lastScheduledAt).toBeGreaterThanOrEqual(before);
   });
 
   it('brings back a deleted agent and team', () => {

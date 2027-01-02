@@ -7,7 +7,8 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
-import { chats, saveSettings, workflows } from '../../server/store.ts';
+import { createProject } from '../../server/projects.ts';
+import { activeProject, chats, saveSettings, setActiveProject, withProject, workflows } from '../../server/store.ts';
 import { newBatch } from '../../server/uploads.ts';
 import { HOME } from '../../server/util.ts';
 import { workspaceOf } from '../../server/tools.ts';
@@ -313,6 +314,24 @@ describe('team chats', () => {
     await until(() => !teamState(t.id).loop && quiet(t.id));
     expect(userPosts(t.id)).toEqual(['status update please', 'status update please']);
     expect(getThread(t.id).messages.at(-1)?.text).toBe('Loop done: sent 2 times.');
+  });
+
+  it('/loop goes on in its own project while another one is open', async () => {
+    const t = makeTeam();
+    const home = activeProject();
+    const other = await createProject({ name: 'Elsewhere' });
+    const there = <T>(fn: () => T) => withProject(home, fn);
+    setActiveProject(other.id);
+    try {
+      expect(there(() => loopInTeam(t.id, '2x status update please')).loop).toMatchObject({ times: 2 });
+      await release();
+      await until(() => there(() => userPosts(t.id)).length === 2);
+      await release();
+      await until(() => there(() => !teamState(t.id).loop && quiet(t.id)));
+      expect(there(() => getThread(t.id)).messages.at(-1)?.text).toBe('Loop done: sent 2 times.');
+    } finally {
+      setActiveProject(home.id);
+    }
   });
 });
 

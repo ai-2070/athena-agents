@@ -4,6 +4,7 @@ import { agents, automations, workflows, log } from './store.ts';
 import { automationNames, restoreAutomation } from './automations/store.ts';
 import { stepSubtitle, stepTitle } from '../shared/automations/describe.ts';
 import { outline } from '../shared/automations/graph.ts';
+import { scheduleStarts } from '../shared/routines.ts';
 import { bringBackPicture } from './agentpicture.ts';
 import { memoryTitle, memoryVersionsDir, readMemory, writeMemory, isMemoryOwner } from './memory.ts';
 import type { MemoryVersionItem } from './memory.ts';
@@ -361,7 +362,9 @@ export function restoreVersion(kind: VersionKind, id: string, vid: string): { na
               lastScheduledAt: (now as Team & { lastScheduledAt?: number }).lastScheduledAt,
             }
           : {};
-        const t = workflows.save({ ...(v.item as Team), id, ...keep });
+        const back = { ...(v.item as Team), id, ...keep };
+        // (one brought back, or with another schedule than now, starts from now)
+        const t = workflows.save({ ...back, ...(scheduleStarts(back, now) ? { lastScheduledAt: Date.now() } : {}) });
         log('team', `${now ? 'Restored an earlier version of' : 'Brought back'} the team ${t.name}`);
         return { name: t.name };
       }

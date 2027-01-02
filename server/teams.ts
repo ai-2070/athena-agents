@@ -15,7 +15,6 @@ import {
   emit,
   log,
   activeProject,
-  openProject,
   getSettings,
   withProject,
   listProjects,
@@ -957,8 +956,8 @@ function answerRelays(teamId: string, stopped: boolean) {
 }
 
 // Questions from a team that was stopped or cleared: no answer is wanted any more. Cleared: the
-// questions it was asked are gone too, and the teams that asked hear so.
-function dropRelays(teamId: string, { cleared }: { cleared: boolean }) {
+// questions it was asked are gone too, and the teams that asked hear so. deleted: the name of a team that is gone.
+function dropRelays(teamId: string, { cleared, deleted }: { cleared: boolean; deleted?: string }) {
   const pid = activeProject().id;
   for (const x of [...relays]) {
     if (x.pid !== pid || (x.from !== teamId && !(cleared && x.to === teamId))) continue;
@@ -967,7 +966,10 @@ function dropRelays(teamId: string, { cleared }: { cleared: boolean }) {
     if (asker) {
       post(asker, {
         from: 'system',
-        text: `#${getTeam(teamId)?.name || 'That team'}'s chat was cleared before it answered.`,
+        text:
+          deleted === undefined
+            ? `#${getTeam(teamId)?.name || 'That team'}'s chat was cleared before it answered.`
+            : `#${deleted} was deleted before it answered.`,
       });
       settled(asker.id);
     }
@@ -1750,8 +1752,8 @@ function fireLoop(teamId: string) {
   const l = r.loop;
   if (!l || !l.due || !teamDone(teamId) || r.held.length) return;
   const team = getTeam(teamId);
-  // (another project is open now: its threads are the ones in view)
-  if (!team || l.project !== openProject().id) return void stopTeamLoop(teamId, null);
+  // (it goes on in its own project, whichever is open; a project you removed has nowhere to post)
+  if (!team || !listProjects().some((p) => p.id === l.project)) return void stopTeamLoop(teamId, null);
   l.due = false;
   l.done++;
   l.posted = true;
@@ -1855,7 +1857,7 @@ export function stopTeam(teamId: string) {
 
 /** Ends the work going on in a team's thread before it is emptied or swapped for another conversation, so nothing
  *  late lands in the next one. */
-function endThreadWork(teamId: string): void {
+function endThreadWork(teamId: string, deleted?: string): void {
   clearWork('team', teamId);
   // drop queued work and turns still running
   const r = runtime(teamId);
@@ -1875,7 +1877,21 @@ function endThreadWork(teamId: string): void {
   stopTeamLoop(teamId, null);
   r.episode = { turns: 0 };
   stopChildren(teamRunId(teamId));
-  dropRelays(teamId, { cleared: true });
+  dropRelays(teamId, { cleared: true, deleted });
+}
+
+/** Deletes a team: its work stops, also in its private copies (a board task's, a gateway chat's), and teams that
+ *  wait for its answer hear that none comes. Its chat stays on disk, for when the team is brought back. */
+export function removeTeam(team: Team): void {
+  let copies: Team[] = [];
+  try {
+    copies = privateTeams().filter((t) => privateTeamRecord(t.id)?.target.id === team.id);
+  } catch {
+    /* a private conversation that can't be read doesn't keep the team from going */
+  }
+  // (the record first: a message held for it mustn't start it again)
+  teamStore.remove(team.id);
+  for (const t of [team, ...copies]) endThreadWork(t.id, team.name);
 }
 // the agents' sessions for a conversation that is gone: they forget it
 function dropSessions(sessions: Record<string, string> | undefined): void {

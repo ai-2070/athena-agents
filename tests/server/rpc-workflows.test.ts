@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { handleRpc } from '../../server/rpc.ts';
 import { newAgent } from '../../server/library.ts';
 import { agents, runs, workflows } from '../../server/store.ts';
+import { due } from '../../server/workflows.ts';
+import type { Workflow } from '../../server/workflows.ts';
 import type { Team, WorkflowRun } from '../../shared/types.ts';
 
 let base = '';
@@ -134,6 +136,18 @@ describe('teams over oRPC', () => {
     expect(deep.members).toHaveLength(1);
     expect(deep.members[0]).not.toBe(a.id);
     expect(await send('POST', '/api/workflows/nobody/clone')).toEqual(gone);
+  });
+
+  it('switch a schedule on, or change one, without running it for a time that already passed', async () => {
+    const schedule = { type: 'interval', minutes: 60 };
+    const t = (await send('POST', '/api/workflows', { name: 'Hourly', schedule })).json as unknown as Workflow;
+    const change = async (body: object) =>
+      (await send('PUT', `/api/workflows/${t.id}`, body)).json as unknown as Workflow;
+    expect(due((await change({ enabled: true }))!, Date.now())).toBe(false);
+    workflows.save({ ...workflows.get(t.id)!, lastScheduledAt: 1 } as Partial<Workflow>);
+    // (another change leaves it as it was)
+    expect((await change({ name: 'Every hour' })).lastScheduledAt).toBe(1);
+    expect(due(await change({ schedule: { type: 'interval', minutes: 30 } }), Date.now())).toBe(false);
   });
 
   it('delete a team with the agents on no other team', async () => {

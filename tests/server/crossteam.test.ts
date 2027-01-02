@@ -6,7 +6,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeServer, until } from './wait.ts';
 import { newAgent } from '../../server/library.ts';
 import { saveSettings, workflows } from '../../server/store.ts';
-import { getThread, otherTeams, postUserMessage, queueUserMessage, stopTeam, teamState } from '../../server/teams.ts';
+import { privateTeamId } from '../../server/private-conversations.ts';
+import {
+  getThread,
+  otherTeams,
+  postUserMessage,
+  queueUserMessage,
+  removeTeam,
+  stopTeam,
+  teamState,
+} from '../../server/teams.ts';
 import { fromTeam, parseTeamRefs, teamFrom } from '../../shared/teams.ts';
 import type { Team, TeamMessage } from '../../shared/types.ts';
 
@@ -243,5 +252,31 @@ describe('one team asks another', () => {
     const msgs = getThread(front.id).messages;
     expect(msgs.map((m) => m.from)).toEqual(['user', 'system']);
     expect(msgs[1].text).toBe('#Back Office was stopped before it answered.');
+  });
+
+  it('a team deleted before it answered: its work stops, and the asking team hears so and goes on', async () => {
+    const asker = agent('Waiter');
+    // (on another team too, so it isn't deleted with this one)
+    const slow = agent('Slowpoke');
+    const front = team('Front Hall', asker.id);
+    const back = team('Back Room', slow.id);
+    await postUserMessage(front.id, '#Back Room count the chairs');
+    // a copy of it at work for a task of the board
+    const copy = privateTeamId('board-chairs', back.id);
+    await postUserMessage(copy, 'Count the tables');
+    await settle([], () => teamState(back.id).working.length > 0 && teamState(copy).working.length > 0);
+    await queueUserMessage(front.id, 'And then the tables');
+    expect(teamState(front.id).held).toHaveLength(1);
+
+    removeTeam(back);
+    await settle([front.id], () => getThread(front.id).messages.some((m) => m.from === asker.id));
+    expect(getThread(front.id).messages.map((m) => `${m.from === asker.id ? 'Waiter' : m.from}: ${m.text}`)).toEqual([
+      'user: #Back Room count the chairs',
+      'system: #Back Room was deleted before it answered.',
+      'user: And then the tables',
+      'Waiter: Okay.',
+    ]);
+    await settle([], () => !teamState(back.id).working.length && !teamState(copy).working.length);
+    for (const id of [back.id, copy]) expect(getThread(id).messages.some((m) => m.from === slow.id)).toBe(false);
   });
 });

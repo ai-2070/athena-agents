@@ -295,14 +295,18 @@ export function due(
     const days = s.days?.length ? s.days : [0, 1, 2, 3, 4, 5, 6];
     return (s.times?.length ? s.times : ['09:00']).some((time) => {
       const [h, m] = time.split(':').map(Number);
-      const target = new Date(now);
-      target.setHours(h, m, 0, 0);
-      return (
-        days.includes(target.getDay()) &&
-        now >= target.getTime() &&
-        last < target.getTime() &&
-        now - target.getTime() < 60 * 60_000
-      );
+      // (a time late yesterday too: missed at 23:30, it still runs just after midnight)
+      return [0, 1].some((ago) => {
+        const target = new Date(now);
+        target.setDate(target.getDate() - ago);
+        target.setHours(h, m, 0, 0);
+        return (
+          days.includes(target.getDay()) &&
+          now >= target.getTime() &&
+          last < target.getTime() &&
+          now - target.getTime() < 60 * 60_000
+        );
+      });
     });
   }
   return false;

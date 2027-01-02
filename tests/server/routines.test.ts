@@ -112,6 +112,18 @@ describe('daily schedules', () => {
     routine.lastScheduledAt = at(17, 30);
     expect(due(routine, at(17, 31))).toBe(false);
   });
+
+  it('catches up on a time missed up to an hour before, also over midnight', () => {
+    const at = (day: number, hour: number, minute = 0) => new Date(2030, 5, day, hour, minute).getTime();
+    const late = { enabled: true, schedule: { type: 'daily', times: ['23:30'] }, lastScheduledAt: at(9, 23, 30) };
+    expect(due(late, at(11, 0, 10))).toBe(true);
+    expect(due(late, at(11, 0, 31))).toBe(false);
+    // (once, and only when yesterday was one of its days)
+    expect(due({ ...late, lastScheduledAt: at(11, 0, 10) }, at(11, 0, 11))).toBe(false);
+    const day = new Date(at(10, 12)).getDay();
+    expect(due({ ...late, schedule: { ...late.schedule, days: [day] } }, at(11, 0, 10))).toBe(true);
+    expect(due({ ...late, schedule: { ...late.schedule, days: [(day + 1) % 7] } }, at(11, 0, 10))).toBe(false);
+  });
 });
 
 describe('cleanSchedule()', () => {

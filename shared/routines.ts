@@ -1,4 +1,5 @@
 // Routine helpers the server and the page share: finding @mentions in a routine's text.
+import { canonical } from './canonical.ts';
 import type { RoutineMention, Schedule } from './types.ts';
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -109,6 +110,15 @@ export function scheduleText(s: Schedule | undefined): string {
   if (s.type === 'interval') return `every ${s.minutes || 60} min`;
   const days = s.days?.length && s.days.length < 7 ? ` ${s.days.map((d) => DAY_NAMES[d]).join(' ')}` : '';
   return `daily ${(s.times?.length ? s.times : ['09:00']).join(', ')}${days}`;
+}
+
+/** Whether a saved schedule starts from now: it was switched on, or changed while on. (Then it doesn't run at once for a
+ *  time that already passed.) */
+export function scheduleStarts(
+  next: { schedule?: Schedule; enabled?: boolean },
+  old?: { schedule?: Schedule; enabled?: boolean } | null,
+): boolean {
+  return !!next.enabled && (!old?.enabled || canonical(next.schedule ?? null) !== canonical(old.schedule ?? null));
 }
 
 /** A schedule from loose input (the Brain's actions): unknown fields dropped, values kept in range. */

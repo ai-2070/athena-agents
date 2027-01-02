@@ -11,11 +11,16 @@ import { pickMember } from '../brain.ts';
 import { cleanAttachments } from '../uploads.ts';
 import { deleteAgent } from './agents.ts';
 import { refuse, refusing } from './refuse.ts';
+import { scheduleStarts } from '../../shared/routines.ts';
+import type { Team } from '../../shared/types.ts';
 
 const os = implement(contract);
 
 const gone = (): never => refuse('That team is unavailable.', 404);
 const saved = (id: string) => workflows.get(id) || gone();
+/** Saves a team. A schedule switched on or changed doesn't run for a time that already passed. */
+const save = (next: Partial<Team>, old?: Team) =>
+  workflows.save({ ...next, ...(scheduleStarts(next, old) ? { lastScheduledAt: Date.now() } : {}) });
 // what comes in: a team's files only from this project's uploads, and its symbol only an emoji
 const cleaned = <T extends { files?: string[]; mark?: string }>(body: T): T => ({
   ...body,
@@ -31,16 +36,19 @@ export const workflowsRouter = os.router({
       .map((t) => ({ ...t, state: teams.teamState(t.id), last: teams.getThread(t.id, 1).messages[0] || null })),
   ),
   create: os.create.handler(({ input }) =>
-    workflows.save({ name: 'New workflow', steps: [], schedule: { type: 'none' }, enabled: false, ...cleaned(input) }),
+    save({ name: 'New workflow', steps: [], schedule: { type: 'none' }, enabled: false, ...cleaned(input) }),
   ),
   get: os.get.handler(({ input }) => teams.getTeam(input.id) || gone()),
-  change: os.change.handler(({ input: { id, ...body } }) => workflows.save({ ...saved(id), ...cleaned(body), id })),
+  change: os.change.handler(({ input: { id, ...body } }) => {
+    const old = saved(id);
+    return save({ ...old, ...cleaned(body), id }, old);
+  }),
   remove: os.remove.handler(({ input }) => {
     const team = teams.getTeam(input.id);
     if (!team) return { ok: true as const };
     // its runs going now stop first: a step waiting for your approval must not act once it is gone
     wfs.stopRunsOf(team.id);
-    workflows.remove(team.id);
+    teams.removeTeam(team);
     teamMarks.dropMarkFiles(team.id);
     log('team', `Deleted team ${team.name}`);
     // its agents go with it, except those still on another team
