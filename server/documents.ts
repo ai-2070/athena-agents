@@ -489,6 +489,42 @@ const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const PRESENTATION_NS = 'http://schemas.openxmlformats.org/presentationml/2006/main';
 const RELATIONSHIPS_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+// Reading a part's XML: on the server's own thread, so however broken or hostile a part is, it takes time in step with
+// its length. A tag is looked at no further than the next "<" (XML has none inside one), and a closing tag is never
+// searched for ahead: elements() meets it on the way.
+
+interface XmlTag {
+  kind: 'open' | 'close' | 'empty';
+  attributes: string;
+  /** where it starts, and where what follows it does */
+  at: number;
+  end: number;
+}
+/** Every tag of this name, with any prefix or none. */
+function* tags(xml: string, name: string): Generator<XmlTag> {
+  for (const m of xml.matchAll(new RegExp(`<(/?)(?:\\w+:)?${name}((?:\\s[^<>]*|/)?)>`, 'g'))) {
+    const empty = m[2]!.endsWith('/');
+    yield {
+      kind: m[1] ? 'close' : empty ? 'empty' : 'open',
+      attributes: empty ? m[2]!.slice(0, -1) : m[2]!,
+      at: m.index,
+      end: m.index + m[0].length,
+    };
+  }
+}
+/** Every element of this name that closes, each up to the first closing tag after it. */
+function* elements(xml: string, name: string): Generator<{ attributes: string; body: string }> {
+  let open: XmlTag | null = null;
+  for (const tag of tags(xml, name)) {
+    if (tag.kind === 'close') {
+      if (open) yield { attributes: open.attributes, body: xml.slice(open.end, tag.at) };
+      open = null;
+    } else if (open) continue;
+    else if (tag.kind === 'open') open = tag;
+    else yield { attributes: tag.attributes, body: '' };
+  }
+}
+
 /** The prefix a part's XML gives a namespace, with its colon ('w:'), '' when it is the default one, else usual's. */
 function nsPrefix(xml: string, uri: string, usual: string): string {
   const head = xml.slice(0, 20_000);
@@ -496,6 +532,16 @@ function nsPrefix(xml: string, uri: string, usual: string): string {
   if (named) return `${named[1]}:`;
   if (head.includes(`xmlns="${uri}"`)) return '';
   return `${usual}:`;
+}
+
+/** Tables in tables in tables: cells nested deeper than this count as part of the one they are in. */
+const CELL_DEPTH_MAX = 20;
+/** A cell's text on one line, without the separators its own last cells left. */
+function cellText(text: string): string {
+  const line = text.replace(/\s+/g, ' ');
+  let end = line.length;
+  while (line.endsWith(' |', end)) end -= 2;
+  return line.slice(0, end).trim();
 }
 
 /**
@@ -506,11 +552,13 @@ function runsAsLines(xml: string, prefix: 'w' | 'a'): string {
   // (the prefix the file itself gives the namespace: w: and a: are usual, but any name or none is the same)
   const ns = nsPrefix(xml, prefix === 'w' ? WORD_NS : DRAWING_NS, prefix);
   const token = new RegExp(
-    `<${ns}t(?:\\s[^>]*)?>([^<]*)</${ns}t>|<${ns}tab/>|<${ns}br(?:\\s[^>]*)?/>|<${ns}tc(?:\\s[^>]*)?>|</${ns}p>|</${ns}tc>|</${ns}tr>`,
+    `<${ns}t(?:\\s[^<>]*)?>([^<]*)</${ns}t>|<${ns}tab/>|<${ns}br(?:\\s[^<>]*)?/>|<${ns}tc(?:\\s[^<>]*)?>|</${ns}p>|</${ns}tc>|</${ns}tr>`,
     'g',
   );
   // the text outside any cell, then one entry per cell open around this point (a table can sit in a cell)
   const open: string[] = [''];
+  // cells open past CELL_DEPTH_MAX
+  let deeper = 0;
   const add = (text: string) => {
     open[open.length - 1] += text;
   };
@@ -522,13 +570,15 @@ function runsAsLines(xml: string, prefix: 'w' | 'a'): string {
     else if (tag === `</${ns}tr>`) add(inCell ? ' ' : '\n');
     else if (tag === `</${ns}tc>`) {
       if (!inCell) continue;
-      const cell = open
-        .pop()!
-        .replace(/\s+/g, ' ')
-        .replace(/(?: \|)+$/, '')
-        .trim();
-      add(`${cell} | `);
-    } else open.push('');
+      if (deeper) {
+        deeper--;
+        add(' | ');
+      } else {
+        const cell = cellText(open.pop()!);
+        add(`${cell} | `);
+      }
+    } else if (open.length > CELL_DEPTH_MAX) deeper++;
+    else open.push('');
   }
   // (cells never closed: their text still counts)
   while (open.length > 1) {
@@ -551,7 +601,8 @@ export function wordText(bytes: Uint8Array): string {
 /** Where each relationship of a part points: id → part name, from the folder the part is in. */
 function relationTargets(rels: string, folder: string): Map<string, string> {
   const targets = new Map<string, string>();
-  for (const [rel] of rels.matchAll(/<(?:\w+:)?Relationship\b[^>]*>/g)) {
+  for (const { kind, attributes: rel } of tags(rels, 'Relationship')) {
+    if (kind === 'close') continue;
     const id = /\bId="([^"]+)"/.exec(rel)?.[1];
     const raw = /\bTarget="([^"]+)"/.exec(rel)?.[1];
     if (!id || !raw) continue;
@@ -593,7 +644,7 @@ function spoken(fragment: string): string {
 /** Every <t>'s text in a fragment, run after run (a rich-text string's pieces). Not how it is read aloud (<rPh>, which
  *  Japanese workbooks keep beside the words). */
 const runsText = (fragment: string) =>
-  [...spoken(fragment).matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)<\/(?:\w+:)?t>/g)].map((m) => xmlText(m[1]!)).join('');
+  [...spoken(fragment).matchAll(/<(?:\w+:)?t(?:\s[^<>]*)?>([^<]*)<\/(?:\w+:)?t>/g)].map((m) => xmlText(m[1]!)).join('');
 
 /**
  * An Excel workbook's text: each sheet under its name, a row per line, cells split by tabs. Values are what Excel
@@ -612,52 +663,62 @@ export function excelText(bytes: Uint8Array): { text: string; sheets: string[]; 
   if (workbook === undefined) throw new DocumentError('it has no workbook in it.');
   const targets = relationTargets(parts.get('xl/_rels/workbook.xml.rels') ?? '', 'xl');
   // (an empty one closes itself: it counts too, as cells name theirs by its place)
-  const shared = [
-    ...(parts.get('xl/sharedStrings.xml') ?? '').matchAll(
-      /<(?:\w+:)?si\s*\/>|<(?:\w+:)?si(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?si>/g,
-    ),
-  ].map((m) => runsText(m[1] ?? ''));
+  // (on one line from the start: a long one can be named by very many cells)
+  const oneLine = (text: string) => text.replace(/[\t\n\r]+/g, ' ');
+  const shared = [...elements(parts.get('xl/sharedStrings.xml') ?? '', 'si')].map((si) => oneLine(runsText(si.body)));
   const sheets: string[] = [];
   const notes: string[] = [];
   const out: string[] = [];
   let length = 0;
   let cut = false;
-  for (const [sheet] of workbook.matchAll(/<(?:\w+:)?sheet\b[^>]*>/g)) {
+  // (each part is one sheet's: a workbook that names one again and again isn't read again and again)
+  const unread = new Map(parts);
+  for (const { kind, attributes: sheet } of tags(workbook, 'sheet')) {
+    if (kind === 'close') continue;
     const name = xmlText(/\bname="([^"]*)"/.exec(sheet)?.[1] ?? 'Sheet');
     // (the relationships' prefix is usually r, but any will do)
     const relId = /\s\w+:id="([^"]+)"/.exec(sheet)?.[1];
-    const xml = relId ? parts.get(targets.get(relId) ?? '') : undefined;
+    const part = (relId && targets.get(relId)) || '';
+    const xml = unread.get(part);
+    unread.delete(part);
     sheets.push(name);
     if (xml === undefined || cut) continue;
     const rows: string[] = [];
     // rows with something in them: what the limit counts, and what the note says were left out
     let total = 0;
-    // an empty row closes itself; matched first, so it can't swallow the next
-    for (const row of xml.matchAll(/<(?:\w+:)?row\b[^>]*\/>|<(?:\w+:)?row\b[^>]*>([\s\S]*?)<\/(?:\w+:)?row>/g)) {
-      if (cut) break;
+    for (const row of elements(xml, 'row')) {
       const cells: string[] = [];
-      for (const cell of (row[1] ?? '').matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
-        const attributes = cell[1]!;
-        const body = cell[2] ?? '';
+      let next = 0;
+      let size = 0;
+      for (const { attributes, body } of elements(row.body, 'c')) {
         const ref = /\br="([A-Z]+)\d+"/.exec(attributes)?.[1];
         const type = /\bt="([^"]+)"/.exec(attributes)?.[1];
         const raw = /<(?:\w+:)?v>([^<]*)<\/(?:\w+:)?v>/.exec(body)?.[1];
         let value = '';
         if (type === 's') value = shared[Number(raw)] ?? '';
-        else if (type === 'inlineStr') value = runsText(body);
+        else if (type === 'inlineStr') value = oneLine(runsText(body));
         else if (type === 'b') value = raw === '1' ? 'TRUE' : raw === '0' ? 'FALSE' : '';
-        else if (raw !== undefined) value = xmlText(raw);
-        const at = ref ? columnIndex(ref) : cells.length;
+        else if (raw !== undefined) value = oneLine(xmlText(raw));
+        const at = ref ? columnIndex(ref) : next;
+        next = Math.max(next, at + 1);
+        // (an empty cell takes room only when one with text comes after it)
+        if (!value) {
+          if (at < cells.length) cells[at] = '';
+          continue;
+        }
         while (cells.length < at) cells.push('');
-        cells[at] = value.replace(/[\t\n\r]+/g, ' ');
+        cells[at] = value;
+        size += value.length;
+        // enough to know: this row is only counted, or is more than there is room for
+        if (rows.length >= SHEET_MAX_ROWS || length + size > WORKBOOK_TEXT_MAX) break;
       }
       while (cells.length && !cells.at(-1)) cells.pop();
       if (!cells.length) continue;
       total += 1;
       if (rows.length >= SHEET_MAX_ROWS) continue;
-      const line = cells.join('\t');
-      length += line.length + 1;
-      if (length > WORKBOOK_TEXT_MAX) {
+      const line = length + size > WORKBOOK_TEXT_MAX ? null : cells.join('\t');
+      length += (line?.length ?? size) + 1;
+      if (line === null || length > WORKBOOK_TEXT_MAX) {
         cut = true;
         notes.push(`The workbook's text stops in sheet “${name}”, after ${WORKBOOK_TEXT_MAX} characters.`);
         break;
@@ -689,9 +750,15 @@ export function powerpointText(bytes: Uint8Array): { text: string; slides: numbe
   // (with the prefixes the deck gives its namespaces: p: and r: are usual)
   const p = nsPrefix(deck, PRESENTATION_NS, 'p');
   const r = nsPrefix(deck, RELATIONSHIPS_NS, 'r');
-  const order = [...deck.matchAll(new RegExp(`<${p}sldId\\b[^>]*\\b${r}id="([^"]+)"`, 'g'))]
-    .map((m) => targets.get(m[1]!))
-    .filter((name): name is string => !!name && parts.has(name));
+  const linked = new RegExp(`<${p}sldId(?:\\s[^<>]*)\\b${r}id="([^"<>]+)"`, 'g');
+  // (each slide once, whatever the list says)
+  const order = [
+    ...new Set(
+      [...deck.matchAll(linked)]
+        .map((m) => targets.get(m[1]!))
+        .filter((name): name is string => !!name && parts.has(name)),
+    ),
+  ];
   // (a deck whose list can't be followed: its slides by number)
   const names = order.length
     ? order

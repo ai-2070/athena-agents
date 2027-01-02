@@ -12,9 +12,12 @@ import {
   UNPACKED_MAX_BYTES,
   documentKind,
   documentText,
+  excelText,
   pdfText,
+  powerpointText,
   readDocumentFile,
   readDocumentPart,
+  wordText,
 } from '../../server/documents.ts';
 import { compound, declareSizes, docx, pdf, pptx, pptxRaw, prefixedXlsx, xlsx } from './fixtures/documents.ts';
 
@@ -142,6 +145,43 @@ describe('the text of each kind', () => {
     const read = await documentText('excel', zipSync(parts));
     expect(read.text).toBe('--- Sheet: S ---\n東京\t\t大阪');
   });
+
+  it('takes time in step with the length, however broken or hostile the file is', () => {
+    const rep = (piece: string) => piece.repeat(Math.ceil(5_000_000 / piece.length));
+    const workbook = (part: string, xml: string, from = xlsx({ S: '<row/>' }, ['a'])) => {
+      const parts = unzipSync(from);
+      parts[part] = strToU8(xml);
+      return zipSync(parts, { level: 1 });
+    };
+    const strings = 'xl/sharedStrings.xml';
+    const sheet = 'xl/worksheets/sheet1.xml';
+    const long = workbook(strings, `<si><t>${'x\n'.repeat(1_000_000)}</t></si>`);
+    const books = [
+      ...['<si>', '<si ', '<si><rPh>'].map((s) => workbook(strings, rep(s))),
+      ...['<row>', '<row ', '<row><c>', '<row><c r="XFD1"/></row>'].map((s) => workbook(sheet, rep(s))),
+      workbook(sheet, `<row>${rep('<c r="A1" t="s"><v>0</v></c>')}</row>`, long),
+      workbook('xl/workbook.xml', rep('<sheet name="S" r:id="rId1"/>'), workbook(sheet, rep('<row><c/></row>'))),
+      workbook('xl/_rels/workbook.xml.rels', rep('<Relationship ')),
+    ];
+    const words = [
+      ...['<w:t ', '<w:tc>', '<w:tc><w:br '].map(rep),
+      `${'<w:tc>'.repeat(400_000)}${'</w:tc>'.repeat(400_000)}`,
+      `<w:tc>${rep('<w:tc></w:tc>')}</w:tc>`,
+    ].map(docx);
+    const decks = [
+      workbook('ppt/presentation.xml', rep('<p:sldId '), pptx([['one']])),
+      workbook('ppt/presentation.xml', rep('<p:sldId id="1" r:id="rId1"/>'), pptxRaw(rep('<a:t>x</a:t>'))),
+    ];
+    // (each took minutes to hours when the time grew with the square of the length)
+    const timed = (read: () => unknown) => {
+      const from = performance.now();
+      read();
+      expect(performance.now() - from).toBeLessThan(15_000);
+    };
+    for (const b of books) timed(() => excelText(b));
+    for (const w of words) timed(() => wordText(w));
+    for (const d of decks) timed(() => powerpointText(d));
+  }, 180_000);
 
   it('reads a workbook whose elements carry a prefix', async () => {
     const read = await documentText('excel', prefixedXlsx());
