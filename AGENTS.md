@@ -22,6 +22,7 @@ bun run test         # bun test, through scripts/test.ts: tests/server, then tes
 bun run check        # typecheck + lint + format:check + test: run before you call a change done
 bun run build        # bundle web/ and its Tailwind CSS into public/dist
 bun run icons        # regenerate web/icons.ts after adding names in scripts/build-icons.ts
+bun scripts/build-marble.ts   # redraw the light pages' marble (public/pantheon/marble.png)
 bun server/index.ts --port 4900 --no-open   # a second instance
 bun scripts/try-agent.ts <agentId> "message" [--port 4800] [--approve]
 bun scripts/soul-ab.ts <agent> [--against <ref>]   # a library soul vs. its last version on tests/souls tasks
@@ -64,7 +65,7 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
   `web/core.ts`); every React root comes from `createAppRoot` in `root.tsx` (a test checks).
 - `web/client/`: the page's only way to the server (`rpc`, `api`, uploads, sockets). A test fails if other code
   writes `/api/`, `fetch(` or `new WebSocket(`.
-- `web/styles/`: Tailwind CSS 4 (`app.css` entry, `base.css`, `components.css`).
+- `web/styles/`: Tailwind CSS 4 (`app.css` entry, `base.css`, `components.css`, `pantheon.css` for the temple's parts).
 - `web/theme.ts`, `web/look.ts`: light/dark (`isDark()`, `onThemeChange()`, `themeColor()`) and the accents.
 - `public/`: `index.html`. `public/dist` is build output, never edit it.
 - `scripts/dev.ts`, `scripts/vite-dev.ts`, `server/devpage.ts`: `bun run dev`. Production and desktop never use Vite.
@@ -111,12 +112,18 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
 
 ## Look
 
-"Linear, but white": quiet surfaces, hairline borders, one accent, Geist, roomy spacing. Light/dark comes from
-`settings.look.theme` on `<html data-theme>`. `DESIGN.md` records the Brain chat's styling and motion.
+The app is a Greek temple: painted marble in light, black-gloss pottery on true `#000` in dark. Read `DESIGN.md` before
+any visual change: what each piece is, where ornament may go and what to keep out (and the Brain chat's styling and
+motion). Light/dark comes from `settings.look.theme` on `<html data-theme>`.
 
 - Colour comes from theme tokens (`bg-bg`, `bg-panel`, `border-line`, `text-ink`, `text-dim`, `text-accent`), never
   hard-coded hex for chrome. The accent is user-picked: don't assume a hue. Green "on", amber "waiting", red "failed".
+  `glyph`, `taenia`, `gilt` and `laurel` are the temple's paint: ornament only, never a state or a control.
+- Ornament goes on structure (edges, tops, ends, empty pages), never behind text, in a list row or on a control. Use the
+  pieces there are: `<Capital>`, `<Pediment>`, `<Temple>`, `<Dome>`, `<Laurel>` (`web/ui/temple.tsx`; `artEl()` in
+  `web/ui/architecture.ts` for plain DOM), and `.frieze`, `.meander`, `.dentils` (`web/styles/pantheon.css`).
 - Canvases, three.js and the terminal can't use `var()`: read `isDark()` / `themeColor()`, restyle on `onThemeChange()`.
+- `font-brand` (Cinzel) is for page, section and dialog titles only, 14px and up; everything else is Geist.
 - Sentence case everywhere (except the sidebar menu); mono only for code, paths, ids and keys. No uppercase
   letter-spaced captions, coloured glows or gradient text. Controls `rounded-ctl`, cards `rounded-box`.
 - **Controls are components, not class strings**: `Button`, `IconButton` (`web/ui/button.tsx`), `Pill`, `Badge`, `Dot`,

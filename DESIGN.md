@@ -65,7 +65,8 @@ with a fine line cut inside its edge. Both go down 1px when pressed. A field is 
 On the Station the same building stands in three dimensions (`web/views/stationtemple.ts`, colours in
 `stationpalette.ts`): the Brain sits in the rotunda, cut open toward you like an architect's section, with light falling
 through the oculus; each team has a round platform with a Greek key in its colour and a colonnade. Columns between you
-and the desks sink to stumps as you turn the map, so nothing hides an agent. The floor is the Pantheon's, circles and
+and the desks sink to stumps as you turn the map, so nothing hides an agent. In light a slanted ray of sun falls through the oculus and its disc wanders slowly over the
+floor. The floor is the Pantheon's, circles and
 squares in a grid: inlaid marble in light, hairlines on `#000` in dark. The voxel look keeps its own plain platforms.
 
 The drawings are SVG made by `web/ui/architecture.ts` (React: `web/ui/temple.tsx`, plain DOM: `artEl()`), from the real
