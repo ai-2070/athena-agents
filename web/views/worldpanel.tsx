@@ -55,7 +55,7 @@ type Tab = 'md' | 'built' | 'look' | 'world';
 
 const WORLD_EVENTS = new Set(['world', 'world-md', 'project']);
 const SECTION = 'mt-6 mb-2 text-[12px] leading-[normal] font-medium text-dim';
-const ROW = 'flex items-center gap-2 rounded-[10px] px-2.5 py-1.75 text-[13px]';
+const ROW = 'flex items-center gap-2 rounded-ctl px-2.5 py-1.75 text-[13px]';
 const ROW_META = 'text-[11.5px] text-faint';
 const ICON_BTN = 'flex-none';
 const BY: Record<string, string> = { you: 'you', brain: 'the Brain', agent: 'an agent' };
@@ -166,11 +166,13 @@ export function WorldPanel({
   return (
     <>
       <div className="flex items-center gap-3 px-5 pt-5 pb-2">
-        <span className="glass-plate grid size-8 flex-none place-items-center rounded-[10px] text-accent">
+        <span className="glass-plate grid size-8 flex-none place-items-center rounded-ctl text-accent">
           <Icon name="globe" size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="st-panel-title font-sans text-[16px] leading-[1.25] font-semibold">{w?.name || 'World'}</div>
+          <div className="st-panel-title font-brand text-[17px] leading-[1.25] font-semibold tracking-[0.01em]">
+            {w?.name || 'World'}
+          </div>
           <div className="hint truncate">{shown ? howText(shown) : 'Loading…'}</div>
         </div>
         {w && canTakePicture() ? (

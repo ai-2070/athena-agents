@@ -128,28 +128,30 @@ function Panel({
 }
 
 // (st-panel-title stays as a mark the tests look for)
-const TITLE = 'st-panel-title font-sans text-[16px] leading-[1.25] font-semibold tracking-[-0.015em] mt-0.5';
+const TITLE = 'st-panel-title font-brand text-[17px] leading-[1.25] font-semibold tracking-[0.01em] mt-0.5';
 // (the soft fade at both ends lets what scrolls past the head and the foot melt into the glass instead of being cut off)
 const BODY =
   'min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-6 [mask-image:linear-gradient(to_bottom,transparent_0,#000_12px,#000_calc(100%-18px),transparent_100%)]';
 // a row in the connection and team lists (st-conn stays as a mark the tests look for)
 const CONN =
-  'st-conn glass-plate flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-[13px] text-ink [transition:transform_0.18s_var(--ease-soft),background-color_0.18s,border-color_0.18s,color_0.18s,box-shadow_0.2s,opacity_0.2s] hover:border-line-2 hover:bg-panel-2';
+  'st-conn glass-plate flex w-full cursor-pointer items-center gap-2.5 rounded-ctl px-3 py-2.5 text-left text-[13px] text-ink [transition:transform_0.18s_var(--ease-soft),background-color_0.18s,border-color_0.18s,color_0.18s,box-shadow_0.2s,opacity_0.2s] hover:border-line-2 hover:bg-panel-2';
 const CONNS = 'mt-3 flex flex-col gap-2';
 // a file or folder in the Brain list (st-file stays as a mark the tests look for); one that opens is a button that lights up
 const FILE =
   'st-file flex min-w-0 items-center gap-1.5 overflow-hidden py-0.5 text-left text-[12.5px] text-ellipsis whitespace-nowrap text-dim';
-const FILE_OPENS = `${FILE} group cursor-pointer rounded-[4px] border-0 bg-transparent px-0 [transition:color_0.18s_cubic-bezier(0.37,0,0.63,1),translate_0.18s_cubic-bezier(0.37,0,0.63,1)] hover:translate-x-1 hover:text-accent focus-visible:text-accent`;
+const FILE_OPENS = `${FILE} group cursor-pointer rounded-ctl border-0 bg-transparent px-0 [transition:color_0.18s_cubic-bezier(0.37,0,0.63,1),translate_0.18s_cubic-bezier(0.37,0,0.63,1)] hover:translate-x-1 hover:text-accent focus-visible:text-accent`;
 // the Brain's three numbers
 const STAT =
-  'flex flex-col gap-1 rounded-[10px] border border-line bg-panel p-3 text-[12px] leading-[normal] font-medium text-dim shadow-[inset_0_1px_0_var(--glass-spec)]';
+  'flex flex-col gap-1 rounded-ctl border border-line bg-panel p-3 text-[12px] leading-[normal] font-medium text-dim shadow-[inset_0_1px_0_var(--glass-spec)]';
 const STAT_N = 'font-sans text-[22px] leading-[1.1] font-semibold tabular-nums tracking-[-0.02em] text-ink';
 // Quick actions stay quiet until hovered; the lead remains visible.
 const FACE =
-  'relative grid size-8 cursor-pointer place-items-center rounded-full border border-line bg-panel p-0 [transition:transform_0.15s,border-color_0.15s] hover:-translate-y-0.5 hover:border-accent [&_.avatar]:size-7 [&_.avatar]:rounded-full [&_.avatar]:text-[14px]';
+  'relative grid size-8 cursor-pointer place-items-center rounded-ctl border border-line bg-panel p-0 [transition:transform_0.15s,border-color_0.15s] hover:-translate-y-0.5 hover:border-accent [&_.avatar]:size-7.5 [&_.avatar]:rounded-[2px] [&_.avatar]:border-0 [&_.avatar]:text-[15px]';
 // the small actions beside a member (write, make lead, take off): quiet until hovered
 const MEMBER_ACT = 'text-[12px] leading-[normal] font-medium';
 const MEMBER_ACT_ON = `${MEMBER_ACT} text-amber hover:text-amber`;
+/** The skills an agent or team has (web/skillpick.ts), cut square like the chips around them. */
+const SKILLS = '[&_.pill-shadow]:rounded-ctl';
 const LEAD_STAR = 'absolute -top-1.25 -right-1 text-[12px] text-amber';
 
 function PanelHead({ api, children }: { api: StationPanelApi; children: ReactNode }) {
@@ -311,7 +313,7 @@ function BrainPanel({ api, d }: { api: StationPanelApi; d: AppState }) {
         {proj.logoAt ? (
           <DomNode
             as="span"
-            className="grid size-10 flex-none place-items-center overflow-hidden rounded-[10px] border border-line bg-ink/5"
+            className="grid size-10 flex-none place-items-center overflow-hidden rounded-ctl border border-line bg-ink/5"
             make={() => projectMark(proj as Project, 40)}
             deps={[proj.id, proj.logoAt]}
           />
@@ -321,8 +323,8 @@ function BrainPanel({ api, d }: { api: StationPanelApi; d: AppState }) {
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <div className="label">Project Brain</div>
           <div className={TITLE}>{proj.name || 'Project'}</div>
+          <div className="label">Project Brain</div>
         </div>
       </PanelHead>
       <div className={BODY}>
@@ -358,7 +360,7 @@ function BrainPanel({ api, d }: { api: StationPanelApi; d: AppState }) {
         >
           <Icon name="sparkles" size={14} className="text-accent" />
           <span className="flex-1">Ask the Brain…</span>
-          <kbd className="rounded-[5px] border border-line px-1.5 py-px font-sans text-[11px] leading-[normal] text-faint">
+          <kbd className="rounded-ctl border border-line px-1.5 py-px font-sans text-[11px] leading-[normal] text-faint">
             {brainKeyLabel(true)}
           </kbd>
         </button>
@@ -384,7 +386,7 @@ function BrainPanel({ api, d }: { api: StationPanelApi; d: AppState }) {
             <Icon name="pen-line" size={14} />
           </IconButton>
         </div>
-        <div className="overflow-hidden rounded-[10px] border border-line bg-panel shadow-[inset_0_1px_0_var(--glass-spec)]">
+        <div className="overflow-hidden rounded-ctl border border-line bg-panel shadow-[inset_0_1px_0_var(--glass-spec)]">
           <div className="border-b border-line px-3 py-2 font-mono text-[11.5px] leading-[1.5] text-dim wrap-anywhere">
             {proj.brainPath || ''}
           </div>
@@ -461,7 +463,7 @@ function BrainPanel({ api, d }: { api: StationPanelApi; d: AppState }) {
         </div>
         {d.approvals.length ? (
           <>
-            <div className="label mt-7">Needs you</div>
+            <div className="label mt-7 mb-2.5">Needs you</div>
             <div className="flex flex-col gap-2.5">
               {d.approvals.map((x) => (
                 <DomNode key={x.id} make={() => approvalCard(x)} deps={[JSON.stringify(x)]} />
@@ -529,11 +531,11 @@ function About({
     if (await attempt(() => rpc.projects.change({ id, name }), `Renamed to ${name}`)) refreshSoon(0);
   };
   return (
-    <div className="mb-3 rounded-[10px] border border-line bg-panel p-3 shadow-[inset_0_1px_0_var(--glass-spec)]">
+    <div className="mb-3 rounded-ctl border border-line bg-panel p-3 shadow-[inset_0_1px_0_var(--glass-spec)]">
       <div className="flex items-start gap-3">
         <button
           type="button"
-          className="grid size-16 flex-none cursor-pointer place-items-center overflow-hidden rounded-[10px] border border-line bg-ink/4 [transition:border-color_0.15s] hover:border-line-2"
+          className="grid size-16 flex-none cursor-pointer place-items-center overflow-hidden rounded-ctl border border-line bg-ink/4 [transition:border-color_0.15s] hover:border-line-2"
           title={proj.logoAt ? 'Change the logo' : 'Add a logo'}
           onClick={() => ref && void pickLogo(ref)}
         >
@@ -804,8 +806,8 @@ function TeamPanel({ api, d, id }: { api: StationPanelApi; d: AppState; id: stri
       <PanelHead api={api}>
         <Dot tone="color" style={badgeStyle(c)} />
         <div className="min-w-0 flex-1">
-          <div className="label">Team · group chat</div>
           <div className={TITLE}>{wf.name}</div>
+          <div className="label">Team · group chat</div>
         </div>
       </PanelHead>
       {/* (under the heading, not in it: a status line inside the head would pull the close button down to its middle) */}
@@ -864,7 +866,7 @@ function TeamPanel({ api, d, id }: { api: StationPanelApi; d: AppState; id: stri
               label: (
                 <>
                   Members
-                  <span className="ml-1.5 rounded-[8px] bg-panel-2 px-1.25 text-[10px] text-dim">{members.length}</span>
+                  <span className="ml-1.5 rounded-ctl bg-panel-2 px-1.25 text-[10px] text-dim">{members.length}</span>
                 </>
               ),
             },
@@ -907,7 +909,7 @@ function TeamMembers({
         Everyone sees the whole chat. Your messages go to the lead (★) first, or to whoever you @mention. Members hand
         work to each other with @Name.
       </p>
-      <div className="overflow-hidden rounded-[10px] border border-line bg-panel shadow-[inset_0_1px_0_var(--glass-spec)] [&>.st-member+_.st-member]:border-t [&>.st-member+_.st-member]:border-line">
+      <div className="overflow-hidden rounded-ctl border border-line bg-panel shadow-[inset_0_1px_0_var(--glass-spec)] [&>.st-member+_.st-member]:border-t [&>.st-member+_.st-member]:border-line">
         {members.map((a) => {
           const isLead = wf.lead === a.id;
           const now = api.now(a.id, id);
@@ -1123,6 +1125,7 @@ function TeamSetup({ api, d, wf, color }: { api: StationPanelApi; d: AppState; w
         hint="Every member gets these while it works for this team (on top of its own and the project's)."
       >
         <DomNode
+          className={SKILLS}
           make={() =>
             skillPicker(wf.skills || [], (v) => void api.saveTeam({ ...latest.current, skills: v }), {
               inherited: (d.project?.skills || []).map((slug) => ({ slug, from: 'project' })),
@@ -1166,7 +1169,7 @@ function TeamSetup({ api, d, wf, color }: { api: StationPanelApi; d: AppState; w
         {sch.type === 'daily' ? (
           // the daily message teams had before routines: it still runs, so it shows here until it is turned off
           <div className={`${CONN} mt-2 cursor-default hover:bg-transparent`}>
-            <span className="grid size-7 flex-none place-items-center rounded-[7px] bg-panel-2 text-dim">
+            <span className="grid size-7 flex-none place-items-center rounded-ctl bg-panel-2 text-dim">
               <Icon name="clock" size={13} />
             </span>
             <span className="min-w-0 flex-1">
@@ -1317,7 +1320,7 @@ function TeamRoutines({ wf }: { wf: TeamView }) {
                 : { text: 'Not run yet', cls: 'text-faint' };
         return (
           <button key={r.id} type="button" className={CONN} onClick={() => navigate(`#/routines/${r.id}`)}>
-            <span className="grid size-7 flex-none place-items-center rounded-[7px] bg-panel-2 text-dim">
+            <span className="grid size-7 flex-none place-items-center rounded-ctl bg-panel-2 text-dim">
               <Icon
                 name={r.schedule?.type === 'daily' ? 'calendar' : r.schedule?.type === 'interval' ? 'repeat' : 'hand'}
                 size={13}
@@ -1349,7 +1352,7 @@ function SetupBox({
   return (
     <section className="py-4 first:pt-0">
       <div className="flex items-center gap-2.5 text-[13px] font-semibold text-ink">
-        <span className="grid size-7 flex-none place-items-center rounded-[7px] bg-panel-2 text-dim">
+        <span className="grid size-7 flex-none place-items-center rounded-ctl bg-panel-2 text-dim">
           <Icon name={icon} size={13} />
         </span>
         {title}
@@ -1423,7 +1426,7 @@ function ModelSection({ a }: { a: Agent }) {
     }
   };
   return (
-    <Plate className="mt-4 flex flex-col gap-2 rounded-[10px] p-4">
+    <Plate className="mt-4 flex flex-col gap-2 rounded-ctl p-4">
       <div className="label">Model</div>
       <div className="flex items-center gap-3">
         <DomNode
@@ -1557,7 +1560,7 @@ function AgentPanel({ api, d, id, wfId }: { api: StationPanelApi; d: AppState; i
         </div>
         <div className="label mt-7">Skills</div>
         <DomNode
-          className="mt-3.5"
+          className={`mt-3.5 ${SKILLS}`}
           make={() =>
             skillPicker(
               a.skills || [],

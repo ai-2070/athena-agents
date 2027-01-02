@@ -212,7 +212,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
   const groups = dayGroups(shown);
   return (
     <div
-      className="grid h-[calc(var(--spacing-window)-56px)] grid-rows-[minmax(0,1fr)] grid-cols-[280px_minmax(0,1fr)] max-md:h-auto max-md:min-h-[calc(var(--spacing-window)-57px)] max-md:grid-cols-1"
+      className="grid h-[calc(var(--spacing-window)-var(--spacing-topbar))] grid-rows-[minmax(0,1fr)] grid-cols-[280px_minmax(0,1fr)] max-md:h-auto max-md:min-h-[calc(var(--spacing-window)-var(--spacing-topbar))] max-md:grid-cols-1"
       ref={page}
     >
       <aside className="flex min-h-0 flex-col border-r border-line bg-bg max-md:border-r-0 max-md:border-b">
@@ -287,7 +287,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
                 {tools.map((t) => (
                   <code
                     key={t}
-                    className="rounded-[6px] border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-dim"
+                    className="rounded-ctl border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[11px] text-dim"
                   >
                     {t}
                   </code>
@@ -327,7 +327,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
                 return (
                   <div key={c.id} className="group/chat relative">
                     <a
-                      className={`flex items-center gap-2.5 rounded-ctl px-2 py-1.5 text-[13px] [transition:background-color_0.12s,color_0.12s] ${on ? 'on bg-ink/[0.06] text-ink' : 'text-dim hover:bg-ink/[0.04] hover:text-ink'}`}
+                      className={`flex items-center gap-2.5 rounded-ctl px-2 py-1.5 text-[13px] [transition:background-color_0.12s,color_0.12s] ${on ? 'on bg-panel text-ink shadow-[0_0_0_1px_var(--color-line-2),var(--shadow-card)]' : 'text-dim hover:bg-ink/[0.05] hover:text-ink'}`}
                       aria-current={on ? 'page' : undefined}
                       href={`#/agents/${agent.id}/${c.id}`}
                       title={`${c.title || 'Chat'} · ${c.count} item${c.count === 1 ? '' : 's'}`}
@@ -362,7 +362,8 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
           {q && !shown.length ? <p className="m-0 px-2 py-3 text-[12.5px] text-faint">No chat matches.</p> : null}
         </nav>
       </aside>
-      <div className="flex min-h-0 min-w-0 flex-col [&_.composer]:border-0 [&_.composer]:bg-transparent">
+      {/* (on a phone the page scrolls under the message box: the page's own colour stands behind it) */}
+      <div className="flex min-h-0 min-w-0 flex-col [&_.composer]:border-0 [&_.composer]:bg-transparent max-md:[&_.composer]:bg-[linear-gradient(to_top,var(--color-bg)_88%,transparent)]">
         <div className="chat-head flex min-h-14 items-center gap-3 border-b border-line px-8 py-2.5 max-md:px-4">
           <button
             type="button"
@@ -384,10 +385,10 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
               title={`About ${kTokens(memory.tokens)} of ${kTokens(memory.window)} tokens. ${how} (Settings > Context).`}
             >
               Memory
-              <span className="relative h-1.5 w-14 overflow-hidden rounded-full bg-ink/[0.08] max-sm:hidden">
+              <span className="relative h-1.5 w-14 overflow-hidden rounded-[1px] bg-ink/[0.1] max-sm:hidden">
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-y-0 left-0 rounded-full ${full ? 'bg-amber' : 'bg-accent'}`}
+                  className={`absolute inset-y-0 left-0 ${full ? 'bg-amber' : 'bg-accent'}`}
                   style={{ width: `${Math.max(0, Math.min(100, memory.percent))}%` }}
                 />
               </span>
@@ -400,7 +401,7 @@ function ChatScreen({ agent, first, firstChats }: { agent: AgentDetail; first: C
               aria-label="Chat options"
               title="Rename, fork, clear memory or delete"
             >
-              <Icon name="ellipsis" size={16} />
+              <Icon name="ellipsis" size={18} className="text-ink" />
             </DropdownTrigger>
             <DropdownContent align="end" className="min-w-48">
               <DropdownItem icon="pencil" onClick={() => void rename()}>

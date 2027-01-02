@@ -29,6 +29,7 @@ import { Avatar, DomNode, Icon, IconWeightProvider, useAppState } from './ui/rea
 import { Dot } from './ui/marks.tsx';
 import { ChipSet } from './ui/controls.tsx';
 import { Button, IconButton } from './ui/button.tsx';
+import { Dome } from './ui/temple.tsx';
 import {
   Dropdown,
   DropdownContent,
@@ -193,11 +194,11 @@ const SUGGESTIONS = [
 ];
 
 // ---------- looks (dock-msg, user and brain stay: tests look them up) ----------
-// Answers sit on the glass with no card of their own (the name row says who wrote them); yours is a soft plate.
+// Answers sit on the glass with no card of their own (the name row says who wrote them); yours is a tablet (components.css).
 const MSG = 'dock-msg animate-[rise-in_0.22s_var(--ease-soft)] text-[14px] leading-[1.6] wrap-anywhere';
 const MSG_AGENT = MSG;
 const MSG_DRAFT = `${MSG} rounded-box border py-3 px-4 border-[color-mix(in_srgb,var(--color-accent)_40%,var(--color-line))] bg-panel`;
-const MSG_USER = `${MSG} user font-chat self-end max-w-[85%] whitespace-pre-wrap rounded-[12px] border border-line bg-panel-2 py-2.5 px-3.5`;
+const MSG_USER = `${MSG} user tablet font-chat self-end max-w-[85%] whitespace-pre-wrap pt-3 pb-2.5 px-3.5`;
 /** who wrote it: the avatar, the name, a hint (smaller in a team's thread) */
 const WHO = 'flex items-center gap-2.5 mb-2 [&_.avatar]:size-6 [&_.avatar]:text-[12px] [&_b]:text-[13px]';
 const WHO_SMALL = 'flex items-center gap-2.5 mb-2.5 [&_.avatar]:size-6 [&_.avatar]:text-[12px]';
@@ -208,7 +209,7 @@ const ANSWER = 'font-chat [&_p]:mx-0 [&_p]:mt-0 [&_p]:mb-2.5 [&_pre]:max-h-[220p
 const BRAIN_AV = 'avatar bg-accent/10 text-accent';
 const ACT = 'flex items-center gap-2.5 py-1.5 px-3 rounded-ctl text-[13px] border animate-[rise-in_.22s_ease-out_both]';
 const ACT_OK = `${ACT} bg-panel border-line`;
-const ACT_ERR = `${ACT} bg-amber/8 border-[color-mix(in_srgb,var(--color-amber)_35%,var(--color-line))]`;
+const ACT_ERR = `${ACT} bg-panel border-[color-mix(in_srgb,var(--color-amber)_50%,var(--color-line-2))] [&>.ico-svg]:text-amber`;
 
 // ---------- drawing ----------
 // React reads the module's state; notify() draws it again now, draw() at most once a frame.
@@ -240,7 +241,7 @@ export function initDock(): void {
   // the bottom bar holds the "Ask the Brain" button (and the minimized chats, web/chatwin.tsx)
   const bar = h('div.bottom-bar', {
     class:
-      'fixed z-45 left-1/2 bottom-4.5 max-md:bottom-3 [transform:translateX(-50%)] flex items-center gap-2.5 pointer-events-none *:pointer-events-auto',
+      'fixed z-45 left-[calc(50%+var(--beside-nav)/2)] bottom-4.5 max-md:bottom-3 [transform:translateX(-50%)] flex items-center gap-2.5 pointer-events-none *:pointer-events-auto',
   });
   const host = h('div.dom-contents');
   document.body.append(bar, host);
@@ -929,7 +930,7 @@ function DockList({ settings }: { settings: AppState['settings'] | undefined }) 
     <>
       {find}
       <div
-        className="dock-list flex-1 min-h-0 overflow-y-auto px-5 pt-4 pb-5 flex flex-col gap-6 [mask-image:linear-gradient(to_bottom,transparent_0,#000_12px,#000_calc(100%-14px),transparent_100%)]"
+        className={`dock-list flex-1 min-h-0 overflow-y-auto px-5 pt-4 pb-5 flex flex-col gap-6 [mask-image:linear-gradient(to_bottom,transparent_0,#000_12px,#000_calc(100%-14px),transparent_100%)] ${D.items.length ? '' : '[container-type:size]'}`}
         ref={list}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -939,16 +940,22 @@ function DockList({ settings }: { settings: AppState['settings'] | undefined }) 
         {D.items.length ? (
           D.items.map((it) => <Item key={it.id} it={it} settings={settings} />)
         ) : (
-          <div className="m-auto flex w-full max-w-[380px] flex-col items-center py-6 text-center max-sm:py-1">
-            <div className="mb-4 grid size-11 flex-none place-items-center max-sm:mb-2.5 rounded-[12px] border border-line bg-panel text-accent shadow-[inset_0_1px_0_var(--glass-spec)]">
-              <Icon name="sparkles" size={20} />
+          // (the dome takes what room the words and the three offers leave, and a short window goes without it)
+          <div className="m-auto flex w-full max-w-[380px] flex-col items-center text-center [@container(height<360px)]:max-w-[480px]">
+            <div className="oculus relative mb-3.5 grid size-[min(132px,calc(100cqh-272px))] flex-none place-items-center [@container(height<360px)]:hidden">
+              <Dome className="absolute inset-0" />
+              <span className="relative grid place-items-center">
+                <Icon name="sparkles" size={15} />
+              </span>
             </div>
-            <h3 className="m-0 text-[16px] leading-[1.3] font-semibold text-ink">Ask the Brain</h3>
-            <p className="mt-1.5 mb-0 text-[13.5px] leading-[1.55] text-dim">
+            <h3 className="m-0 font-brand text-[18px] leading-[1.3] font-semibold tracking-[0.01em] text-ink">
+              Ask the Brain
+            </h3>
+            <p className="mt-1.5 mb-0 text-[13.5px] leading-[1.55] text-balance text-dim">
               Ask about the project, or ask for anything to be done. It sees every agent and team, builds teams from the
               Agent library, and hands work to the right one.
             </p>
-            <div className="mt-5 flex w-full flex-col gap-1.5 max-sm:mt-3">
+            <div className="mt-4 flex w-full max-w-[380px] flex-col gap-1.5 [@container(height<360px)]:mt-3">
               {SUGGESTIONS.map((s) => (
                 <button type="button" key={s} className="dock-suggest" onClick={() => suggest(s)}>
                   {s}
@@ -1135,7 +1142,7 @@ function DockView({ bar }: { bar: HTMLElement }) {
         <button
           type="button"
           ref={(el) => void (D.launcher = el)}
-          className={`dock-launcher glass relative flex items-center gap-2.5 py-2.5 pr-3 pl-3.5 whitespace-nowrap cursor-pointer rounded-full text-ink font-sans text-[14px] font-medium leading-[normal] [transition:transform_0.18s_var(--ease-soft),opacity_0.2s] hover:[transform:translateY(-1px)] in-[.in-chat]:hidden in-[.no-brain-button]:hidden max-md:in-[.nav-open]:hidden ${D.launcherHidden ? ' hidden' : ''}`}
+          className={`dock-launcher glass relative flex items-center gap-2.5 py-2.5 pr-3 pl-3.5 max-sm:px-3 whitespace-nowrap cursor-pointer rounded-box text-ink font-sans text-[14px] font-medium leading-[normal] [transition:transform_0.18s_var(--ease-soft),opacity_0.2s] hover:[transform:translateY(-1px)] in-[.in-chat]:hidden in-[.no-brain-button]:hidden max-md:in-[.nav-open]:hidden ${D.launcherHidden ? ' hidden' : ''}`}
           style={D.launcherFaded ? { opacity: 0 } : undefined}
           title={brainKeyTitle()}
           onClick={() => toggle(true)}
@@ -1149,20 +1156,21 @@ function DockView({ bar }: { bar: HTMLElement }) {
               Brain is working…
             </span>
           ) : (
-            <span>Ask the Brain…</span>
+            // (on a phone the sign alone: the words would cover what is under them)
+            <span className="max-sm:sr-only">Ask the Brain…</span>
           )}
-          <kbd className="max-md:hidden font-sans text-[11.5px] font-medium leading-[normal] text-faint border border-line rounded-[6px] px-1.5 py-0.5 ml-1">
+          <kbd className="max-md:hidden font-sans text-[11.5px] font-medium leading-[normal] text-faint border border-line rounded-ctl px-1.5 py-0.5 ml-1">
             {brainKeyLabel(station)}
           </kbd>
         </button>,
         bar,
       )}
       <div
-        className={`dock fixed z-46 left-1/2 bottom-4 -translate-x-1/2 w-[min(680px,calc(100vw-32px))] h-[min(70vh,640px)] flex flex-col overflow-hidden rounded-[16px] ${D.shown ? '' : ' hidden'}`}
+        className={`dock fixed z-46 left-[calc(50%+var(--beside-nav)/2)] bottom-4 -translate-x-1/2 w-[min(680px,calc(100vw-32px-var(--beside-nav)))] h-[min(70vh,640px)] flex flex-col overflow-hidden rounded-box ${D.shown ? '' : ' hidden'}`}
         ref={(el) => void (D.panel = el)}
       >
         <div className="flex items-center gap-1.5 px-5 pt-4 pb-2 max-sm:px-4">
-          <b className="flex items-center gap-2.5 text-[14px] whitespace-nowrap">
+          <b className="flex items-center gap-2.5 font-brand text-[17px] leading-[1.3] tracking-[0.01em] whitespace-nowrap">
             <Icon name="brain" size={17} className="text-dim" />
             Brain chat
           </b>
@@ -1187,8 +1195,9 @@ function DockView({ bar }: { bar: HTMLElement }) {
             <Icon name="x" size={15} />
           </IconButton>
         </div>
-        {/* (their buttons pad their own words: less here, so they line up under the title) */}
-        <div className="px-[11px] max-sm:px-[7px]">
+        {/* (their buttons pad their own words: less here, so they line up under the title. Opened, they scroll before they
+            push the message box out of the window) */}
+        <div className="min-h-0 overflow-y-auto px-[11px] max-sm:px-[7px]">
           <TasksAndChats
             tasks={{ filters: true }}
             chats={{

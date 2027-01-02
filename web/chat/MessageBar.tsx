@@ -92,7 +92,8 @@ export function MessageBarView({ bar, variant, ...act }: { bar: MessageBar; vari
       className={[
         'msg-bar flex items-center gap-0.5 transition-opacity duration-150 motion-reduce:transition-none',
         mine ? 'self-end' : 'self-start',
-        variant === 'full' ? '-mt-3.5' : '-mt-3',
+        // (pulled toward the message it is about, and not in the way of the next one)
+        variant === 'full' ? '-mt-3.5 -mb-2' : '-mt-3 -mb-1.5',
         always ? '' : 'opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
       ].join(' ')}
     >

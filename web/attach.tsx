@@ -721,7 +721,7 @@ function SentChips({ paths }: { paths: readonly string[] }) {
               title={p}
             >
               <img
-                className="h-18 w-24 rounded-[8px] border border-line-2 object-cover group-hover:shadow-lift"
+                className="h-18 w-24 rounded-ctl border border-line-2 object-cover group-hover:shadow-lift"
                 src={url}
                 alt={name}
                 loading="lazy"

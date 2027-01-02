@@ -202,7 +202,7 @@ export function modelInfo(a: ModelTarget): ModelInfo {
 
 // the model chip; model-chip stays as a marker (the Brain chat and the Station panel style it from outside)
 const CHIP =
-  'inline-flex items-center gap-2 whitespace-nowrap py-1.5 px-3 border border-line-2 rounded-full bg-panel text-ink font-sans text-[12.5px] font-medium leading-[normal] cursor-pointer [transition:border-color_0.18s,background-color_0.18s] hover:bg-panel-2 [&_.ico-svg]:text-dim';
+  'inline-flex items-center gap-2 whitespace-nowrap py-1.5 px-3 border border-line-2 rounded-ctl bg-panel text-ink font-sans text-[12.5px] font-medium leading-[normal] cursor-pointer [transition:border-color_0.18s,background-color_0.18s] hover:bg-panel-2 [&_.ico-svg]:text-dim';
 // the search box over a list (the skill picker has one too)
 export const SEARCH = 'model-search mt-1 mb-2 px-3 py-2 text-[13.5px]';
 
@@ -266,7 +266,7 @@ function EffortTag({ effort }: { effort: Effort | '' }) {
   if (!effort) return null;
   return (
     <span
-      className="pill-shadow font-sans text-[10.5px] font-medium leading-[15px] text-accent border border-accent-dim rounded-full px-1.5"
+      className="pill-shadow font-sans text-[10.5px] font-medium leading-[15px] text-accent border border-accent-dim rounded-[2px] px-1.5"
       title={`Effort: ${EFFORT_NAMES[effort]}`}
     >
       {EFFORT_NAMES[effort]}
@@ -477,13 +477,13 @@ export function brainModelChip({
 
 // ---------- the picker's rows, tabs and boxes ----------
 const STAR_CLASS =
-  'flex-none grid place-items-center size-7 mr-0.5 rounded-[6px] text-faint cursor-pointer opacity-0 [transition:opacity_.15s,color_.15s,background_.15s] group-hover:opacity-100 focus-visible:opacity-100 hover:text-accent hover:bg-panel-2 [&.on]:opacity-100 [&.on]:text-accent [&.on_.ico-svg]:fill-current [@media(hover:none)]:opacity-100';
+  'flex-none grid place-items-center size-7 mr-0.5 rounded-ctl text-faint cursor-pointer opacity-0 [transition:opacity_.15s,color_.15s,background_.15s] group-hover:opacity-100 focus-visible:opacity-100 hover:text-accent hover:bg-panel-2 [&.on]:opacity-100 [&.on]:text-accent [&.on_.ico-svg]:fill-current [@media(hover:none)]:opacity-100';
 const EFFORT_LEVEL_CLASS =
-  "relative isolate flex-1 min-w-0 py-1.5 px-1 rounded-[7px] text-dim font-sans text-[12px] font-medium leading-[normal] cursor-pointer whitespace-nowrap [transition:color_.15s] hover:text-ink [&.on]:text-ink [&.on]:before:absolute [&.on]:before:inset-0 [&.on]:before:-z-10 [&.on]:before:origin-top-left [&.on]:before:rounded-[inherit] [&.on]:before:bg-panel [&.on]:before:shadow-raised [&.on]:before:content-['']";
+  "relative isolate flex-1 min-w-0 py-1.5 px-1 rounded-ctl text-dim font-sans text-[12px] font-medium leading-[normal] cursor-pointer whitespace-nowrap [transition:color_.15s] hover:text-ink [&.on]:text-ink [&.on]:before:absolute [&.on]:before:inset-0 [&.on]:before:-z-10 [&.on]:before:origin-top-left [&.on]:before:rounded-[inherit] [&.on]:before:bg-panel [&.on]:before:shadow-raised [&.on]:before:content-['']";
 const TAB_CLASS =
-  "relative flex h-15 min-w-0 flex-col items-center justify-center gap-1.5 px-1 border border-line rounded-[10px] text-dim font-sans text-[11.5px] font-medium leading-[normal] cursor-pointer [transition:border-color_.15s,color_.15s,background_.15s,box-shadow_.15s] hover:text-ink hover:bg-panel-2 hover:border-line-2 [&>span:last-child]:max-w-full [&>span:last-child]:truncate [&.on]:border-accent [&.on]:text-ink [&.on]:bg-accent/10 [&.on]:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)] [&.cur]:after:content-[''] [&.cur]:after:absolute [&.cur]:after:top-1.5 [&.cur]:after:right-1.5 [&.cur]:after:size-1.5 [&.cur]:after:rounded-full [&.cur]:after:bg-ok";
+  "relative flex h-15 min-w-0 flex-col items-center justify-center gap-1.5 px-1 border border-line rounded-ctl text-dim font-sans text-[11.5px] font-medium leading-[normal] cursor-pointer [transition:border-color_.15s,color_.15s,background_.15s,box-shadow_.15s] hover:text-ink hover:bg-panel-2 hover:border-line-2 [&>span:last-child]:max-w-full [&>span:last-child]:truncate [&.on]:border-accent [&.on]:text-ink [&.on]:bg-accent/10 [&.on]:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)] [&.cur]:after:content-[''] [&.cur]:after:absolute [&.cur]:after:top-1.5 [&.cur]:after:right-1.5 [&.cur]:after:size-1.5 [&.cur]:after:rounded-full [&.cur]:after:bg-ok";
 const MISSING_CLASS =
-  'flex items-center gap-2 mx-1.5 mb-1.5 px-2.25 py-1.75 rounded-[8px] text-[12px] text-amber bg-amber/10';
+  'flex items-center gap-2 mx-1.5 mb-1.5 px-2.25 py-1.75 rounded-ctl border border-[color-mix(in_srgb,var(--color-amber)_50%,var(--color-line-2))] bg-panel text-[12px] text-amber';
 const SHORT: Record<Effort, string> = {
   minimal: 'Min',
   low: 'Low',
@@ -494,8 +494,8 @@ const SHORT: Record<Effort, string> = {
 };
 /** A model row: its mark in a small tile, its name over where it runs, a check when it is the one in use. */
 const ROW_CLASS =
-  'flex-1 min-w-0 gap-3! py-2! px-2! rounded-[9px]! disabled:opacity-50 disabled:cursor-not-allowed [&.on]:bg-accent/8 [&.on]:text-ink';
-const ROW_TILE = 'grid size-8 flex-none place-items-center rounded-[8px] border border-line bg-panel-2 text-icon';
+  'flex-1 min-w-0 gap-3! py-2! px-2! rounded-ctl! disabled:opacity-50 disabled:cursor-not-allowed [&.on]:bg-accent/8 [&.on]:text-ink';
+const ROW_TILE = 'grid size-8 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-icon';
 /** How the class of a row is spelled: the markers a test or the app looks up, then the look. */
 const classes = (...parts: (string | false)[]) => parts.filter(Boolean).join(' ');
 
@@ -1458,7 +1458,7 @@ function ModelPicker({ anchor, cur, apply, title, local, engines, providers, ope
             </div>
             <div
               ref={effortRow}
-              className="flex gap-0.5 rounded-[9px] border border-line bg-ink/[0.03] p-0.5"
+              className="flex gap-0.5 rounded-ctl border border-line bg-ink/[0.03] p-0.5"
               role="group"
               aria-label="Effort"
             >

@@ -24,7 +24,7 @@ export function projectMark(
   // (proj-logo: the places that show it can round it differently, [&_.proj-logo]:…)
   if (url)
     return h('img.proj-logo', {
-      class: 'inline-block flex-none rounded-[5px] object-contain align-middle',
+      class: 'inline-block flex-none rounded-ctl object-contain align-middle',
       src: url,
       alt: '',
       width: size,

@@ -13,7 +13,7 @@ import { Icon } from './ui/react.tsx';
 const ROW =
   'group relative flex items-center [&.dragging]:opacity-40 [&.drop-above]:before:absolute [&.drop-above]:before:-top-px [&.drop-above]:before:right-2.5 [&.drop-above]:before:left-2.5 [&.drop-above]:before:h-0.5 [&.drop-above]:before:rounded-[1px] [&.drop-above]:before:bg-accent [&.drop-below]:after:absolute [&.drop-below]:after:right-2.5 [&.drop-below]:after:-bottom-px [&.drop-below]:after:left-2.5 [&.drop-below]:after:h-0.5 [&.drop-below]:after:rounded-[1px] [&.drop-below]:after:bg-accent';
 const RENAME_BTN =
-  'mr-1 grid h-6.5 w-6.5 flex-none cursor-pointer place-items-center rounded-[6px] border-0 bg-transparent p-0 text-faint opacity-0 [transition:opacity_0.15s] group-hover:opacity-100 hover:bg-panel-2 hover:text-accent focus-visible:opacity-100';
+  'mr-1 grid h-6.5 w-6.5 flex-none cursor-pointer place-items-center rounded-ctl border-0 bg-transparent p-0 text-faint opacity-0 [transition:opacity_0.15s] group-hover:opacity-100 hover:bg-panel-2 hover:text-accent focus-visible:opacity-100';
 
 interface Props {
   anchor: Element;

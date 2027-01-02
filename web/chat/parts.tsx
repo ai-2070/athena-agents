@@ -51,17 +51,16 @@ class RichGuard extends Component<{ fallback: ReactNode; children: ReactNode }, 
 
 // A message's look in the floating window (compact) and the Station panel / team turns (mini); the chat
 // page's messages are the shared msg pieces. A message drawn again (scrolled back to) doesn't rise in again.
-const AC =
-  'max-w-[88%] rounded-[12px] px-4 py-3 text-[14px] leading-[1.6] animate-[rise-in_0.2s_ease-out] in-[.again]:animate-none';
+const AC = 'max-w-[88%] px-4 py-3 text-[14px] leading-[1.6] animate-[rise-in_0.2s_ease-out] in-[.again]:animate-none';
 const AC_AGENT =
   'font-chat self-start text-[14px] leading-[1.6] animate-[rise-in_0.2s_ease-out] in-[.again]:animate-none';
-const AC_USER = `${AC} font-chat self-end border border-line bg-panel-2 whitespace-pre-wrap`;
-const AC_ERR = `${AC} self-stretch border border-[color-mix(in_srgb,var(--color-red)_40%,var(--color-line))] text-red`;
+const AC_USER = `${AC} tablet font-chat self-end whitespace-pre-wrap`;
+const AC_ERR = `${AC} self-stretch rounded-box border border-[color-mix(in_srgb,var(--color-red)_40%,var(--color-line))] bg-panel text-red`;
 // (Markdown: no space above the first block or below the last)
 const AC_TEXT = '[&>:first-child]:mt-0 [&>:last-child]:mb-0';
 const ST = 'st-msg text-[13.5px] leading-[1.6] wrap-anywhere';
 const ST_ASSISTANT = `${ST} assistant font-chat [&_p]:mb-2 [&_pre]:max-h-45`;
-const ST_USER = `${ST} user font-chat self-end max-w-[90%] border border-line bg-panel-2 rounded-[12px] px-3 py-2 whitespace-pre-wrap`;
+const ST_USER = `${ST} user tablet font-chat self-end max-w-[90%] px-3 pt-2.5 pb-2 whitespace-pre-wrap`;
 const ST_ERR = `${ST} text-red`;
 const ST_CMP =
   'st-msg cmp self-stretch border-t border-dashed border-line-2 pt-2 text-center text-[12px] leading-[normal] text-faint wrap-anywhere';
@@ -147,7 +146,7 @@ function AgentTag({ name }: { name: string }) {
   const found = findAgent((project ? theirs : ours) || [], name);
   const agent = 'agent' in found ? found.agent : null;
   return (
-    <span className="tool-agent inline-flex min-w-0 items-center gap-1.5 align-middle font-sans text-dim [&_.avatar]:size-4.5 [&_.avatar]:rounded-[5px] [&_.avatar]:text-[10px]">
+    <span className="tool-agent inline-flex min-w-0 items-center gap-1.5 align-middle font-sans text-dim [&_.avatar]:size-4.5 [&_.avatar]:rounded-ctl [&_.avatar]:text-[10px]">
       {agent ? <Avatar agent={agent} project={project} /> : null}
       <span className="truncate">{agent?.name || name.replace(/\s*\[[^\]]+\]$/, '')}</span>
     </span>

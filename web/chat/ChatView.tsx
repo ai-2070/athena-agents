@@ -15,6 +15,7 @@ import { pasteBox } from '../pastes.ts';
 import { icon } from '../icons.ts';
 import { Dot } from '../ui/marks.tsx';
 import { AgentFace } from '../ui/react.tsx';
+import { Doorway } from './doorway.tsx';
 
 import { TaskPanel } from '../tasks.tsx';
 import { TasksAndChats } from '../chatlist.tsx';
@@ -53,6 +54,10 @@ import type {
 } from '../../shared/types.ts';
 
 export { isRichCode };
+
+/** Where the page or window puts its model chip, beside the message box's buttons: flat, like the Brain chat's. */
+const FOOTER_MODEL =
+  'mr-auto inline-flex min-w-0 items-center [&_.model-chip]:h-7 [&_.model-chip]:rounded-ctl [&_.model-chip]:border-transparent [&_.model-chip]:bg-transparent [&_.model-chip]:px-2 [&_.model-chip]:py-0 [&_.model-chip]:text-dim [&_.model-chip]:hover:bg-panel-2 [&_.model-chip]:hover:text-ink';
 
 export interface ChatAgent {
   id: string;
@@ -686,11 +691,14 @@ export function ChatView(p: ChatViewProps) {
     size?.observe(el);
     el.addEventListener('load', stick, true);
     el.addEventListener('loadedmetadata', stick, true);
+    // the chat's font can arrive after the text it is for, which makes the list a little longer
+    document.fonts?.addEventListener?.('loadingdone', stick);
     return () => {
       watch.disconnect();
       size?.disconnect();
       el.removeEventListener('load', stick, true);
       el.removeEventListener('loadedmetadata', stick, true);
+      document.fonts?.removeEventListener?.('loadingdone', stick);
     };
   }, []);
   const onScroll = () => {
@@ -1143,17 +1151,21 @@ export function ChatView(p: ChatViewProps) {
             variant === 'mini' ? (
               <p className="empty">No messages yet.</p>
             ) : compact ? (
-              <div className="m-auto py-12 text-center text-dim">
-                <Dom make={() => icon('message-circle', 22)} deps={[]} />
-                <p className="mt-2.5 mb-0">Say hi to {agent.name}.</p>
+              <div className="m-auto py-8 text-center text-dim">
+                <Doorway small>
+                  <AgentFace agent={agent} project={p.projectId} />
+                </Doorway>
+                <p className="mt-3.5 mb-0">Say hi to {agent.name}.</p>
                 <p className="hint mt-1.5 mb-0">{agent.specialty || ''}</p>
               </div>
             ) : (
-              <div className="empty-chat m-auto w-full max-w-[520px] py-12 text-center text-dim">
-                <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-[16px] border border-line bg-panel text-[30px] leading-none shadow-[inset_0_1px_0_var(--glass-spec)]">
+              <div className="empty-chat m-auto w-full max-w-[520px] py-6 text-center text-dim">
+                <Doorway>
                   <AgentFace agent={agent} project={p.projectId} />
-                </div>
-                <p className="mt-5 mb-0 text-[17px] font-semibold tracking-tight text-ink">Ask {agent.name} anything</p>
+                </Doorway>
+                <p className="mt-5 mb-0 font-brand text-[19px] leading-snug font-semibold tracking-[0.01em] text-ink">
+                  Ask {agent.name} anything
+                </p>
                 {agent.specialty ? (
                   <p className="mx-auto mt-1.5 mb-0 max-w-[44ch] text-[13.5px] leading-normal text-dim">
                     {agent.specialty}
@@ -1236,7 +1248,7 @@ export function ChatView(p: ChatViewProps) {
                   style={{ flexDirection: 'row', justifyContent: 'flex-end' }}
                 >
                   {p.footer ? (
-                    <span className="mr-auto min-w-0">
+                    <span className={FOOTER_MODEL}>
                       <Dom make={() => p.footer!} deps={[p.footer]} />
                     </span>
                   ) : null}
@@ -1259,7 +1271,7 @@ export function ChatView(p: ChatViewProps) {
                   style={{ flexDirection: 'row', justifyContent: 'flex-end' }}
                 >
                   {p.footer ? (
-                    <span className="mr-auto inline-flex min-w-0 items-center [&_.model-chip]:h-7 [&_.model-chip]:rounded-ctl [&_.model-chip]:border-transparent [&_.model-chip]:bg-transparent [&_.model-chip]:px-2 [&_.model-chip]:py-0 [&_.model-chip]:text-dim [&_.model-chip]:hover:bg-panel-2 [&_.model-chip]:hover:text-ink">
+                    <span className={FOOTER_MODEL}>
                       <Dom make={() => p.footer!} deps={[p.footer]} />
                     </span>
                   ) : null}

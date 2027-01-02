@@ -171,6 +171,19 @@ describe('the agent chat (AI SDK)', () => {
     expect(el.querySelector('.fp-card img')!.getAttribute('src')).toBe('/api/file?path=%2Fw%2Frender.png');
   });
 
+  it('starts empty with a temple front, the agent in its doorway, in the page and in a window', async () => {
+    chat.items = [];
+    for (const variant of ['full', 'compact'] as const) {
+      const el = await open(variant);
+      const door = el.querySelector('.temple-door')!;
+      expect(door.parentElement!.querySelector('.temple-art')).not.toBeNull();
+      expect(door.textContent).toBe('🤖');
+      expect(el.textContent).toContain(variant === 'full' ? 'Ask Renderer anything' : 'Say hi to Renderer.');
+      act(() => mounted?.destroy());
+      mounted = null;
+    }
+  });
+
   it('a message streams in: text as written, a tool call as it happens, then the saved chat', async () => {
     const el = await open();
     await type(el, 'and a video');

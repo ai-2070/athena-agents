@@ -30,6 +30,7 @@ import { pasteBox } from './pastes.ts';
 import { QueuedList, keepLostEdit } from './queuedlist.tsx';
 import { mentionPreviews } from './filepreview.tsx';
 import { ChatProject } from './chat/project.ts';
+import { Doorway } from './chat/doorway.tsx';
 import { modelChip } from './models.tsx';
 import { CollapseRoot, CollapseTrigger, CollapsePanel } from './ui/collapse.tsx';
 import { ReportLine, splitReport } from './ui/report.tsx';
@@ -129,7 +130,7 @@ const LOOP_OFF = /^(off|stop|end|cancel)$/i;
 // ---------- looks (tc-msg, tc-relay, tc-live, tc-team-av, tc-mention, tc-team stay: tests look them up) ----------
 const MSG = 'tc-msg text-[14px] leading-[1.6] animate-[rise-in_0.22s_var(--ease-soft)]';
 const MSG_OTHER = MSG;
-const MSG_ME = `${MSG} self-end max-w-[85%] py-2.5 px-3.5 border border-line rounded-[12px] bg-panel-2`;
+const MSG_ME = `${MSG} tablet self-end max-w-[85%] pt-3 pb-2.5 px-3.5`;
 /** from another team (#Team): in that team's color (--team-color) */
 const MSG_RELAY = `${MSG} tc-relay`;
 /** an agent working now, its turn streaming in */
@@ -140,8 +141,8 @@ const TEAM_AV =
 /** a message's text (Markdown) */
 const TEXT =
   'font-chat text-[13.5px] leading-[1.6] wrap-anywhere [&_p]:mx-0 [&_p]:mt-0 [&_p]:mb-2.5 [&_p:last-child]:mb-0 [&_pre]:max-h-[200px]';
-const MENTION = 'tc-mention cursor-pointer font-medium rounded-[5px] px-1 text-accent bg-accent/10';
-const MENTION_TEAM = 'tc-mention tc-team cursor-pointer font-medium rounded-[5px] px-1 text-ice bg-ice/10';
+const MENTION = 'tc-mention cursor-pointer font-medium rounded-ctl px-1 text-accent bg-accent/10';
+const MENTION_TEAM = 'tc-mention tc-team cursor-pointer font-medium rounded-ctl px-1 text-ice bg-ice/10';
 const TYPING = 'flex items-center gap-2 text-[12.5px] leading-[normal] font-normal';
 /** the steps behind a reply, and a live turn */
 const TURN_BODY = 'mt-2 flex flex-col gap-2 min-w-0';
@@ -1216,9 +1217,11 @@ function TeamChat({
             />
           ))
         ) : (
-          <div className="text-center text-dim py-12 px-2 text-[13px]">
-            <Icon name="message-square" size={22} className="text-faint mb-2.5" />
-            <p>
+          <div className="m-auto max-w-[40ch] text-center text-dim py-8 px-2 text-[13px]">
+            <Doorway small>
+              <Icon name="users" size={20} />
+            </Doorway>
+            <p className="mt-3.5 mb-0">
               {lead
                 ? `Write to the team. ${agentOf(lead)?.name} (lead) takes it and brings in the others.`
                 : 'Write to the team. The best fit answers, or @mention someone.'}

@@ -321,7 +321,7 @@ function AgentChatPane({
   );
   return (
     <div className="flex flex-col gap-2 h-full" ref={root}>
-      <div className="flex items-center gap-2 pt-1">
+      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 pt-1">
         {hasTui(agent) ? (
           <Button
             size="tiny"

@@ -151,13 +151,13 @@ export async function backupProject(p: Pick<Project, 'id' | 'name'>): Promise<vo
           <div className="flex flex-col gap-4 [&_p]:m-0">
             <p>{`${p.name}: ${summaryLine(r.summary)}, in one file (${fileSize(r.size)}). No keys or passwords are in it.`}</p>
             {r.summary.omitted ? (
-              <p className="m-0 flex items-start gap-2 rounded-ctl border border-[color-mix(in_srgb,var(--color-amber)_30%,var(--color-line))] bg-amber/10 px-3 py-2.5 text-[13px] text-amber">
+              <p className="m-0 flex items-start gap-2 rounded-ctl border border-[color-mix(in_srgb,var(--color-amber)_50%,var(--color-line-2))] bg-panel px-3 py-2.5 text-[13px] text-amber">
                 <Icon name="triangle-alert" size={14} className="mt-0.5 flex-none" />{' '}
                 {`${r.summary.omitted} file${r.summary.omitted === 1 ? ' was' : 's were'} too big to fit and left out (limits: chats 200 MB, knowledge 50 MB, MEMORY.md files 20 MB, skills 50 MB, earlier versions 50 MB, PROJECT.md and notes 20 MB).`}
               </p>
             ) : null}
             <div className="flex items-center gap-2 rounded-ctl border border-line bg-panel-2 py-1.5 pr-1.5 pl-3">
-              <code className="min-w-0 flex-1 font-mono text-[12px] leading-[normal] font-normal wrap-anywhere text-ink">
+              <code className="min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-[12px] leading-normal font-normal wrap-anywhere text-ink">
                 {r.file}
               </code>
               <IconButton title="Copy the path" aria-label="Copy the path" onClick={() => copy(r.file)}>

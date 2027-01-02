@@ -278,7 +278,7 @@ function FindBar({
     <div className={bar} style={{ top }} role="search" data-find-skip="">
       <input
         ref={input}
-        className="h-7 w-44 border-0 bg-transparent p-0 text-[13px] outline-none"
+        className="h-7 w-44 px-2.5 py-0 text-[13px]"
         type="search"
         aria-label="Find in this chat"
         placeholder="Find…"

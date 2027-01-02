@@ -149,14 +149,14 @@ export function openProjectMenu(anchor: Element): void {
 
 // Backup: the drop zone (over: a file is dragged onto it), empty or showing the picked backup
 const DROP_EMPTY =
-  'flex min-h-[132px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[12px] border-[1.5px] border-dashed border-line-2 bg-panel-2/70 p-4.5 text-center text-dim [transition:border-color_0.18s,background_0.18s,color_0.18s] hover:border-line-2 hover:bg-panel-2 hover:text-ink focus-visible:border-accent focus-visible:text-ink focus-visible:outline-none [&.over]:border-solid [&.over]:border-accent [&.over]:bg-[color-mix(in_srgb,var(--color-accent)_9%,var(--color-panel))] [&.over]:text-ink';
+  'flex min-h-[132px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-box border-[1.5px] border-dashed border-line-2 bg-panel-2/70 p-4.5 text-center text-dim [transition:border-color_0.18s,background_0.18s,color_0.18s] hover:border-line-2 hover:bg-panel-2 hover:text-ink focus-visible:border-accent focus-visible:text-ink focus-visible:outline-none [&.over]:border-solid [&.over]:border-accent [&.over]:bg-[color-mix(in_srgb,var(--color-accent)_9%,var(--color-panel))] [&.over]:text-ink';
 const DROP_HAS =
-  'flex min-h-0 cursor-pointer flex-row items-start justify-start gap-3.5 rounded-[12px] border-[1.5px] border-solid border-[color-mix(in_srgb,var(--color-accent)_45%,var(--color-line))] bg-panel-2/70 p-4.5 text-left text-dim [transition:border-color_0.18s,background_0.18s,color_0.18s] hover:text-ink focus-visible:text-ink focus-visible:outline-none [&.over]:bg-[color-mix(in_srgb,var(--color-accent)_9%,var(--color-panel))] [&.over]:text-ink';
+  'flex min-h-0 cursor-pointer flex-row items-start justify-start gap-3.5 rounded-box border-[1.5px] border-solid border-[color-mix(in_srgb,var(--color-accent)_45%,var(--color-line))] bg-panel-2/70 p-4.5 text-left text-dim [transition:border-color_0.18s,background_0.18s,color_0.18s] hover:text-ink focus-visible:text-ink focus-visible:outline-none [&.over]:bg-[color-mix(in_srgb,var(--color-accent)_9%,var(--color-panel))] [&.over]:text-ink';
 const DROP_ICO = 'grid h-11 w-11 flex-none place-items-center rounded-box bg-accent/10 text-accent';
 const DROP_TITLE = 'text-[15px] font-semibold text-ink';
 const DROP_META = 'mt-0.75 text-[12.5px] wrap-anywhere text-dim';
 const BACKUP_ITEM =
-  'flex w-full cursor-pointer items-center gap-3 rounded-[9px] border border-line bg-transparent px-3 py-2.5 text-left text-ink [transition:border-color_0.15s,background_0.15s] hover:bg-panel-2 focus-visible:border-accent focus-visible:bg-panel-2 focus-visible:outline-none [&>svg]:flex-none [&>svg]:text-dim';
+  'flex w-full cursor-pointer items-center gap-3 rounded-ctl border border-line bg-transparent px-3 py-2.5 text-left text-ink [transition:border-color_0.15s,background_0.15s] hover:bg-panel-2 focus-visible:border-accent focus-visible:bg-panel-2 focus-visible:outline-none [&>svg]:flex-none [&>svg]:text-dim';
 const ITEM_META = 'text-[12px] whitespace-nowrap text-faint';
 
 // the four ways into a project: tiles at the top of the window, since the choice decides the fields under them
@@ -169,7 +169,7 @@ const MODES: readonly { value: NewProjectMode; icon: string; label: string; sub:
 const MODE_TILE =
   'flex min-w-0 cursor-pointer flex-col items-start gap-2.5 rounded-box border border-line bg-panel/60 p-3 text-left [transition:border-color_0.15s,background-color_0.15s,box-shadow_0.15s] hover:border-line-2 hover:bg-panel-2 disabled:cursor-default disabled:opacity-60 aria-checked:border-accent aria-checked:bg-accent/8 aria-checked:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)]';
 const MODE_ICON =
-  'grid size-8 place-items-center rounded-[9px] border border-line bg-panel-2 text-dim [[aria-checked=true]_&]:border-accent/40 [[aria-checked=true]_&]:bg-accent/12 [[aria-checked=true]_&]:text-accent';
+  'grid size-8 place-items-center rounded-ctl border border-line bg-panel-2 text-dim [[aria-checked=true]_&]:border-accent/40 [[aria-checked=true]_&]:bg-accent/12 [[aria-checked=true]_&]:text-accent';
 const NAME_PLACEHOLDER = 'e.g. Bakery website, Podcast launch, Trip to Japan';
 const ABOUT_PLACEHOLDER =
   'What you want to make and who it is for. e.g. "A simple website for my bakery: the menu, opening hours and a few photos, so people nearby can find us."';
@@ -654,11 +654,11 @@ const L_RISE = [
   'animate-[rise-in_0.25s_var(--ease-soft)_0.09s_both]',
   'animate-[rise-in_0.25s_var(--ease-soft)_0.12s_both]',
 ];
-const L_ICO = 'grid size-10 flex-none place-items-center rounded-[10px] border border-line bg-panel-2 text-dim';
+const L_ICO = 'grid size-10 flex-none place-items-center rounded-ctl border border-line bg-panel-2 text-dim';
 const L_ICO_CUR =
-  'grid size-10 flex-none place-items-center rounded-[10px] border border-accent/30 bg-accent/10 text-accent';
+  'grid size-10 flex-none place-items-center rounded-ctl border border-accent/30 bg-accent/10 text-accent';
 const L_ICO_LOGO =
-  'grid size-10 flex-none place-items-center overflow-hidden rounded-[10px] bg-ink/5 [&_.proj-logo]:rounded-[8px]';
+  'grid size-10 flex-none place-items-center overflow-hidden rounded-ctl bg-ink/5 [&_.proj-logo]:rounded-ctl';
 const L_NAME = 'flex min-w-0 items-center gap-2 text-[14px] font-semibold';
 const L_META =
   'mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-dim *:inline-flex *:flex-none *:items-center *:gap-1';

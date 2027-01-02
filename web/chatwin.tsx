@@ -786,17 +786,20 @@ const GRIPS: Record<string, string> = {
   sw: 'absolute z-2 size-3.5 -bottom-1 -left-1 cursor-nesw-resize',
 };
 const TAB =
-  'group/tab relative flex h-10 max-w-[220px] flex-none cursor-pointer items-center gap-2 bg-[linear-gradient(145deg,var(--glass-sheen),transparent_70%)] px-3 text-[13px] font-medium select-none rounded-t-[10px] rounded-b-none [transition:background-color_.15s,color_.15s,opacity_.15s]';
+  'group/tab relative flex h-10 max-w-[220px] flex-none cursor-pointer items-center gap-2 bg-[linear-gradient(145deg,var(--glass-sheen),transparent_70%)] px-3 pb-1.5 text-[13px] font-medium select-none rounded-t-ctl rounded-b-none [transition:background-color_.15s,color_.15s,opacity_.15s]';
+/** The open tab: underlined with a run of Greek key, like the tabs on a page. */
+const TAB_ON =
+  "text-ink bg-ink/5 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[7px] after:bg-accent after:[mask:var(--mask-meander)_0_0/8px_7px_repeat-x] after:content-['']";
 const BTN = iconButtonClass('plain', 'flex-none');
 /** Where a dragged tab would land: a line in the gap before (or after) a tab. */
-const MARK = 'absolute top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent pointer-events-none';
+const MARK = 'absolute top-1.5 bottom-1.5 w-0.5 bg-accent pointer-events-none';
 
 /** A tab's name, its picture and whether it is working. */
 function tabInfo(t: ChatTab, busyAgents: Set<string>): { label: string; lead: ReactNode; busy: boolean } {
   if (t.kind === 'team') {
     const w = (window.__teams || []).find((x) => x.id === t.id);
     const lead = (
-      <span className="st-badge size-6" style={{ '--c': w?.color || '#7350c8' } as CSSProperties}>
+      <span className="st-badge size-6" style={{ '--c': w?.color || 'var(--color-glyph)' } as CSSProperties}>
         <Icon name="users" size={13} />
       </span>
     );
@@ -832,7 +835,7 @@ function ChatWindows() {
         ))}
         {torn ? (
           <div
-            className="cw-torn fixed rounded-[14px] border-2 border-dashed border-accent/60 bg-accent/5"
+            className="cw-torn fixed rounded-box border-2 border-dashed border-accent/60 bg-accent/5"
             style={{
               zIndex: zTop + 1,
               left: `${torn.x}px`,
@@ -856,7 +859,7 @@ function ChatWindows() {
             type="button"
             ref={(el) => void (w.pill = el)}
             // (in the bottom bar, next to Ask the Brain, it sits in line there)
-            className={`cw-pill glass fixed z-44 right-[84px] bottom-[22px] flex items-center gap-2.5 py-2.5 px-4 rounded-full text-ink cursor-pointer font-sans text-[13px] font-medium leading-[normal] animate-[cw-pop_.25s_ease-out] in-[.bottom-bar]:relative in-[.bottom-bar]:right-auto in-[.bottom-bar]:bottom-auto in-[.bottom-bar]:z-auto in-[.bottom-bar]:animate-none in-[.bottom-bar]:hover:[transform:translateY(-1px)] ${w.tabs.length && (w.min || w.shrinking) ? '' : ' hidden'}`}
+            className={`cw-pill glass fixed z-44 right-[84px] bottom-[22px] flex items-center gap-2.5 py-2.5 px-4 rounded-box text-ink cursor-pointer font-sans text-[13px] font-medium leading-[normal] animate-[cw-pop_.25s_ease-out] in-[.bottom-bar]:relative in-[.bottom-bar]:right-auto in-[.bottom-bar]:bottom-auto in-[.bottom-bar]:z-auto in-[.bottom-bar]:animate-none in-[.bottom-bar]:hover:[transform:translateY(-1px)] ${w.tabs.length && (w.min || w.shrinking) ? '' : ' hidden'}`}
             style={w.shrinking ? { opacity: 0 } : undefined}
             onClick={() => setMin(w, false)}
             title={`${w.tabs.length > 1 ? `Open the chats: ${w.tabs.map((t) => tabInfo(t, busyAgents).label).join(', ')}` : 'Open the chats'} (${keys.restore} brings back the last one)`}
@@ -871,7 +874,7 @@ function ChatWindows() {
       {drag && ghost
         ? createPortal(
             <div
-              className="cw-ghost glass fixed z-100 pointer-events-none flex items-center gap-2 pt-2 pr-3.5 pb-2 pl-2.5 max-w-[200px] rounded-[10px] text-ink text-[13px] [&_.avatar]:size-5 [&_.avatar]:text-[11px]"
+              className="cw-ghost glass fixed z-100 pointer-events-none flex items-center gap-2 pt-2 pr-3.5 pb-2 pl-2.5 max-w-[200px] rounded-ctl text-ink text-[13px] [&_.avatar]:size-5 [&_.avatar]:text-[11px]"
               style={{ left: `${drag.x - drag.offX}px`, top: `${drag.y - drag.offY}px` }}
               aria-hidden="true"
             >
@@ -915,12 +918,11 @@ function ChatWindow({ w, busyAgents }: { w: Win; busyAgents: Set<string> }) {
   const others = drag?.target === w ? w.tabs.filter((t) => t.key !== drag!.key) : [];
   const markBefore = drag?.target === w && others.length ? (others[drag.index]?.key ?? null) : undefined;
   const lastOther = others[others.length - 1]?.key;
-  const r = w.max ? 'rounded-[12px]' : 'rounded-[16px]';
   return (
     <div
       ref={(el) => void (w.el = el)}
       // pop and moving are set by script (pop(), track())
-      className={`cw glass group/cw fixed pointer-events-auto flex flex-col overflow-visible [&.moving]:select-none [&.moving]:transition-none ${r}${dropping ? ' border-accent outline-2 outline-accent' : ''}${merging?.from === w && merging.into ? ' opacity-60' : ''}${!any || (w.min && !w.shrinking) ? ' hidden' : ''}`}
+      className={`cw glass group/cw fixed pointer-events-auto flex flex-col overflow-visible [&.moving]:select-none [&.moving]:transition-none rounded-box ${dropping ? 'border-accent outline-2 outline-accent' : ''}${merging?.from === w && merging.into ? ' opacity-60' : ''}${!any || (w.min && !w.shrinking) ? ' hidden' : ''}`}
       style={placement(w)}
       role="dialog"
       aria-label="Chats"
@@ -929,7 +931,7 @@ function ChatWindow({ w, busyAgents }: { w: Win; busyAgents: Set<string> }) {
       onPointerDownCapture={() => raise(w)}
     >
       <div
-        className={`flex items-center gap-1.5 border-b border-line px-5 pt-3 pb-2 max-sm:px-4 cursor-grab group-[.moving]/cw:cursor-grabbing text-dim min-h-[52px] ${w.max ? 'rounded-t-[12px]' : 'rounded-t-[16px]'}`}
+        className={`flex items-center gap-1.5 border-b border-line px-5 pt-3 pb-2 max-sm:px-4 cursor-grab group-[.moving]/cw:cursor-grabbing text-dim min-h-[52px] rounded-t-box`}
         data-cw-strip={w.id}
         onPointerDown={(e) => startDrag(e, w)}
         onDoubleClick={(e) => !(e.target as Element).closest('button, .cw-tab') && setMax(w, !w.max)}
@@ -953,7 +955,7 @@ function ChatWindow({ w, busyAgents }: { w: Win; busyAgents: Set<string> }) {
                 <div
                   key={t.key}
                   data-key={t.key}
-                  className={`cw-tab ${TAB} [&_.avatar]:size-6 [&_.avatar]:text-[12px] ${on ? 'bg-ink/5 text-ink' : 'text-dim hover:bg-ink/5 hover:text-ink'}${lifted ? ' opacity-35' : ''}`}
+                  className={`cw-tab ${TAB} [&_.avatar]:size-6 [&_.avatar]:text-[12px] ${on ? TAB_ON : 'text-dim hover:bg-ink/5 hover:text-ink'}${lifted ? ' opacity-35' : ''}`}
                   title={label}
                   onPointerDown={(e) => startTabDrag(e, w, t)}
                   onAuxClick={(e) => e.button === 1 && closeTab(t.key)}
@@ -1010,10 +1012,7 @@ function ChatWindow({ w, busyAgents }: { w: Win; busyAgents: Set<string> }) {
         </IconButton>
       </div>
       {/* the conversations' own elements go in here (made outside React) */}
-      <div
-        className={`flex-1 min-h-0 relative overflow-hidden ${w.max ? 'rounded-b-[12px]' : 'rounded-b-[16px]'}`}
-        ref={(el) => void (w.body = el)}
-      />
+      <div className="flex-1 min-h-0 relative overflow-hidden rounded-b-box" ref={(el) => void (w.body = el)} />
       {Object.entries(GRIPS).map(([dir, cls]) => (
         <div
           key={dir}

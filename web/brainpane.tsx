@@ -260,7 +260,7 @@ export function BrainPane({
 function Question({ text, attachments }: { text: string; attachments?: string[] }) {
   const files = (attachments || []).map((p) => p.split(/[\\/]/).pop() || p);
   return (
-    <div className="user font-chat max-w-[85%] self-end whitespace-pre-wrap rounded-[12px] border border-line bg-panel-2 px-3.5 py-2.5 text-[13.5px] leading-[1.6] wrap-anywhere">
+    <div className="user tablet font-chat max-w-[85%] self-end whitespace-pre-wrap px-3.5 pt-3 pb-2.5 text-[13.5px] leading-[1.6] wrap-anywhere">
       {text}
       {files.length ? <div className="mt-1 text-[12px] text-faint">{files.join(', ')}</div> : null}
     </div>
@@ -330,7 +330,7 @@ function BrainAnswerView({
           {it.done.map((d, i) => (
             <div
               key={i}
-              className={`${ACT} ${d.kind === 'error' ? 'border-[color-mix(in_srgb,var(--color-amber)_35%,var(--color-line))] bg-amber/8' : 'border-line bg-panel'}`}
+              className={`${ACT} ${d.kind === 'error' ? 'border-[color-mix(in_srgb,var(--color-amber)_50%,var(--color-line-2))] bg-panel [&>.ico-svg]:text-amber' : 'border-line bg-panel'}`}
             >
               <Icon name={DONE_ICONS[d.kind] || 'check'} size={13} />
               <span className="flex-1">{d.text}</span>
