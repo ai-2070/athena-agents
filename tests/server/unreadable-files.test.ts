@@ -95,6 +95,30 @@ describe('while it runs', () => {
     fs.writeFileSync(settingsFile, saved);
   });
 
+  it("leaves a project folder's good copy alone while a file of the project can't be read", async () => {
+    const folder = path.join(process.env.HOME!, 'bakery');
+    const p = await projects.createProject({ name: 'Bakery', mode: 'new', folder });
+    const agent = store.agents.save({ name: 'Ana' });
+    const chat = store.chats.create(agent.id);
+    fs.writeFileSync(store.projectData('board.json'), '{"tasks": [{"id": "t1"}]}');
+    expect(sync.saveProject(p.id)).toMatchObject({ agents: 1 });
+    const saved = () => JSON.parse(fs.readFileSync(path.join(folder, '.dashboard', 'project.json'), 'utf8'));
+    for (const file of [store.projectData('board.json'), path.join(store.agents.dir, `${agent.id}.json`)]) {
+      const good = fs.readFileSync(file, 'utf8');
+      fs.writeFileSync(file, '{"damaged');
+      expect(sync.saveProject(p.id)?.error).toContain(file);
+      expect(saved()).toMatchObject({ agents: [{ name: 'Ana' }], board: { tasks: [{ id: 't1' }] } });
+      fs.writeFileSync(file, good);
+    }
+    const copy = path.join(folder, '.dashboard', 'chats', agent.id, `${chat.id}.json`);
+    const before = fs.readFileSync(copy, 'utf8');
+    fs.writeFileSync(path.join(store.chats.dir(agent.id), `${chat.id}.json`), '\0\0\0');
+    expect(sync.saveProject(p.id)?.error).toBeUndefined();
+    expect(fs.readFileSync(copy, 'utf8')).toBe(before);
+    store.setActiveProject('shop-1');
+    projects.removeProject(p.id);
+  });
+
   it('keeps the other keys and accounts', async () => {
     store.setSecret('openrouterKey', 'sk-or-1');
     const file = dataPath('secrets.json');

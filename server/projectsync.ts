@@ -10,7 +10,18 @@ import { updateProject } from './projects.ts';
 import { DIR, savedCopy, savedPath, setCopyAside } from './savedcopy.ts';
 import type { SavedProjectFile } from './savedcopy.ts';
 import { savedOpacity } from '../shared/look.ts';
-import { dataPath, ensureDir, exists, isPlainDir, readJSON, readPlain, writeJSON, sameFolder, uid } from './util.ts';
+import {
+  dataPath,
+  ensureDir,
+  exists,
+  isPlainDir,
+  readJSON,
+  readJSONStrict,
+  readPlain,
+  sameFolder,
+  uid,
+  writeJSON,
+} from './util.ts';
 import { cleanAutomation, cleanAutomations } from './automations/clean.ts';
 import {
   VERSIONS_KEPT,
@@ -100,6 +111,27 @@ const readAll = <T>(dir: string): T[] =>
     .map((n) => readJSON<T>(path.join(dir, n)))
     .filter((x): x is T => Boolean(x));
 
+// For a save: a file that can't be read stops it (UnreadableFile), so the folder keeps its good copy of that file.
+const allOf = <T>(dir: string): T[] =>
+  jsonFiles(dir)
+    .map((n) => readJSONStrict<T | null>(path.join(dir, n), null))
+    .filter((x): x is T => Boolean(x));
+const plainOf = (file: string, fallback: unknown): unknown => {
+  try {
+    if (!fs.lstatSync(file).isFile()) return fallback;
+  } catch {
+    return fallback;
+  }
+  return readJSONStrict<unknown>(file, fallback);
+};
+const unreadable = (file: string): boolean => {
+  try {
+    return readJSONStrict<unknown>(file, null) === null;
+  } catch {
+    return true;
+  }
+};
+
 // Refuse to write through a link anywhere from base down to target (a crafted project folder could
 // point .dashboard/... at another file).
 function noLinks(base: string, target: string) {
@@ -133,7 +165,8 @@ function copyTree(
   from: string,
   to: string,
   budget: number,
-  { base, mirror = false }: { base?: string; mirror?: boolean } = {},
+  // json: the files are the dashboard's own, so a damaged one doesn't take the place of a good copy
+  { base, mirror = false, json = false }: { base?: string; mirror?: boolean; json?: boolean } = {},
 ): number {
   let used = 0;
   const walk = (src: string, dst: string) => {
@@ -168,6 +201,7 @@ function copyTree(
         try {
           const old = fs.statSync(b);
           if (old.size === st.size && Math.abs(old.mtimeMs - st.mtimeMs) < 1) continue;
+          if (json && unreadable(a)) continue;
         } catch {
           /* new file */
         }
@@ -199,10 +233,10 @@ export function saveProject(id: string): SaveStatus | null {
     const out = path.join(p.brainPath, DIR);
     noLinks(out, out);
     ensureDir(out);
-    const agents = readAll<Agent>(projectDir(id, 'agents'));
-    const teams = readAll<Team>(projectDir(id, 'workflows'));
-    const routines = readAll<Routine>(projectDir(id, 'routines'));
-    const automations = readAll<Automation>(projectDir(id, 'automations'));
+    const agents = allOf<Agent>(projectDir(id, 'agents'));
+    const teams = allOf<Team>(projectDir(id, 'workflows'));
+    const routines = allOf<Routine>(projectDir(id, 'routines'));
+    const automations = allOf<Automation>(projectDir(id, 'automations'));
     const file = path.join(out, 'project.json');
     noLinks(out, file);
     // Fewer agents, teams, routines or automations than last time: keep the old copy as a backup first (last 10 kept).
@@ -246,17 +280,21 @@ export function saveProject(id: string): SaveStatus | null {
       teams,
       routines,
       automations,
-      layout: readPlain<unknown>(projectDir(id, 'layout.json'), {}),
-      brainChat: readPlain<unknown>(projectDir(id, 'brain-chat.json'), { messages: [] }),
-      tasks: readPlain<unknown>(projectDir(id, 'tasks.json'), { tasks: [] }),
-      board: readPlain<unknown>(projectDir(id, 'board.json'), { tasks: [] }),
+      layout: plainOf(projectDir(id, 'layout.json'), {}),
+      brainChat: plainOf(projectDir(id, 'brain-chat.json'), { messages: [] }),
+      tasks: plainOf(projectDir(id, 'tasks.json'), { tasks: [] }),
+      board: plainOf(projectDir(id, 'board.json'), { tasks: [] }),
     });
     // team chat threads and the files you gave agents as knowledge (mirrored: what's deleted here goes there too)
-    copyTree(projectDir(id, 'teamchats'), path.join(out, 'teamchats'), Infinity, { base: out, mirror: true });
+    copyTree(projectDir(id, 'teamchats'), path.join(out, 'teamchats'), Infinity, {
+      base: out,
+      mirror: true,
+      json: true,
+    });
     // the Brain's and the teams' past conversations (pastchats.ts)
     copyTree(projectDir(id, PAST_DIR), path.join(out, PAST_DIR), CHATS_CAP, { base: out, mirror: true });
     // agent chats: chats/<agent id>/<chat id>.json, the visible history plus the engine's memory (sessionId, llm)
-    copyTree(projectDir(id, 'chats'), path.join(out, 'chats'), CHATS_CAP, { base: out, mirror: true });
+    copyTree(projectDir(id, 'chats'), path.join(out, 'chats'), CHATS_CAP, { base: out, mirror: true, json: true });
     copyTree(projectDir(id, 'knowledge'), path.join(out, 'knowledge'), KNOWLEDGE_CAP, { base: out, mirror: true });
     // the teams' pictures and 3D models (team-marks/<team id>.<ext>)
     copyTree(projectDir(id, 'team-marks'), path.join(out, 'team-marks'), MARKS_CAP, { base: out, mirror: true });
