@@ -119,6 +119,44 @@ describe('steering a command-line agent', () => {
     expect(sent(fake.calls[1])).toContain('My turn was stopped here, before it finished, to take the next message.');
     expect(sent(fake.calls[1])).toContain('Current request:\nchange of plan');
   });
+
+  it('brings along a message stopped before the engine was given it, once, in the same session', async () => {
+    const a = newAgent({ name: 'Fast', engine: 'pi', toolGroups: [] });
+    const chat = chats.create(a.id);
+    fake.modes = ['answer', 'answer', 'answer'];
+    fake.calls = [];
+    startRun(a, chat, 'hello');
+    await until(() => fake.calls.length === 1 && idle(chat));
+    const session = chat.sessionId;
+    startRun(a, chat, 'refactor the parser');
+    await steerChat(a, chat, 'and keep the tests');
+    await until(() => fake.calls.length === 2 && idle(chat));
+    expect(chat.sessionId).toBe(session);
+    const second = sent(fake.calls[1]!);
+    expect(second).toContain('never reached you');
+    expect(second.split('refactor the parser')).toHaveLength(2);
+    expect(second.endsWith('and keep the tests')).toBe(true);
+    // it has it now: the turn after that is only its own message
+    startRun(a, chats.get(a.id, chat.id)!, 'thanks');
+    await until(() => fake.calls.length === 3 && idle(chat));
+    expect(sent(fake.calls[2]!)).toBe('thanks');
+  });
+
+  it("starts over from the saved conversation when it isn't known whether the engine read the message", async () => {
+    const a = newAgent({ name: 'Unsure', engine: 'pi', toolGroups: [] });
+    const chat = chats.create(a.id);
+    fake.modes = ['answer', 'silent', 'answer'];
+    fake.calls = [];
+    startRun(a, chat, 'hello');
+    await until(() => fake.calls.length === 1 && idle(chat));
+    startRun(a, chat, 'refactor the parser');
+    await until(() => fake.calls.length === 2 && !!fake.calls[1]!.input);
+    await steerChat(a, chat, 'and keep the tests');
+    await until(() => fake.calls.length === 3 && idle(chat));
+    // (a new session: the old one may have the message already)
+    expect(sessionArg(fake.calls[2]!.args)).not.toBe(sessionArg(fake.calls[1]!.args));
+    expect(sent(fake.calls[2]!).split('refactor the parser')).toHaveLength(2);
+  });
 });
 
 describe('stoppedBefore()', () => {

@@ -6,6 +6,7 @@ import { effortFor } from '../../shared/effort.ts';
 import type { Agent, EngineStatus, HermesProfile } from '../../shared/types.ts';
 import type { EngineRunArgs, EngineResult } from './index.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
+import { NotSent } from './cli.ts';
 
 /** A row of `hermes profile list`. */
 export type { HermesProfile } from '../../shared/types.ts';
@@ -68,7 +69,7 @@ export function hermesArgs(agent: Agent, { interactive = false }: { interactive?
 }
 
 export async function run({ agent, chat, text, signal, onEvent, systemPrompt }: EngineRunArgs): Promise<EngineResult> {
-  if (!which('hermes')) throw new Error('Hermes is not installed (the `hermes` command was not found).');
+  if (!which('hermes')) throw new NotSent('Hermes is not installed (the `hermes` command was not found).');
   const args = hermesArgs(agent);
   if (chat.sessionId) args.push('--resume', chat.sessionId, '--no-restore-cwd');
   // Hermes keeps its own system prompt; our agent brief is sent with the first message.

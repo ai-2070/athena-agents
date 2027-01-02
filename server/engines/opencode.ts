@@ -16,7 +16,7 @@ import { knowledgeRoots } from '../knowledge.ts';
 import { safeUploadsRoot, withAttachments } from '../uploads.ts';
 import { requestApproval, withdrawApprovals } from '../approvals.ts';
 import { EFFORTS, effortFor, nearestEffort } from '../../shared/effort.ts';
-import { bridgeEnv, cliStatus, olderThan, pipeLines, steerEvent, tail, SessionGone } from './cli.ts';
+import { bridgeEnv, cliStatus, olderThan, pipeLines, steerEvent, tail, NotSent, SessionGone } from './cli.ts';
 import type { ChildProcess } from 'node:child_process';
 import type { Agent, RunEvent } from '../../shared/types.ts';
 import type { Engine, EngineRunArgs, EngineResult, TurnMessage, TurnSteering } from './index.ts';
@@ -52,9 +52,11 @@ export function status(): OpencodeStatus {
 
 function usable(): void {
   if (!which('opencode'))
-    throw new Error(`opencode is not installed (the \`opencode\` command was not found). Install it with: ${INSTALL}`);
+    throw new NotSent(
+      `opencode is not installed (the \`opencode\` command was not found). Install it with: ${INSTALL}`,
+    );
   if (status().tooOld)
-    throw new Error(
+    throw new NotSent(
       `This is opencode ${status().version}; agents need opencode 2 or later. Update it with: ${INSTALL}`,
     );
 }
@@ -670,12 +672,23 @@ async function askPermission(
 }
 
 // ---------- a run ----------
-async function run({ agent, chat, text, signal, onEvent, systemPrompt, runId }: EngineRunArgs): Promise<EngineResult> {
+async function run({
+  agent,
+  chat,
+  text,
+  signal,
+  onEvent,
+  systemPrompt,
+  runId,
+  heard,
+}: EngineRunArgs): Promise<EngineResult> {
   usable();
   const workspace = workspaceOf(agent);
   const files = writeRunFiles(agent, systemPrompt, runId || Date.now().toString(36), runId);
   const stopStream = new AbortController();
   let server: Server | null = null;
+  // its message went to opencode (setting it up before that takes a while)
+  let sent = false;
   try {
     server = await startServer({ cwd: workspace, env: { ...process.env, OPENCODE_CONFIG: files.config }, signal });
     const srv = server;
@@ -820,6 +833,7 @@ async function run({ agent, chat, text, signal, onEvent, systemPrompt, runId }: 
     stopped();
     signal.addEventListener('abort', onAbort);
     try {
+      sent = true;
       await post(newId('msg'), { text });
       taking = true;
       intake.set(runId, (m) => {
@@ -876,6 +890,7 @@ async function run({ agent, chat, text, signal, onEvent, systemPrompt, runId }: 
           }
           continue;
         }
+        if (ev.type === 'session.step.started') heard?.();
         if (ev.type === 'session.execution.started') {
           clearTimeout(waitingNext);
           ended = false;
@@ -929,6 +944,9 @@ async function run({ agent, chat, text, signal, onEvent, systemPrompt, runId }: 
       // (Stopped, or cut off: what it never read goes next, and must not wait in its inbox to be read twice)
       if (unread.size) await takeBack();
     }
+  } catch (e) {
+    if (sent || e instanceof SessionGone) throw e;
+    throw new NotSent(e instanceof Error ? e.message : String(e), { cause: e });
   } finally {
     stopStream.abort();
     server?.close();

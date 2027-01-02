@@ -14,7 +14,7 @@ import { safeUploadsRoot, withAttachments } from '../uploads.ts';
 import { effortFor } from '../../shared/effort.ts';
 import type { Agent, Chat, EngineStatus } from '../../shared/types.ts';
 import type { EngineRunArgs, EngineResult } from './index.ts';
-import { SessionGone, openInputs } from './cli.ts';
+import { NotSent, SessionGone, openInputs } from './cli.ts';
 import { splitContent } from '../toolimages.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
 import { activeProject } from '../store.ts';
@@ -183,10 +183,10 @@ export function claudeEnv(agent: Agent): NodeJS.ProcessEnv {
   const s = getSecrets();
   if (agent.claudeAuth === 'anthropic') {
     if (!s.anthropicKey)
-      throw new Error('Add an Anthropic API key in Settings, or switch this agent to your Claude login.');
+      throw new NotSent('Add an Anthropic API key in Settings, or switch this agent to your Claude login.');
     env.ANTHROPIC_API_KEY = s.anthropicKey;
   } else if (agent.claudeAuth === 'openrouter') {
-    if (!s.openrouterKey) throw new Error('Add your OpenRouter key in Settings first.');
+    if (!s.openrouterKey) throw new NotSent('Add your OpenRouter key in Settings first.');
     env.ANTHROPIC_BASE_URL = 'https://openrouter.ai/api';
     env.ANTHROPIC_AUTH_TOKEN = s.openrouterKey;
     env.ANTHROPIC_API_KEY = '';
@@ -265,11 +265,12 @@ export async function run({
   systemPrompt,
   runId,
   attachments,
+  heard,
 }: EngineRunArgs): Promise<EngineResult> {
-  if (!which('claude')) throw new Error('Claude Code is not installed (the `claude` command was not found).');
+  if (!which('claude')) throw new NotSent('Claude Code is not installed (the `claude` command was not found).');
   const files = prepareFiles(agent, systemPrompt, runId);
   try {
-    return await runClaude({ agent, chat, text, signal, onEvent, files, attachments, runId });
+    return await runClaude({ agent, chat, text, signal, onEvent, files, attachments, runId, heard });
   } finally {
     files.cleanup();
   }
@@ -302,7 +303,8 @@ async function runClaude({
   files,
   attachments = [],
   runId,
-}: Pick<EngineRunArgs, 'agent' | 'chat' | 'text' | 'signal' | 'onEvent' | 'runId'> & {
+  heard,
+}: Pick<EngineRunArgs, 'agent' | 'chat' | 'text' | 'signal' | 'onEvent' | 'runId' | 'heard'> & {
   files: ClaudeFiles;
   attachments?: string[];
 }): Promise<EngineResult> {
@@ -370,6 +372,7 @@ async function runClaude({
         if (uuid === msg.uuid || (!!m.text && said.includes(`\n${m.text}\n`))) input.read(uuid);
       return;
     }
+    if (msg.type === 'stream_event' || msg.type === 'assistant') heard?.();
     if (msg.type === 'stream_event') {
       const ev: NonNullable<ClaudeStreamMsg['event']> = msg.event || {};
       if (ev.type === 'message_start') currentMsg = ev.message?.id || null;

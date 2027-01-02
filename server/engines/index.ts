@@ -22,7 +22,7 @@ import { worldPrompt } from '../voxel/tools.ts';
 import { scenePrompt, takeSceneRunsFrom } from '../scene/tools.ts';
 import { skillsPrompt } from '../skills.ts';
 import { accountsPrompt, teamWorkServers } from '../mcp.ts';
-import { withAttachmentsRead, attachmentNames } from '../uploads.ts';
+import { withAttachments, withAttachmentsRead, attachmentNames } from '../uploads.ts';
 import * as eve from './eve.ts';
 import * as claude from './claude.ts';
 import * as hermes from './hermes.ts';
@@ -35,7 +35,7 @@ import { noteSent, recallFor, sentThisSession } from '../memories/recall.ts';
 import type { Recall } from '../memories/recall.ts';
 import { defaultModelForEngine } from '../../shared/modeldefaults.ts';
 import { keepToolImages } from '../toolimages.ts';
-import { SessionGone } from './cli.ts';
+import { NotSent, SessionGone } from './cli.ts';
 import { engineCapabilities } from './capabilities.ts';
 import {
   activeEveRuns,
@@ -107,6 +107,8 @@ export interface EngineRunArgs {
   adopt?: Adoption;
   /** Eve: vector memory's recalled notes, to go in front of the message (the CLI engines get them in text) */
   recall?: string;
+  /** The model has started on the message, so the session has it (before it has written or used anything). */
+  heard?: () => void;
 }
 
 /** A turn Eve started with a message that missed the turn before it (see takeOverSteers). */
@@ -747,6 +749,23 @@ export function stoppedBefore(items: readonly ChatItem[]): 'stop' | 'steer' | nu
   return last?.type === 'error' && last.stopped ? last.stopped : null;
 }
 
+// (one this long is in the chat to read: it mustn't keep the next turns from fitting)
+const UNHEARD_MAX = 20_000;
+/** Messages whose turns ended before the agent was given them (ChatItem unheard), for the turn that brings them. */
+export function unheardNote(items: readonly ChatItemOf<'user'>[], current: string): string {
+  // (the same one sent again is in the turn itself)
+  const texts = items
+    .filter((i) => i.text !== current || i.attachments?.length)
+    .map((i) => withAttachments(i.text, i.attachments))
+    .map((t) =>
+      t.length > UNHEARD_MAX
+        ? `${t.slice(0, UNHEARD_MAX)}\n(Cut here: find the rest with search_conversations and read_conversation.)`
+        : t,
+    );
+  if (!texts.length) return '';
+  return `<turn-note>\nThis was sent before the message below and never reached you (that turn was stopped, or failed, first), so nothing was done for it yet:\n\n${texts.join('\n\n')}\n</turn-note>\n\n`;
+}
+
 // Start answering a message in a chat. Returns immediately with the run id.
 // The run belongs to the project it starts in (see withProject): opening another project meanwhile
 // doesn't move its chat, tool calls or files there.
@@ -853,8 +872,16 @@ export function startRun(
   // a terminal carrying on this chat's conversation: what was said there comes in before this message, and the engine
   // starts once that terminal has ended
   const handedBack = inProject(() => chatTurnHook?.(project.id, chat) ?? null);
+  // messages it was never given (their turns ended first) come along with this one
+  const unheardFrom = chat.items.findIndex(
+    (i, at) => i.type === 'user' && i.unheard && at >= contextInfo.memoryStart(chat.items),
+  );
+  const unheard =
+    unheardFrom < 0
+      ? []
+      : chat.items.slice(unheardFrom).filter((i): i is ChatItemOf<'user'> => i.type === 'user' && !!i.unheard);
   // the turn before this one was stopped partway: the agent is told, so it builds on what it did
-  const cut = stoppedBefore(chat.items);
+  const cut = stoppedBefore(unheardFrom < 0 ? chat.items : chat.items.slice(0, unheardFrom));
   const imported = new Set(
     chat.items
       .slice(contextInfo.memoryStart(chat.items))
@@ -866,9 +893,15 @@ export function startRun(
     imported.add(m.id);
     added.push(m);
   }
-  for (const m of added) {
-    pushItem(chat, { type: 'user', text: m.text, from: m.from, ts: m.ts, teamMessageId: m.id });
-  }
+  const addedItems = added.map((m) =>
+    pushItem<ChatItemOf<'user'>>(chat, {
+      type: 'user',
+      text: m.text,
+      from: m.from,
+      ts: m.ts,
+      teamMessageId: m.id,
+    }),
+  );
   // the chat shows what was written (with the files as chips); the agent also gets where the files are
   const userItem: Extract<ChatItem, { type: 'user' }> = pushItem(chat, {
     type: 'user',
@@ -891,8 +924,17 @@ export function startRun(
     });
 
   let current: ChatItemOf<'assistant'> | null = null; // assistant item being streamed
-  // the engine has started on the message (written or called a tool): its own session has it
+  // the engine has started on the message (written or called a tool): its own session has it, and what came along
   let heard = false;
+  const nowHeard = () => {
+    if (heard) return;
+    heard = true;
+    for (const i of chat.items) if (i.type === 'user') delete i.unheard;
+  };
+  // the engine was given the message (whether it got to it isn't known until it is heard)
+  let given = false;
+  // the message is too big for the model: it was refused, and isn't brought along
+  let refused = false;
   let lastSave = 0;
   const saveSoon = () => {
     if (Date.now() - lastSave > 1500) {
@@ -906,7 +948,7 @@ export function startRun(
   // (the engine compacted during this turn: what its session was sent before may be gone from it)
   let compacted = false;
   const onEventIn = (ev: RunEvent) => {
-    if (ev.kind === 'text' || ev.kind === 'tool') heard = true;
+    if (ev.kind === 'text' || ev.kind === 'tool') nowHeard();
     if (ev.kind === 'steer') {
       // the engine read a message sent while it worked: it shows here, where it came in (and no longer waits to go
       // next). Saved in the chat before it leaves the queue: a crash in between keeps it somewhere (recovery drops a
@@ -980,6 +1022,7 @@ export function startRun(
   let answer = '';
   let failed = false;
   let suspended = false;
+  const memoryWas = chat.memoryAt;
   const promise = inProject(async () => {
     try {
       if (handedBack) await handedBack;
@@ -1041,6 +1084,7 @@ export function startRun(
             : instructionsNote +
               memoryNote +
               (cut ? STOP_NOTE[cut] : '') +
+              unheardNote(unheard, text) +
               (added.length ? `${added.map((m) => m.text).join('\n\n')}\n\n` : '') +
               p;
         let input = build((recall?.block ?? '') + prompt);
@@ -1050,26 +1094,32 @@ export function startRun(
           delete userItem.recalled;
           input = build(prompt);
         }
-        if (contextInfo.estimateTokens(systemPrompt + input) > window * 0.85)
+        if (contextInfo.estimateTokens(systemPrompt + input) > window * 0.85) {
+          refused = true;
           throw new Error(
             'The full request does not fit this model. Choose a larger-context model or clear memory. No original messages were discarded.',
           );
+        }
         return input;
       };
-      const go = async () =>
-        engine.run({
+      const go = async () => {
+        const input = await seeded();
+        given = true;
+        return engine.run({
           agent,
           chat,
-          text: await seeded(),
+          text: input,
           signal: controller.signal,
           onEvent,
           depth,
           runId,
           systemPrompt,
           attachments,
+          heard: nowHeard,
           ...(adopt ? { adopt } : {}),
           ...(!cli && recall ? { recall: recall.block } : {}),
         });
+      };
       let result: EngineResult;
       try {
         result = await go();
@@ -1081,6 +1131,7 @@ export function startRun(
       if (controller.signal.aborted) throw new Error('Stopped.');
       // the new CLI session has the saved original conversation now
       if (cli && chat.sessionId) delete chat.reseed;
+      nowHeard();
       // what went to the session: Eve may have left the memories out (near its limits, or a turn it had started)
       let sentNow = recall as Recall | null;
       const eveInput = cli ? null : readAdmission(runId);
@@ -1151,13 +1202,20 @@ export function startRun(
       }
       const stopped = controller.signal.aborted;
       failed = !stopped;
-      // A failed CLI turn may never have received its imported messages. Replay saved memory on retry.
-      // One stopped after it got going had them: its session keeps what it did (a steer carries on from there).
-      const cliTurn = !engineCapabilities(agent.engine).directTools;
-      if (cliTurn && stopped && heard && chat.sessionId) delete chat.reseed;
-      else if (cliTurn && added.length) {
-        chat.sessionId = null;
-        chat.reseed = true;
+      // What the agent's session has of this turn decides how the next one starts, so its message is never lost and
+      // never given twice. Once the engine got going, the session has it and what was done (a steer carries on from
+      // there). Never given to the engine: the session stays, and the next turn brings the message along. Not known,
+      // or a failed turn that brought messages of a team: a new session gets the saved conversation.
+      if (!engineCapabilities(agent.engine).directTools) {
+        if (heard && chat.sessionId && (stopped || !added.length)) delete chat.reseed;
+        else if ((!given || e instanceof NotSent) && chat.sessionId && !chat.reseed) {
+          if (!refused) for (const item of [...addedItems, userItem]) item.unheard = true;
+          delete userItem.recalled;
+          chat.memoryAt = memoryWas;
+        } else {
+          chat.sessionId = null;
+          chat.reseed = true;
+        }
       }
       const interrupted = closing && !entry.stopRequested;
       const forMessage = !!(entry.steered || entry.forMessage);

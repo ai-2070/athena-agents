@@ -131,6 +131,9 @@ export const tail = (s: string, n = 1200): string => (s.trim() ? `\n${s.trim().s
  *  chat.sessionId and set chat.reseed, so the run can try again at once in a new session. */
 export class SessionGone extends Error {}
 
+/** The turn ended before the engine was given its message: nothing of it is in the chat's session. */
+export class NotSent extends Error {}
+
 /** The steer event that shows a message sent while it worked, where it was read. */
 export function steerEvent(m: TurnMessage): RunEvent {
   return {

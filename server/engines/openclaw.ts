@@ -6,7 +6,7 @@ import path from 'node:path';
 import { which, spawnCommand, run as runCmd, dataPath, ensureDir } from '../util.ts';
 import { workspaceOf } from '../tools.ts';
 import { effortFor } from '../../shared/effort.ts';
-import { cliStatus, pipeLines, tail } from './cli.ts';
+import { cliStatus, pipeLines, tail, NotSent } from './cli.ts';
 import type { CliStatus } from './cli.ts';
 import type { Agent, OpenClawAgent } from '../../shared/types.ts';
 import type { EngineRunArgs, EngineResult } from './index.ts';
@@ -141,7 +141,7 @@ export function readReply(reply: OpenClawReply): EngineResult & { model?: string
     throw new Error(typeof e === 'string' ? e : e?.message || 'OpenClaw failed.');
   }
   if (reply.status === 'in_flight')
-    throw new Error('OpenClaw is still answering an earlier message in this chat. Try again in a moment.');
+    throw new NotSent('OpenClaw is still answering an earlier message in this chat. Try again in a moment.');
   const body = reply.result && (reply.result.payloads || reply.result.meta) ? reply.result : reply;
   const meta = body.meta || {};
   const text =
@@ -186,7 +186,7 @@ export async function run({
   runId,
 }: EngineRunArgs): Promise<EngineResult> {
   if (!which('openclaw'))
-    throw new Error(
+    throw new NotSent(
       'OpenClaw is not installed (the `openclaw` command was not found). Install it with: npm install -g openclaw',
     );
   // A chat's session: its own key under the OpenClaw agent. Clear memory starts a new one.

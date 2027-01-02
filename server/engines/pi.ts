@@ -11,7 +11,7 @@ import { which, spawnCommand, run as runCmd, BRIDGE_SCRIPT, HOME, dataPath, ensu
 import { emit, log } from '../store.ts';
 import { toolDefs, workspaceOf } from '../tools.ts';
 import { effortFor } from '../../shared/effort.ts';
-import { bridgeEnv, cliStatus, olderThan, openInputs, pipeLines, tail, SessionGone } from './cli.ts';
+import { bridgeEnv, cliStatus, olderThan, openInputs, pipeLines, tail, NotSent, SessionGone } from './cli.ts';
 import { splitContent } from '../toolimages.ts';
 import { withAttachments } from '../uploads.ts';
 import type { ChildProcess } from 'node:child_process';
@@ -414,10 +414,10 @@ const SESSION_NOT_FOUND = /Session "[^"]*" not found/i;
 
 async function run(
   flavor: PiFlavor,
-  { agent, chat, text, signal, onEvent, systemPrompt, runId }: EngineRunArgs,
+  { agent, chat, text, signal, onEvent, systemPrompt, runId, heard }: EngineRunArgs,
 ): Promise<EngineResult> {
   if (!which(flavor))
-    throw new Error(
+    throw new NotSent(
       `${LABEL[flavor]} is not installed (the \`${flavor}\` command was not found). Install it with: ${INSTALL[flavor]}`,
     );
   // pi: a new chat gets its own session id now; oh-my-pi names a new session itself (in its first line)
@@ -445,8 +445,12 @@ async function run(
   if (sessionId) chat.sessionId = sessionId;
   const reader = piReader(onEvent, (id) => (chat.sessionId = id));
   const rpc = rpcTurn(flavor, child, runId, text, reader, onEvent, signal);
+  const onLine = (line: string) => {
+    if (/^\{"type":"message_update"/.test(line)) heard?.();
+    rpc.onLine(line);
+  };
   try {
-    const end = await pipeLines(child, { input: rpc.prompt, keepOpen: true, signal, onLine: rpc.onLine });
+    const end = await pipeLines(child, { input: rpc.prompt, keepOpen: true, signal, onLine });
     if (signal.aborted) throw new Error('Stopped.');
     const r = reader.result();
     if (r.lastError) throw new Error(r.lastError);

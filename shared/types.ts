@@ -1072,6 +1072,8 @@ export type ChatItem = (
       /** The agent's memory starts at this message: it was changed or asked again right after a Clear memory, which
        *  stays with the version it came after (server/chatversions.ts freshAgain). */
       fresh?: boolean;
+      /** Its turn ended before its command-line engine was given it: the next turn brings it along. */
+      unheard?: boolean;
     }
   | { type: 'assistant'; text: string; ts?: number }
   /** A message sent while the agent worked that it took into the turn going on (it didn't stop):

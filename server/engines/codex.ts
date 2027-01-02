@@ -21,6 +21,7 @@ import { splitContent } from '../toolimages.ts';
 import type { Agent } from '../../shared/types.ts';
 import type { EngineRunArgs, EngineResult } from './index.ts';
 import { BRAIN_ID } from '../brainmcp.ts';
+import { NotSent } from './cli.ts';
 import { sceneDir } from '../scene/history.ts';
 import { buildsScenes } from '../scene/tools.ts';
 
@@ -307,14 +308,15 @@ export async function run({
   onEvent,
   systemPrompt,
   runId,
+  heard,
 }: EngineRunArgs): Promise<EngineResult> {
   if (!which('codex'))
-    throw new Error(
+    throw new NotSent(
       'OpenAI Codex is not installed. Install it in Settings > General (or run: npm install -g @openai/codex), then sign in with "codex login".',
     );
   const { args, env } = codexLaunch(agent, { runId, version: (await checkedStatus()).version });
   // (Stop may have come while the version was looked up: nothing has started yet)
-  if (signal.aborted) throw new Error('Stopped.');
+  if (signal.aborted) throw new NotSent('Stopped.');
   if (chat.sessionId) args.push('resume', chat.sessionId, '-');
   else args.push('-');
   // Codex keeps its own system prompt; the agent brief goes with the first message.
@@ -336,6 +338,8 @@ export async function run({
   let usage = null as CodexUsage | null;
 
   const handle = (ev: CodexEvent) => {
+    // (turn.started, and warnings, can come before the message is kept; a thought, a step or a failed turn come after)
+    if ((ev.type?.startsWith('item.') && ev.item?.type !== 'error') || ev.type === 'turn.failed') heard?.();
     if (ev.type === 'thread.started' && ev.thread_id) chat.sessionId = ev.thread_id;
     else if (ev.type === 'turn.completed') usage = ev.usage || null;
     else if (ev.type === 'turn.failed') {
