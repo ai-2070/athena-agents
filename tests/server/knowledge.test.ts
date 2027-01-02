@@ -266,14 +266,18 @@ describe('knowledge kept between calls', () => {
 });
 
 describe('adding a knowledge file', () => {
-  it('keeps names in any language, and never writes over another text', () => {
+  it('keeps names in any language, and replaces only the file of the same name', () => {
     const add = (name: string, text: string, url?: string) => addKnowledgeFile('kb-names', name, text, url);
     const files = [add('価格.md', 'prices'), add('店舗.md', 'shops'), add('価格.md', 'new prices')];
-    expect(files.map((f) => path.basename(f))).toEqual(['価格.md', '店舗.md', '価格 (2).md']);
-    expect(files.map((f) => fs.readFileSync(f, 'utf8'))).toEqual(['prices', 'shops', 'new prices']);
-    // the same again is the same file
-    expect(add('価格.md', 'prices')).toBe(files[0]);
-    expect(path.basename(add('../../evil?.md', 'x'))).toBe('evil_.md');
+    expect(files.map((f) => path.basename(f))).toEqual(['価格.md', '店舗.md', '価格.md']);
+    expect(files.map((f) => fs.readFileSync(f, 'utf8'))).toEqual(['new prices', 'shops', 'new prices']);
+    add('Makefile', 'all:');
+    expect(fs.readFileSync(add('Makefile', 'none:'), 'utf8')).toBe('none:');
+    // names that had to be changed can come out the same: neither text is lost
+    const changed = [add('../../what?.md', 'x'), add('what*.md', 'y'), add('what?.md', 'x')];
+    expect(changed.map((f) => path.basename(f))).toEqual(['what_.md', 'what_ (2).md', 'what_.md']);
+    expect(fs.readFileSync(changed[0], 'utf8')).toBe('x');
+    expect(fs.readdirSync(path.dirname(files[0])).filter((n) => /価格|Makefile/.test(n))).toHaveLength(2);
     // a web page saved again replaces its own copy only
     const page = add('shop.com_.md', 'old', 'https://shop.com/?p=1');
     const other = add('shop.com_.md', 'second', 'https://shop.com/?p=2');

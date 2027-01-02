@@ -257,15 +257,24 @@ describe('links in the project folder', () => {
     expect(fs.readFileSync(addNote('fine', 'hello', p), 'utf8')).toBe('hello');
   });
 
-  it('keeps notes of one name, and names in any language', async () => {
+  it('replaces the note of the same name only, in any language', async () => {
     const p = await createProject({ name: 'Note names', mode: 'new', folder: folder('note-names') });
     const notes = [
       addNote('note.md', 'one', p),
       addNote('note.md', 'two', p),
       addNote('会議', 'three', p),
-      addNote('', 'two', p),
+      addNote('予算', 'four', p),
+      addNote('a/b', 'five', p),
+      addNote('a:b', 'six', p),
     ];
-    expect(notes.map((f) => path.basename(f))).toEqual(['note.md', 'note (2).md', '会議.md', 'note (2).md']);
-    expect(notes.slice(0, 3).map((f) => fs.readFileSync(f, 'utf8'))).toEqual(['one', 'two', 'three']);
+    expect(notes.map((f) => path.basename(f))).toEqual([
+      'note.md',
+      'note.md',
+      '会議.md',
+      '予算.md',
+      'a_b.md',
+      'a_b (2).md',
+    ]);
+    expect(notes.slice(1).map((f) => fs.readFileSync(f, 'utf8'))).toEqual(['two', 'three', 'four', 'five', 'six']);
   });
 });

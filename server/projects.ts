@@ -9,6 +9,7 @@ import {
   freeTextFile,
   insideRoots,
   isPlainDir,
+  nameChanged,
   realTarget,
   sameFolder,
   run,
@@ -296,10 +297,12 @@ export function addNote(name: unknown, content: unknown, p: Project = activeProj
     if (!real) throw new Error('That note is a link out of the Brain folder; not writing through it.');
     return real;
   };
-  const safe = `${cleanName(String(name || '').replace(/\.md$/i, '')) || 'note'}.md`;
-  inside(path.join(dir, safe));
-  // (a note of that name stays: this one gets a number)
-  const file = freeTextFile(dir, safe, (was) => was === text);
+  const given = String(name || '').replace(/\.md$/i, '');
+  const clean = cleanName(given) || 'note';
+  const changed = nameChanged(given, clean);
+  inside(path.join(dir, `${clean}.md`));
+  // (in place of the note of that name; one whose name had to be changed gets a number beside another note)
+  const file = freeTextFile(dir, `${clean}.md`, (was) => !changed || was === text);
   fs.writeFileSync(inside(file), text);
   return file;
 }

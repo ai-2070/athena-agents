@@ -77,6 +77,9 @@ export function cleanName(s: unknown): string {
   return stem.join('').replace(/[. ]+$/, '') + ext;
 }
 
+/** Whether cleanName made another name of it than the one it was given: two different ones can come out the same. */
+export const nameChanged = (given: string, clean: string): boolean => given.normalize('NFC').trim() !== clean;
+
 /** The file to save text as `name` in dir: that one when it is free or holds what may be replaced (mine), else
  *  "name (2).md", "name (3).md"… so nothing already there is lost. */
 export function freeTextFile(dir: string, name: string, mine: (text: string) => boolean): string {
