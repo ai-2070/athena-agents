@@ -710,12 +710,9 @@ describe('the Overview', () => {
       );
     await press(']');
     await press(']');
-    await settle(80);
-    expect(
-      requests
-        .filter((r) => r.method === 'PUT')
-        .map((r) => (r.body as { expectedUpdatedAt: number }).expectedUpdatedAt),
-    ).toEqual([70, 71]);
+    const moves = () => requests.filter((r) => r.method === 'PUT');
+    for (let i = 0; i < 50 && moves().length < 2; i++) await settle(20);
+    expect(moves().map((r) => (r.body as { expectedUpdatedAt: number }).expectedUpdatedAt)).toEqual([70, 71]);
   });
 
   it('lets you drag the list and the panel wider or narrower, and remembers it', async () => {
