@@ -45,6 +45,37 @@ describe('reading what a backup holds', () => {
   });
 });
 
+describe('files missing from a backup', () => {
+  it('are said in its line and after a restore, and a hand-made list is checked', async () => {
+    const { restoredText } = await import('../../web/backup.tsx');
+    const s = cleanSummary({
+      app: 'my-dashboard',
+      agents: 1,
+      unreadable: { count: 2, files: ['projects/p/board.json', 7] },
+    })!;
+    expect(s.unreadable).toEqual({ count: 2, files: ['projects/p/board.json', ''] });
+    expect(summaryLine(s)).toContain('2 files missing');
+    for (const unreadable of [undefined, 'x', { count: 'many' }, null])
+      expect(cleanSummary({ app: 'my-dashboard', unreadable })).not.toHaveProperty('unreadable');
+    const r = {
+      agents: 1,
+      teams: 0,
+      routines: 0,
+      chats: 0,
+      knowledgeFiles: 0,
+      brainFiles: 0,
+      skills: { added: 0, same: 0, renamed: [] },
+      presets: { added: 0, same: 0 },
+      paused: 0,
+      logo: false,
+    };
+    expect(restoredText('P', r)).not.toContain('Missing');
+    expect(restoredText('P', { ...r, unreadable: ['a.json', 'b.json', 'c.json', 'd.json'] })).toContain(
+      "couldn't be read when it was made: a.json, b.json, c.json and 1 more.",
+    );
+  });
+});
+
 describe('earlier versions in a backup', () => {
   it('counts them in the summary and in what a restore brought back, and reads old summaries without them', async () => {
     const { cleanSummary, summaryLine, restoredText } = await import('../../web/backup.tsx');

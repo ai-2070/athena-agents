@@ -1021,6 +1021,9 @@ export interface BackupSummary {
   agentList: { name: string; emoji: string }[];
   /** Files left out because their kind's size limit was reached */
   omitted: number;
+  /** Files that couldn't be read, so they aren't in it: how many, and the first of them (none, or an older backup:
+   *  missing) */
+  unreadable?: { count: number; files: string[] };
 }
 /** A backup just made: its file in the backups folder. */
 export interface BackupResult {
@@ -1028,6 +1031,8 @@ export interface BackupResult {
   name: string;
   size: number;
   summary: BackupSummary;
+  /** every file that couldn't be read, so isn't in it: from the data folder, or the project's own (none: missing) */
+  unreadable?: string[];
 }
 
 /** What a backup (or a copy of a project) brought back. */
@@ -1055,6 +1060,8 @@ export interface BackupRestoreResult {
   background: boolean;
   /** the Station's scene (.dashboard/scene/) and its versions came back (older backups: missing) */
   scene?: boolean;
+  /** files that couldn't be read when the backup (or the copy) was made, so they are missing here too */
+  unreadable?: string[];
 }
 
 // ---------- chats ----------

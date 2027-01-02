@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { emit, getSettings, listProjects, log } from '../store.ts';
-import { dataPath, ensureDir, isInside, isPlainDir, readJSON, ROOT, uid, writeJSON } from '../util.ts';
+import { dataPath, ensureDir, isInside, isPlainDir, listFiles, readJSON, ROOT, uid, writeJSON } from '../util.ts';
 import { SCENE_LIMITS, SCENE_TEMPLATES, scenePath, sceneType } from '../../shared/scene.ts';
 import type { SceneTemplate } from '../../shared/scene.ts';
 import type { Project, SceneAuthor, SceneVersion, SceneVersions } from '../../shared/types.ts';
@@ -527,7 +527,11 @@ export interface PackedScene {
 const BACKUP_VERSIONS = 20;
 
 /** The project's scene for a backup, within `room` bytes (null: it has none). Says how many files didn't fit. */
-export function packScene(p: Project, room: number): { scene: PackedScene | null; omitted: number } {
+export function packScene(
+  p: Project,
+  room: number,
+  unread: (file: string, e?: unknown) => void = () => {},
+): { scene: PackedScene | null; omitted: number } {
   const folder = scanScene(p);
   const list = sceneVersions(p);
   if (!folder.present && !list.length) return { scene: null, omitted: 0 };
@@ -543,12 +547,14 @@ export function packScene(p: Project, room: number): { scene: PackedScene | null
       }
       left -= st.size;
       out.push({ path: rel, data: fs.readFileSync(file).toString('base64') });
-    } catch {
-      /* gone meanwhile */
+    } catch (e) {
+      unread(file, e); // (or it is gone meanwhile)
     }
   };
   const files: Packed[] = [];
   if (folder.present && !folder.problem?.includes('link')) for (const f of folder.files) take(f.abs, f.rel, files);
+  for (const name of listFiles(versionsDir(p), (n) => n.endsWith('.json')))
+    if (!list.some((v) => `${v.id}.json` === name)) unread(path.join(versionsDir(p), name));
   const good = list.find((v) => v.loads === 'ok');
   const keep = list.filter((v, i) => i < BACKUP_VERSIONS || v.pinned || v === good);
   const history: Packed[] = [];

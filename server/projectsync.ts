@@ -11,6 +11,7 @@ import { DIR, savedCopy, savedPath, setCopyAside } from './savedcopy.ts';
 import type { SavedProjectFile } from './savedcopy.ts';
 import { savedOpacity } from '../shared/look.ts';
 import {
+  UnreadableFile,
   dataPath,
   ensureDir,
   exists,
@@ -111,10 +112,16 @@ const readAll = <T>(dir: string): T[] =>
     .map((n) => readJSON<T>(path.join(dir, n)))
     .filter((x): x is T => Boolean(x));
 
-// For a save: a file that can't be read stops it (UnreadableFile), so the folder keeps its good copy of that file.
+// For a save: a file that can't be read stops it (UnreadableFile), so the folder keeps its good copy of that file, and
+// the older copies kept beside it aren't pushed out by incomplete ones. (A blank file too: a power cut leaves those.)
+const mustRead = (file: string): unknown => {
+  const value = readJSONStrict<unknown>(file, null);
+  if (value === null && exists(file)) throw new UnreadableFile(file);
+  return value;
+};
 const allOf = <T>(dir: string): T[] =>
   jsonFiles(dir)
-    .map((n) => readJSONStrict<T | null>(path.join(dir, n), null))
+    .map((n) => mustRead(path.join(dir, n)) as T | null)
     .filter((x): x is T => Boolean(x));
 const plainOf = (file: string, fallback: unknown): unknown => {
   try {
@@ -122,7 +129,7 @@ const plainOf = (file: string, fallback: unknown): unknown => {
   } catch {
     return fallback;
   }
-  return readJSONStrict<unknown>(file, fallback);
+  return mustRead(file) ?? fallback;
 };
 const unreadable = (file: string): boolean => {
   try {

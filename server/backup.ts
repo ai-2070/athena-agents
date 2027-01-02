@@ -10,16 +10,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {
+  DATA,
   HOME,
   dataPath,
   ensureDir,
   exists,
   insideRoots,
+  isInside,
   isPlainDir,
   readJSON,
-  readPlain,
+  readJSONStrict,
   sameFolder,
   slugify,
+  stripBom,
   writeJSON,
 } from './util.ts';
 import { listProjects, emit, log, withProject } from './store.ts';
@@ -222,6 +225,8 @@ export interface BackupData {
   taskFiles?: PackedFile[];
   /** Files left out because their kind's size limit was reached (see CAP) */
   omitted: number;
+  /** Files that couldn't be read, so what is in them isn't here (see Unread). Older backups: missing. */
+  unreadable?: string[];
 }
 
 // ---------- packing ----------
@@ -239,25 +244,64 @@ const jsonFiles = (dir: string): string[] => {
     return [];
   }
 };
-const readAll = <T>(dir: string): T[] =>
-  jsonFiles(dir)
-    .map((n) => readJSON<T>(path.join(dir, n)))
-    .filter((x): x is T => Boolean(x));
+/** Collects the files that are there but can't be read (damaged, or held by another program) while a backup is packed:
+ *  the rest goes in, and the backup says which these were. Named from the data folder (projects/<id>/…, skills/…) or
+ *  the project's own folder (notes/…): a backup may be handed on. */
+class Unread {
+  readonly files = new Set<string>();
+  readonly brain: string;
+  constructor(brain: string) {
+    this.brain = brain;
+  }
+  /** e: why, when something was thrown. A file that is simply gone isn't one. */
+  add(file: string, e?: unknown): void {
+    if ((e as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return;
+    const root = isInside(DATA, file) ? DATA : this.brain;
+    this.files.add(path.relative(root, file).split(path.sep).join('/'));
+  }
+  /** A JSON file's value; null when it has none that can be read. */
+  json<T>(file: string): T | null {
+    try {
+      const value = readJSONStrict<T | null>(file, null);
+      if (value === null && exists(file)) this.add(file);
+      return value;
+    } catch {
+      this.add(file);
+      return null;
+    }
+  }
+  /** As json, for a file that needn't be there (and only when it is a plain one, not a link). */
+  plain(file: string, fallback: unknown): unknown {
+    try {
+      if (!fs.lstatSync(file).isFile()) return fallback;
+    } catch (e) {
+      this.add(file, e);
+      return fallback;
+    }
+    return this.json<unknown>(file) ?? fallback;
+  }
+  all<T>(dir: string): T[] {
+    return jsonFiles(dir)
+      .map((n) => this.json<T>(path.join(dir, n)))
+      .filter((x): x is T => Boolean(x));
+  }
+}
 
-/** Every plain file under dir (links are skipped), until budget bytes are used. */
-/** What is left of a kind's size limit, and how many files didn't fit. */
-interface Budget {
+/** What is left of a kind's size limit, how many files didn't fit, and which couldn't be read. */
+export interface Budget {
   left: number;
   omitted: number;
+  unread: Pick<Unread, 'add'>;
 }
-const budget = (left: number): Budget => ({ left, omitted: 0 });
 
-/** `keep`: which files and folders (paths from `dir`) go in; the rest isn't read or counted. */
+/** Every plain file under dir (links are skipped), until budget bytes are used. `keep`: which files and folders (paths
+ *  from `dir`) go in; the rest isn't read or counted. `json`: these are the dashboard's own JSON, and no use damaged. */
 function packTree(
   dir: string,
   budget: Budget,
   prefix = '',
   keep?: (rel: string, isDir: boolean) => boolean,
+  json?: (rel: string) => boolean,
 ): PackedFile[] {
   const out: PackedFile[] = [];
   // a linked folder is left out like a linked file (below the top, readdir's entries already say so)
@@ -266,7 +310,8 @@ function packTree(
     let list: fs.Dirent[] = [];
     try {
       list = fs.readdirSync(d, { withFileTypes: true });
-    } catch {
+    } catch (e) {
+      budget.unread.add(d, e);
       return;
     }
     for (const e of list) {
@@ -275,24 +320,36 @@ function packTree(
       if (keep && !keep(r, e.isDirectory())) continue;
       if (e.isDirectory()) walk(full, r);
       else if (e.isFile()) {
-        let size = 0;
         try {
-          size = fs.statSync(full).size;
-        } catch {
-          continue;
+          const { size } = fs.statSync(full);
+          if (size > budget.left) {
+            budget.omitted++;
+            continue;
+          }
+          const bytes = fs.readFileSync(full);
+          if (json?.(r) && !isJSON(bytes)) {
+            budget.unread.add(full);
+            continue;
+          }
+          budget.left -= size;
+          out.push({ path: prefix + r, data: bytes.toString('base64') });
+        } catch (e) {
+          budget.unread.add(full, e);
         }
-        if (size > budget.left) {
-          budget.omitted++;
-          continue;
-        }
-        budget.left -= size;
-        out.push({ path: prefix + r, data: fs.readFileSync(full).toString('base64') });
       }
     }
   };
   walk(dir, '');
   return out;
 }
+
+const isJSON = (bytes: Buffer): boolean => {
+  try {
+    return JSON.parse(stripBom(bytes.toString('utf8'))) !== null;
+  } catch {
+    return false;
+  }
+};
 
 function packChats(id: string, budget: Budget): BackupData['chats'] {
   const out: BackupData['chats'] = [];
@@ -301,7 +358,8 @@ function packChats(id: string, budget: Budget): BackupData['chats'] {
   let agentDirs: fs.Dirent[] = [];
   try {
     agentDirs = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && CHAT_ID_RE.test(e.name));
-  } catch {
+  } catch (e) {
+    budget.unread.add(root, e);
     return out;
   }
   for (const a of agentDirs) {
@@ -312,7 +370,8 @@ function packChats(id: string, budget: Budget): BackupData['chats'] {
         const st = fs.lstatSync(file);
         if (!st.isFile()) continue;
         size = st.size;
-      } catch {
+      } catch (e) {
+        budget.unread.add(file, e);
         continue;
       }
       if (size > budget.left) {
@@ -320,7 +379,10 @@ function packChats(id: string, budget: Budget): BackupData['chats'] {
         continue;
       }
       const chat = readJSON<Chat>(file);
-      if (!chat || !Array.isArray(chat.items)) continue;
+      if (!chat || !Array.isArray(chat.items)) {
+        budget.unread.add(file);
+        continue;
+      }
       budget.left -= size;
       out.push({ agentId: a.name, chat });
     }
@@ -328,6 +390,7 @@ function packChats(id: string, budget: Budget): BackupData['chats'] {
   return out;
 }
 
+const UNREAD_SHOWN = 40;
 function summarize(b: BackupData): BackupSummary {
   return {
     app: 'my-dashboard',
@@ -347,6 +410,15 @@ function summarize(b: BackupData): BackupSummary {
     memories: b.memory.length,
     versions: b.versions.filter((f) => VERSION_FILE.test(f.path)).length,
     omitted: b.omitted,
+    // (this line is read on its own, and has to stay short: the whole list is inside)
+    ...(b.unreadable?.length
+      ? {
+          unreadable: {
+            count: b.unreadable.length,
+            files: b.unreadable.slice(0, UNREAD_SHOWN).map((f) => f.slice(0, 200)),
+          },
+        }
+      : {}),
     agentList: b.agents
       .slice(0, 12)
       .map((a) => ({ name: String(a.name || '').slice(0, 80), emoji: String(a.emoji || '🤖').slice(0, 8) })),
@@ -356,6 +428,8 @@ function summarize(b: BackupData): BackupSummary {
 /** Everything in the project, the skill library and the saved presets, as one object. */
 export function packProject(p: Project): BackupData {
   const id = p.id;
+  const unread = new Unread(p.brainPath);
+  const budget = (left: number): Budget => ({ left, omitted: 0, unread });
   const brainBudget = budget(CAP.brain);
   const brain: PackedFile[] = [];
   for (const f of BRAIN_FILES) {
@@ -367,16 +441,16 @@ export function packProject(p: Project): BackupData {
         brainBudget.left -= st.size;
         brain.push({ path: f, data: fs.readFileSync(full).toString('base64') });
       }
-    } catch {
-      /* not there */
+    } catch (e) {
+      unread.add(full, e);
     }
   }
   for (const d of BRAIN_DIRS) {
     const full = path.join(p.brainPath, d);
     try {
       if (fs.lstatSync(full).isDirectory()) brain.push(...packTree(full, brainBudget, `${d}/`));
-    } catch {
-      /* not there */
+    } catch (e) {
+      unread.add(full, e);
     }
   }
   // the logo and the background (.dashboard/<name>.<ext>, plain files only)
@@ -385,8 +459,8 @@ export function packProject(p: Project): BackupData {
       const f = path.join(p.brainPath, '.dashboard', `${name}.${ext}`);
       try {
         if (fs.lstatSync(f).isFile()) return { path: `${name}.${ext}`, data: fs.readFileSync(f).toString('base64') };
-      } catch {
-        /* none */
+      } catch (e) {
+        unread.add(f, e);
       }
     }
     return null;
@@ -402,8 +476,8 @@ export function packProject(p: Project): BackupData {
         brainModel = { path: `brain-model.${ext}`, data: fs.readFileSync(f).toString('base64') };
         break;
       }
-    } catch {
-      /* none */
+    } catch (e) {
+      unread.add(f, e);
     }
   }
   const skillBudget = budget(CAP.skills);
@@ -415,12 +489,15 @@ export function packProject(p: Project): BackupData {
   }
   // the kept versions: the project's agents and teams, and every skill's
   const versionBudget = budget(CAP.versions);
+  // (<item id>/<version id>.json; a skill version's own files are anything)
+  const packVersions = (dir: string, prefix: string) =>
+    packTree(dir, versionBudget, prefix, undefined, (r) => /^[^/]+\/[\w-]+\.json$/.test(r));
   const versions = [
-    ...packTree(projectDir(id, 'versions', 'agents'), versionBudget, 'agents/'),
-    ...packTree(projectDir(id, 'versions', 'workflows'), versionBudget, 'teams/'),
-    ...packTree(projectDir(id, 'versions', 'memory'), versionBudget, 'memory/'),
-    ...packTree(projectDir(id, 'versions', 'automations'), versionBudget, 'automations/'),
-    ...packTree(skillVersionsDir(), versionBudget, 'skills/'),
+    ...packVersions(projectDir(id, 'versions', 'agents'), 'agents/'),
+    ...packVersions(projectDir(id, 'versions', 'workflows'), 'teams/'),
+    ...packVersions(projectDir(id, 'versions', 'memory'), 'memory/'),
+    ...packVersions(projectDir(id, 'versions', 'automations'), 'automations/'),
+    ...packVersions(skillVersionsDir(), 'skills/'),
   ];
   const chatBudget = budget(CAP.chats);
   const knowledgeBudget = budget(CAP.knowledge);
@@ -432,21 +509,31 @@ export function packProject(p: Project): BackupData {
   const memoryBudget = budget(CAP.memory);
   const memory = packTree(projectDir(id, 'memory'), memoryBudget).filter((f) => MEMORY_PATH.test(f.path));
   const vectorBudget = budget(CAP.vectorMemory);
-  const vectorMemory = packTree(projectDir(id, 'vector-memory'), vectorBudget, '', (r, dir) =>
-    dir ? r === 'agents' || r === 'teams' : !!vectorMemoryOwner(r),
+  const vectorMemory = packTree(
+    projectDir(id, 'vector-memory'),
+    vectorBudget,
+    '',
+    (r, dir) => (dir ? r === 'agents' || r === 'teams' : !!vectorMemoryOwner(r)),
+    () => true,
   );
   // the voxel world (not its undo history)
   const worldBudget = budget(CAP.world);
   const w = p.world ? getWorld(p.world.id) : null;
   // world.json and WORLD.md first, so big voxels can't crowd them out; the undo history isn't read at all
   const top = (r: string) => r === 'world.json' || r === 'WORLD.md';
+  const isWorldJSON = (r: string) => r.endsWith('.json');
+  if (p.world && !w) unread.plain(worldDir(p.world.id, 'world.json'), null);
   const world = w
     ? {
         name: w.name,
         files: [
-          ...packTree(worldDir(w.id), worldBudget, '', (r, dir) => !dir && top(r)),
-          ...packTree(worldDir(w.id), worldBudget, '', (r, dir) =>
-            dir ? WORLD_DIR.test(r) : WORLD_FILE.test(r) && !top(r),
+          ...packTree(worldDir(w.id), worldBudget, '', (r, dir) => !dir && top(r), isWorldJSON),
+          ...packTree(
+            worldDir(w.id),
+            worldBudget,
+            '',
+            (r, dir) => (dir ? WORLD_DIR.test(r) : WORLD_FILE.test(r) && !top(r)),
+            isWorldJSON,
           ),
         ],
       }
@@ -454,7 +541,7 @@ export function packProject(p: Project): BackupData {
   // the prefab library: shared by every project, so every backup carries it (like the presets), up to its cap
   let libraryLeft = CAP.library;
   let libraryOmitted = 0;
-  const prefabLibrary = libraryEntries().filter((e) => {
+  const prefabLibrary = libraryEntries((file) => unread.add(file)).filter((e) => {
     const size = JSON.stringify(e).length;
     if (size > libraryLeft) return (libraryOmitted++, false);
     libraryLeft -= size;
@@ -470,9 +557,9 @@ export function packProject(p: Project): BackupData {
     (r, dir) => !dir && PICTURE_RE.test(r),
   );
   // the Station's scene, with some of its versions
-  const scenePack = packScene(p, CAP.scene);
+  const scenePack = packScene(p, CAP.scene, (file, e) => unread.add(file, e));
   const presets = jsonFiles(dataPath('presets'))
-    .map((n) => readJSON<Preset>(dataPath('presets', n)))
+    .map((n) => unread.json<Preset>(dataPath('presets', n)))
     .filter((x): x is Preset => !!x && PRESET_RE.test(String(x.id)));
   const data: BackupData = {
     app: 'my-dashboard',
@@ -489,16 +576,16 @@ export function packProject(p: Project): BackupData {
       mapDotsOpacity: p.mapDotsOpacity,
       ...(p.vectorMemory ? { vectorMemory: true } : {}),
     },
-    agents: readAll<Agent>(projectDir(id, 'agents')),
-    teams: readAll<Team>(projectDir(id, 'workflows')),
-    routines: readAll<Routine>(projectDir(id, 'routines')),
-    automations: readAll<Automation>(projectDir(id, 'automations')),
-    layout: readPlain<unknown>(projectDir(id, 'layout.json'), {}),
-    brainChat: readPlain<unknown>(projectDir(id, 'brain-chat.json'), { messages: [] }),
-    tasks: readPlain<unknown>(projectDir(id, 'tasks.json'), { tasks: [] }),
-    board: readPlain<unknown>(projectDir(id, 'board.json'), { tasks: [] }),
+    agents: unread.all<Agent>(projectDir(id, 'agents')),
+    teams: unread.all<Team>(projectDir(id, 'workflows')),
+    routines: unread.all<Routine>(projectDir(id, 'routines')),
+    automations: unread.all<Automation>(projectDir(id, 'automations')),
+    layout: unread.plain(projectDir(id, 'layout.json'), {}),
+    brainChat: unread.plain(projectDir(id, 'brain-chat.json'), { messages: [] }),
+    tasks: unread.plain(projectDir(id, 'tasks.json'), { tasks: [] }),
+    board: unread.plain(projectDir(id, 'board.json'), { tasks: [] }),
     teamChats: jsonFiles(projectDir(id, 'teamchats'))
-      .map((name) => ({ name, data: readJSON<unknown>(projectDir(id, 'teamchats', name)) }))
+      .map((name) => ({ name, data: unread.json<unknown>(projectDir(id, 'teamchats', name)) }))
       .filter((x) => x.data != null),
     pastChats,
     chats,
@@ -560,15 +647,20 @@ export function packProject(p: Project): BackupData {
   for (const rel of new Set([...listed.map((f) => f.path), ...teamRels])) {
     const file = taskFilePath(p, rel);
     if (!file) continue;
-    const size = fs.statSync(file).size;
-    if (size > room.left) {
-      room.omitted++;
-      continue;
+    try {
+      const { size } = fs.statSync(file);
+      if (size > room.left) {
+        room.omitted++;
+        continue;
+      }
+      data.taskFiles!.push({ path: rel, data: fs.readFileSync(file).toString('base64') });
+      room.left -= size;
+    } catch (e) {
+      unread.add(file, e);
     }
-    room.left -= size;
-    data.taskFiles!.push({ path: rel, data: fs.readFileSync(file).toString('base64') });
   }
   data.omitted += room.omitted;
+  if (unread.files.size) data.unreadable = [...unread.files].sort();
   return data;
 }
 
@@ -608,9 +700,9 @@ export function createBackup(id: string): BackupResult {
   const summary = summarize(b);
   log(
     'project',
-    `Backed up "${p.name}" (${summary.agents} agents, ${summary.teams} teams, ${summary.skills} skills) to ${file}`,
+    `Backed up "${p.name}" (${summary.agents} agents, ${summary.teams} teams, ${summary.skills} skills) to ${file}${b.unreadable ? `. Not in it, because they can't be read: ${b.unreadable.join(', ')}` : ''}`,
   );
-  return { file, name, size: bytes.length, summary };
+  return { file, name, size: bytes.length, summary, ...(b.unreadable ? { unreadable: b.unreadable } : {}) };
 }
 
 /**
@@ -657,6 +749,15 @@ export function backupAndDeleteProject(id: string): { backup: BackupResult; setA
   if (list.length <= 1) throw new Error('Keep at least one project.');
   const made = createBackup(id);
   verifyBackup(made, p);
+  // (only the project's own files: what it shares with others, and its folder, stay where they are)
+  const lost = (made.unreadable || []).filter((f) => f.startsWith(`projects/${id}/`));
+  if (lost.length)
+    throw Object.assign(
+      new Error(
+        `Nothing was deleted: the backup is not complete, because ${lost.length === 1 ? "a file of the project can't" : `${lost.length} files of the project can't`} be read (${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ', …' : ''}, in ${DATA}). Fix or remove ${lost.length === 1 ? 'it' : 'them'}, then delete the project again.`,
+      ),
+      { status: 409 },
+    );
   removeProject(id);
   // (its search index is a file in that folder: Windows won't move a folder with an open file in it)
   closeIndex(id);
@@ -836,6 +937,9 @@ export function decodeBackup(buf: Buffer): BackupData {
         : null,
     taskFiles: files(b.taskFiles),
     omitted: Number(b.omitted) || 0,
+    ...(Array.isArray(b.unreadable) && b.unreadable.length
+      ? { unreadable: b.unreadable.filter((f) => typeof f === 'string') }
+      : {}),
   };
 }
 
@@ -1268,6 +1372,7 @@ export async function restoreBackup(
       logo,
       background,
       scene,
+      ...(b.unreadable?.length ? { unreadable: b.unreadable } : {}),
     },
   };
 }

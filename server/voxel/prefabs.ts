@@ -346,14 +346,18 @@ function libraryLook(e: Partial<LibraryPrefab>): Pick<LibraryPrefab, 'pivotAt' |
 const LIB_ID = /^[\w-]{1,64}$/;
 const libDir = () => dataPath('prefab-library');
 const libFile = (id: string) => dataPath('prefab-library', `${id}.json`);
-function library(): LibraryPrefab[] {
-  return listFiles(libDir(), (n) => n.endsWith('.json') && LIB_ID.test(n.slice(0, -5)))
-    .map((n) => readPlain<LibraryPrefab | null>(dataPath('prefab-library', n), null))
-    .filter((x): x is LibraryPrefab => !!x && typeof x.name === 'string' && !!x.data);
+function library(unread: (file: string) => void = () => {}): LibraryPrefab[] {
+  return listFiles(libDir(), (n) => n.endsWith('.json') && LIB_ID.test(n.slice(0, -5))).flatMap((n) => {
+    const file = dataPath('prefab-library', n);
+    const x = readPlain<LibraryPrefab | null>(file, null);
+    if (x && typeof x.name === 'string' && x.data) return [x];
+    unread(file);
+    return [];
+  });
 }
 
-/** Every prefab in the library, voxels and all (for backups). */
-export const libraryEntries = (): LibraryPrefab[] => library();
+/** Every prefab in the library, voxels and all (for backups). unread: told each one that can't be read. */
+export const libraryEntries = (unread?: (file: string) => void): LibraryPrefab[] => library(unread);
 
 /** A library prefab from a backup, checked: added when the library doesn't have it (by id), else left as it is. */
 export function putLibraryEntry(raw: unknown): 'added' | 'same' | null {

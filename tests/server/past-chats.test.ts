@@ -269,9 +269,11 @@ describe("a team's chat", () => {
       ['Hi', false],
     ]);
     // (kept in a folder named after it, that backups carry)
-    expect(packPast(pid(), { left: Infinity, omitted: 0 }).some((p) => /^teams\/x-[0-9a-f]+\//.test(p.name))).toBe(
-      true,
-    );
+    expect(
+      packPast(pid(), { left: Infinity, omitted: 0, unread: { add: () => {} } }).some((p) =>
+        /^teams\/x-[0-9a-f]+\//.test(p.name),
+      ),
+    ).toBe(true);
   });
 
   it(`keeps at most ${PAST_KEEP} earlier chats, and lets the agents forget the ones that go`, () => {
@@ -323,7 +325,7 @@ describe('backups', () => {
   it('carries the earlier chats, and puts back only names that are theirs', () => {
     brainSays(said('Back me up', 9000));
     newBrainThread();
-    const packed = packPast(pid(), { left: Infinity, omitted: 0 });
+    const packed = packPast(pid(), { left: Infinity, omitted: 0, unread: { add: () => {} } });
     expect(
       packed.some((p) => /^brain\/[\w-]+\.json$/.test(p.name) && JSON.stringify(p.data).includes('Back me up')),
     ).toBe(true);
@@ -334,7 +336,7 @@ describe('backups', () => {
       { name: 'brain/../../x.json', data: {} },
     ]);
     expect(
-      packPast(into, { left: Infinity, omitted: 0 })
+      packPast(into, { left: Infinity, omitted: 0, unread: { add: () => {} } })
         .map((p) => p.name)
         .sort(),
     ).toEqual(packed.map((p) => p.name).sort());
@@ -356,7 +358,7 @@ describe('backups', () => {
       into,
     );
     const one = fs.statSync(dataPath('projects', into, 'past-chats', 'brain', `${fresh}.json`)).size;
-    const budget = { left: one, omitted: 0 };
+    const budget = { left: one, omitted: 0, unread: { add: () => {} } };
     expect(packPast(into, budget).map((p) => p.name)).toEqual([`brain/${fresh}.json`]);
     expect(budget.omitted).toBe(1);
   });

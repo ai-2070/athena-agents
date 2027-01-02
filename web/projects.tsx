@@ -22,6 +22,7 @@ import {
   listBackups,
   readBackupSummary,
   restoreBackup,
+  missingText,
   restoredText,
   summaryLine,
 } from './backup.tsx';
@@ -67,7 +68,8 @@ export async function cloneProject(p: ProjectRef): Promise<boolean> {
   const made = await switchProject(async () => {
     const copy = await attempt(
       () => rpc.projects.clone({ id: p.id, name }),
-      (r) => `Cloned as ${r.name}: ${r.restored?.agents ?? 0} agents, ${r.restored?.teams ?? 0} teams`,
+      (r) =>
+        `Cloned as ${r.name}: ${r.restored?.agents ?? 0} agents, ${r.restored?.teams ?? 0} teams${r.restored?.unreadable?.length ? `. ${missingText(r.restored.unreadable)}` : ''}`,
     );
     if (copy) await attempt(() => rpc.projects.activate({ id: copy.id }));
     return copy;
@@ -336,7 +338,7 @@ function NewProjectWindow({ info, startMode, onDone, close, made, tray }: NewPro
     setBusy(null);
     if (!p) return;
     close();
-    toast(restoredText(p.name, p.restored), p.restored.paused ? 'warn' : 'info', 8000);
+    toast(restoredText(p.name, p.restored), p.restored.paused || p.restored.unreadable ? 'warn' : 'info', 8000);
     await refreshSoon(0);
     onDone?.(p);
   };

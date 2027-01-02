@@ -2,7 +2,7 @@
 // app opens and says so, what can be read still works, and nothing is ever written over what is in them.
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dataPath } from '../../server/util.ts';
 
 const projectsFile = dataPath('projects.json');
@@ -117,6 +117,84 @@ describe('while it runs', () => {
     expect(fs.readFileSync(copy, 'utf8')).toBe(before);
     store.setActiveProject('shop-1');
     projects.removeProject(p.id);
+  });
+
+  it('backs up everything else, says what is missing, and deletes no project on such a backup', async () => {
+    const backup = await import('../../server/backup.ts');
+    const folder = path.join(process.env.HOME!, 'cafe');
+    const p = await projects.createProject({ name: 'Cafe', mode: 'new', folder });
+    const [ana, ben] = ['Ana', 'Ben'].map((name) => store.agents.save({ name }));
+    const chat = store.chats.create(ana.id);
+    const past = store.projectData('past-chats', 'brain', 'c-1.json');
+    const memory = store.projectData('vector-memory', 'brain.json');
+    const skill = dataPath('skills', 'menu', 'SKILL.md');
+    for (const f of [past, memory, skill]) fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(skill, '---\nname: Menu\ndescription: Use it.\n---\n\nSteps.');
+    fs.writeFileSync(path.join(folder, 'notes', 'held.md'), 'Held');
+    fs.writeFileSync(path.join(folder, 'notes', 'fine.md'), 'Fine');
+    const damaged = [
+      path.join(store.agents.dir, `${ben.id}.json`),
+      path.join(store.chats.dir(ana.id), `${chat.id}.json`),
+      store.projectData('board.json'),
+      past,
+      memory,
+    ];
+    for (const f of damaged) fs.writeFileSync(f, '{"damaged');
+    const layout = store.projectData('layout.json');
+    fs.writeFileSync(layout, '\0\0'); // (what a power cut can leave)
+    const real = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((f: fs.PathOrFileDescriptor, o?: never) => {
+      if (String(f).endsWith('held.md')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      return real(f, o);
+    }) as typeof fs.readFileSync);
+    const missing = [
+      ...[...damaged, layout].map((f) => path.relative(dataPath(), f).split(path.sep).join('/')),
+      'notes/held.md',
+    ].sort();
+    let made: ReturnType<typeof backup.createBackup>;
+    try {
+      made = backup.createBackup(p.id);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(made.unreadable).toEqual(missing);
+    expect(made.summary.unreadable).toEqual({ count: missing.length, files: missing });
+    // in the backup's own record too: its first lines, and inside
+    expect(backup.listBackups().find((b) => b.name === made.name)?.summary?.unreadable?.count).toBe(missing.length);
+    const data = backup.decodeBackup(fs.readFileSync(made.file));
+    expect(data.unreadable).toEqual(missing);
+    expect(data.agents.map((a) => a.name)).toEqual(['Ana']);
+    expect(data.brain.map((f) => f.path)).toContain('notes/fine.md');
+    expect(data.skills.map((s) => s.slug)).toContain('menu');
+    const { restored } = await backup.restoreBackup(fs.readFileSync(made.file), { name: 'Cafe again' });
+    expect(restored).toMatchObject({ agents: 1, unreadable: missing });
+
+    // deleting promises a complete backup first
+    expect(() => backup.backupAndDeleteProject(p.id)).toThrow(/Nothing was deleted: .*6 files of the project can't/);
+    expect(store.listProjects().some((x) => x.id === p.id)).toBe(true);
+    expect(fs.existsSync(damaged[0])).toBe(true);
+    for (const f of [...damaged, layout]) fs.rmSync(f);
+    const whole = backup.backupAndDeleteProject(p.id);
+    expect(whole.backup.unreadable).toBeUndefined();
+    store.setActiveProject('shop-1');
+  });
+
+  it('does not push older copies out of the project folder with incomplete saves', async () => {
+    const folder = path.join(process.env.HOME!, 'florist');
+    const p = await projects.createProject({ name: 'Florist', mode: 'new', folder });
+    const agent = store.agents.save({ name: 'Flora' });
+    sync.saveProject(p.id);
+    const file = path.join(store.agents.dir, `${agent.id}.json`);
+    const good = fs.readFileSync(file, 'utf8');
+    for (const text of ['{"damaged', '\0\0\0']) {
+      fs.writeFileSync(file, text);
+      expect(sync.saveProject(p.id)?.error).toContain(file);
+    }
+    expect(fs.existsSync(path.join(folder, '.dashboard', 'backups'))).toBe(false);
+    expect(sync.peek(folder)).toMatchObject({ agents: 1 });
+    fs.writeFileSync(file, good);
+    expect(sync.saveProject(p.id)?.error).toBeUndefined();
+    store.setActiveProject('shop-1');
   });
 
   it('keeps the other keys and accounts', async () => {

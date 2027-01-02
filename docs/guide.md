@@ -624,6 +624,8 @@ A backup includes the project's agents, teams, routines, automations (not their 
 
 Backups are not a full copy of your working folder: back up source files, other uploads and generated work separately (the files on Tasks board tasks and comments, and the teams' reference files, go in with whatever room is left). Size limits also apply: 300 MB of voxel world, 200 MB of agent chats, 200 MB of earlier Brain and team chats (the newest first), 100 MB each of prefab library and of team and agent pictures and models, 50 MB each of knowledge files, skills, earlier versions and vector memories, and 20 MB each of MEMORY.md files and of project brief and notes. A restore adds the library prefabs this computer doesn't have yet and leaves the ones it has as they are. Files that do not fit are left out; the saved-backup message reports the number omitted.
 
+A file that can't be read (damaged, or open in another program) is not in the backup, and everything else is. The saved-backup message lists such files, the backup itself keeps the list, and the backups list shows how many are missing. Keep your earlier backups then: Athena never removes one. A project is not deleted while one of its own files can't be read, because the backup made first would not be complete.
+
 ### Restore a backup
 
 Choose **New project → Backup**, then drop in a `.dashbackup` file or choose one from the backups folder.

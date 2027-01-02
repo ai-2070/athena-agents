@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { activeProject } from './store.ts';
+import type { Budget } from './backup.ts';
 import { dataPath, listDirs, listFiles, readJSON, uid, writeJSON } from './util.ts';
 import type { ThreadSummary } from '../shared/types.ts';
 
@@ -236,7 +237,7 @@ function keepFew<M extends { ts?: number }, T extends Thread<M>>(place: ThreadPl
 export const PAST_NAME = /^(brain|teams\/[\w-]{1,80})\/[\w-]{1,80}\.json$/;
 /** A project's past conversations for a backup, the newest first, as many as fit in budget (bytes); the rest are
  *  counted in budget.omitted. */
-export function packPast(pid: string, budget: { left: number; omitted: number }): { name: string; data: unknown }[] {
+export function packPast(pid: string, budget: Budget): { name: string; data: unknown }[] {
   const root = dataPath('projects', pid, PAST_DIR);
   const names = [
     ...listFiles(path.join(root, 'brain'), (n) => n.endsWith('.json')).map((n) => `brain/${n}`),
@@ -251,7 +252,8 @@ export function packPast(pid: string, budget: { left: number; omitted: number })
       try {
         const st = fs.lstatSync(f);
         return st.isFile() ? [{ name, f, size: st.size, at: st.mtimeMs }] : [];
-      } catch {
+      } catch (e) {
+        budget.unread.add(f, e);
         return [];
       }
     });
@@ -263,7 +265,10 @@ export function packPast(pid: string, budget: { left: number; omitted: number })
         return [];
       }
       const data = readJSON<unknown>(f);
-      if (data == null) return [];
+      if (data == null) {
+        budget.unread.add(f);
+        return [];
+      }
       budget.left -= size;
       return [{ name, data }];
     });

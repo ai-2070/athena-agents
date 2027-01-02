@@ -31,6 +31,8 @@ export interface BackupSummary {
   memories?: number;
   /** Files left out because a size limit was reached (older backups: missing) */
   omitted?: number;
+  /** files that couldn't be read, so they aren't in it (none, or an older server: missing) */
+  unreadable?: { count: number; files: string[] };
   /** Kept versions of agents, teams and skills (older backups: missing) */
   versions?: number;
   /** Prefabs in the prefab library (older backups: missing) */
@@ -67,6 +69,8 @@ export interface BackupRestored {
   logo: boolean;
   /** older servers: missing */
   background?: boolean;
+  /** files that couldn't be read when the backup was made, so they are missing here (none: missing) */
+  unreadable?: string[];
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -90,6 +94,7 @@ export function summaryLine(s: BackupSummary): string {
     s.libraryPrefabs ? plural(s.libraryPrefabs, 'library prefab') : '',
     s.memories ? plural(s.memories, 'MEMORY.md file') : '',
     s.versions ? plural(s.versions, 'earlier version') : '',
+    s.unreadable ? `${plural(s.unreadable.count, 'file')} missing` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -114,6 +119,8 @@ export function cleanSummary(v: unknown): BackupSummary | null {
   if (s.app !== 'my-dashboard') return null;
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
   const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '');
+  const lost = (s.unreadable && typeof s.unreadable === 'object' ? s.unreadable : {}) as Record<string, unknown>;
+  const lostFiles = (Array.isArray(lost.files) ? lost.files : []).slice(0, 40).map((f) => str(f, 200));
   return {
     app: 'my-dashboard',
     format: num(s.format),
@@ -136,8 +143,15 @@ export function cleanSummary(v: unknown): BackupSummary | null {
     memories: num(s.memories),
     versions: num(s.versions),
     libraryPrefabs: num(s.libraryPrefabs),
+    ...(num(lost.count) ? { unreadable: { count: num(lost.count), files: lostFiles } } : {}),
   };
 }
+
+/** What to say of files that couldn't be read. */
+export const unreadText = (n: number): string =>
+  n === 1
+    ? "1 file can't be read (it is damaged, or open in another program), so it is not in it."
+    : `${n} files can't be read (they are damaged, or open in another program), so they are not in it.`;
 
 /** Back up a project and show where the file went. */
 export async function backupProject(p: Pick<Project, 'id' | 'name'>): Promise<void> {
@@ -155,6 +169,19 @@ export async function backupProject(p: Pick<Project, 'id' | 'name'>): Promise<vo
                 <Icon name="triangle-alert" size={14} className="mt-0.5 flex-none" />{' '}
                 {`${r.summary.omitted} file${r.summary.omitted === 1 ? ' was' : 's were'} too big to fit and left out (limits: chats 200 MB, knowledge 50 MB, MEMORY.md files 20 MB, skills 50 MB, earlier versions 50 MB, PROJECT.md and notes 20 MB).`}
               </p>
+            ) : null}
+            {r.unreadable?.length ? (
+              <div className="flex items-start gap-2 rounded-ctl border border-[color-mix(in_srgb,var(--color-amber)_30%,var(--color-line))] bg-amber/10 px-3 py-2.5 text-[13px] text-amber">
+                <Icon name="triangle-alert" size={14} className="mt-0.5 flex-none" />
+                <div className="min-w-0">
+                  {`This backup is not complete. ${unreadText(r.unreadable.length)} Keep your earlier backups.`}
+                  <ul className="m-0 mt-1.5 max-h-32 list-none overflow-auto p-0 font-mono text-[12px] wrap-anywhere">
+                    {r.unreadable.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
             ) : null}
             <div className="flex items-center gap-2 rounded-ctl border border-line bg-panel-2 py-1.5 pr-1.5 pl-3">
               <code className="min-w-0 flex-1 font-mono text-[12px] leading-[normal] font-normal wrap-anywhere text-ink">
@@ -201,6 +228,10 @@ export async function restoreBackup(
   return data;
 }
 
+/** What a restored or copied project lacks, by name for the first few. */
+export const missingText = (files: string[]): string =>
+  `Missing, because ${files.length === 1 ? 'it' : 'they'} couldn't be read when it was made: ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}.`;
+
 /** "Loaded 3 agents, 1 team and 2 new skills" */
 export function restoredText(name: string, r: BackupRestored): string {
   const parts = [plural(r.agents, 'agent'), plural(r.teams, 'team')];
@@ -215,6 +246,7 @@ export function restoredText(name: string, r: BackupRestored): string {
   let text = `Restored "${name}": ${list}.`;
   if (r.paused) text += ` ${plural(r.paused, 'schedule')} paused: turn them back on when you're ready.`;
   if (r.automations) text += ' Automations are switched off.';
+  if (r.unreadable?.length) text += ` ${missingText(r.unreadable)}`;
   return text;
 }
 
