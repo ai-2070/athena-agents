@@ -25,7 +25,7 @@ import { keepAwakeStatus } from '../keepawake.ts';
 import { codexModelList } from '../models.ts';
 import { PROVIDERS, listModels } from '../providers.ts';
 import { gateways as gatewaySupervisor } from '../gateways/supervisor.ts';
-import { HOME, PORT, dataPath } from '../util.ts';
+import { HOME, PORT, dataPath, unreadableFiles } from '../util.ts';
 import type { AppState, HeadbarInfo, ProviderUsage, UsageLimits } from '../../shared/types.ts';
 
 const os = implement(contract);
@@ -62,6 +62,7 @@ export function appState(): AppState {
     port: PORT,
     home: HOME,
     dataDir: dataPath(),
+    unreadable: unreadableFiles().map((e) => e.notice),
     desktop: !!process.env.DASH_DESKTOP,
     awake: keepAwakeStatus(),
   };

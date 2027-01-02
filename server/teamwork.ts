@@ -20,7 +20,7 @@ export function readTeamWork(projectId: string, teamId: string): SavedTeamWork |
 }
 
 export function saveTeamWork(work: SavedTeamWork): void {
-  writeJSON(file(work.projectId, work.teamId), work);
+  writeJSON(file(work.projectId, work.teamId), work, { whole: true, damaged: 'aside' });
 }
 
 /** Only a saved current assignment owns an already-started native turn. */
@@ -51,5 +51,5 @@ export function activeTeamAssignment(run: ExecutionRun, teamId: string): SavedTe
 export const readRelayWork = (): TeamRelayJournal =>
   readPlain(privateDataPath('runtime', 'team-relays.json'), { active: [], closed: [] });
 export const saveRelayWork = (work: TeamRelayJournal): void => {
-  writeJSON(privateDataPath('runtime', 'team-relays.json'), work);
+  writeJSON(privateDataPath('runtime', 'team-relays.json'), work, { whole: true, damaged: 'aside' });
 };

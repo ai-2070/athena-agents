@@ -14,6 +14,7 @@ import {
   exists,
   openWithShell,
   ensureDir,
+  UnreadableFile,
   insideRoots,
   byteRange,
 } from './util.ts';
@@ -793,19 +794,29 @@ const pageReady = exists(path.join(PUBLIC, 'dist', 'app.js'))
 ensureDir(dataPath('outputs'));
 fs.rmSync(dataPath('tmp', 'received'), { recursive: true, force: true }); // uploads cut off by a crash
 internalToken();
-store.migrateLayout();
+/** One step of the start. A saved file it needs that can't be read stops only that step (it is said and left as it is),
+ *  not the dashboard. */
+function startStep(step: () => void): void {
+  try {
+    step();
+  } catch (e) {
+    if (!(e instanceof UnreadableFile)) throw e;
+    log('error', e.message);
+  }
+}
+startStep(store.migrateLayout);
 try {
   await eveRuntime.recover();
 } catch (error) {
   if (error instanceof EveOwnershipError) throw error;
   log('error', 'Eve could not restore saved work. It will try again before accepting new Eve work.');
 }
-eveCoordinator.restore();
-engines.recoverExecution();
-teams.recoverTeamWork();
-wfs.markInterruptedRuns();
+startStep(() => eveCoordinator.restore());
+startStep(engines.recoverExecution);
+startStep(teams.recoverTeamWork);
+startStep(wfs.markInterruptedRuns);
 wfs.startScheduler();
-skills.ensureBuiltinSkills();
+startStep(skills.ensureBuiltinSkills);
 learning.startLearning();
 startMemoryCapture();
 irc.startIrc();
@@ -817,15 +828,15 @@ void irc
   .catch((e: unknown) =>
     store.log('error', `Couldn't resume saved work: ${e instanceof Error ? e.message : String(e)}`),
   );
-routinesMod.markInterruptedRoutines();
+startStep(routinesMod.markInterruptedRoutines);
 routinesMod.startRoutineScheduler();
 startAutomations();
-markInterruptedDeliveries();
-dropOldBodies();
+startStep(markInterruptedDeliveries);
+startStep(() => void dropOldBodies());
 setInterval(() => dropOldBodies(), 3_600_000).unref();
 webhookListener.watchWebhooks();
 void webhookListener.syncListener().then(() => webhookTunnel.watchTunnel());
-projectSync.startAutoSave();
+startStep(projectSync.startAutoSave);
 startSceneWatch();
 programs.startProgramScan();
 programs.startRunningWatch();
@@ -844,7 +855,7 @@ server.on('error', (e: NodeJS.ErrnoException) => {
   throw e;
 });
 
-store.migrateGlobalOutbox();
+startStep(() => void store.migrateGlobalOutbox());
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://localhost:${PORT}`;
   console.log(
@@ -883,3 +894,10 @@ if (process.env.DASH_DESKTOP) {
   process.stdin.resume();
 }
 process.on('unhandledRejection', (e) => console.error('Unhandled:', e));
+// A timer's work that needs a saved file nothing can read now (a schedule, a turn being saved) is given up, and said.
+// Anything else ends the server, as it did without this.
+process.on('uncaughtException', (e) => {
+  console.error(e);
+  if (e instanceof UnreadableFile) log('error', e.message);
+  else process.exit(1);
+});

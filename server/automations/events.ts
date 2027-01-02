@@ -112,7 +112,9 @@ export const shortened = (e: AutomationEvent): AutomationEvent => ({
 export function happened(what: Omit<AutomationEvent, 'id' | 'at'>): AutomationEvent {
   const event: AutomationEvent = { id: uid('ev'), at: Date.now(), ...what };
   const since = event.at - KEEP_MS;
-  writeJSON(file(), [...recentEvents().filter((e) => e.at > since), shortened(event)].slice(-KEEP));
+  writeJSON(file(), [...recentEvents().filter((e) => e.at > since), shortened(event)].slice(-KEEP), {
+    damaged: 'aside',
+  });
   emit('automation-event', { projectId: activeProject().id, id: event.id });
   if (handler) {
     const project = activeProject();

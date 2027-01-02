@@ -34,7 +34,8 @@ function change<T>(fn: (state: ExecutionJournal) => T): T {
     (r) =>
       !r.settled || keep(r) || ancestors.has(r.id) || state.handoffs.some((h) => h.runId === r.id) || teamOwnsRun(r),
   );
-  writeJSON(file(), state);
+  // (a damaged journal is kept beside: it mustn't stop every run from now on)
+  writeJSON(file(), state, { damaged: 'aside' });
   return result;
 }
 

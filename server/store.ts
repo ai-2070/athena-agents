@@ -4,7 +4,20 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { DATA, HOME, dataPath, ensureDir, readJSON, writeJSON, uid, listFiles, exists } from './util.ts';
+import {
+  DATA,
+  HOME,
+  UnreadableFile,
+  dataPath,
+  ensureDir,
+  exists,
+  listFiles,
+  readJSON,
+  readJSONStrict,
+  uid,
+  whenUnreadable,
+  writeJSON,
+} from './util.ts';
 import { keepVersion } from './versions.ts';
 import type {
   ActivityEntry,
@@ -143,8 +156,22 @@ function merge<T>(base: T, over: unknown): T {
   return out as T;
 }
 
+// The settings as saved. While settings.json can't be read, the ones last read go on; never read since the start, it is
+// the defaults with the Brain held back: what you let it do isn't known. (Saving over the file is refused: writeJSON.)
+let lastSettings: Partial<Settings> = { brainAccess: 'ask', brainApproves: false };
+function savedSettings(): Partial<Settings> {
+  try {
+    const raw = readJSONStrict<Partial<Settings> | null>(SETTINGS_FILE, null) || {};
+    lastSettings = structuredClone(raw);
+    return raw;
+  } catch (e) {
+    if (!(e instanceof UnreadableFile)) throw e;
+    return structuredClone(lastSettings);
+  }
+}
+
 export function getSettings(): Settings {
-  const raw = readJSON<Partial<Settings>>(SETTINGS_FILE, {});
+  const raw = savedSettings();
   const s = merge(DEFAULT_SETTINGS, raw);
   // brainTools (full, ask or off: only its MCP tools) became brainAccess (all its tools); off asked for control,
   // so it is Ask first now, not a Brain that can't build teams
@@ -266,14 +293,33 @@ function defaultBrain(): string {
 }
 
 let madeDefault = false;
+// The list as it was last read, for while projects.json can't be: what runs goes on, and nothing is written over the
+// file. Never read since the start: the default project stands in, so the app opens and can say so.
+let lastProjects: Project[] | null = null;
+let standIn: Project | null = null;
 export function listProjects(): Project[] {
-  const list = readJSON<Project[]>(PROJECTS_FILE, null);
-  if (Array.isArray(list) && list.length) return list;
+  let list: unknown;
+  try {
+    list = readJSONStrict<unknown>(PROJECTS_FILE, null);
+    // (something else than a list: a file changed by hand, left alone too)
+    if (list !== null && !Array.isArray(list)) throw new UnreadableFile(PROJECTS_FILE);
+  } catch (e) {
+    if (!(e instanceof UnreadableFile)) throw e;
+    return lastProjects ? structuredClone(lastProjects) : [structuredClone((standIn ??= DEFAULT_PROJECT()))];
+  }
+  standIn = null;
+  if (list && (list as Project[]).length) {
+    lastProjects = structuredClone(list as Project[]);
+    return list as Project[];
+  }
   const first = [DEFAULT_PROJECT()];
   writeJSON(PROJECTS_FILE, first);
   madeDefault = true;
   return first;
 }
+/** projects.json couldn't be read since the start, so the one project listed only stands in for what is in it: its
+ *  folder may hold another one's saved copy, which mustn't be saved over. */
+export const projectsStandIn = (): boolean => (listProjects(), standIn !== null);
 
 /** A project by its id; one that isn't there is refused as a 404 (the routes answer it in these words). */
 export function projectById(id: string): Project {
@@ -290,6 +336,10 @@ export function takeNewDefaultProject(): Project | null {
 }
 
 export function saveProjects(list: Project[]) {
+  // (a list made from the stand-in isn't the user's, even if the file reads again by now)
+  if (standIn) throw new UnreadableFile(PROJECTS_FILE);
+  const saved = readJSONStrict<unknown>(PROJECTS_FILE, null);
+  if (saved !== null && !Array.isArray(saved)) throw new UnreadableFile(PROJECTS_FILE);
   writeJSON(PROJECTS_FILE, list);
   emit('projects');
 }
@@ -308,6 +358,13 @@ export function reorderProjects(ids: unknown): Project[] {
   return next;
 }
 
+/** Throws when the project list or the settings can't be read (UnreadableFile): for work that changes both, before it
+ *  does half of it. */
+export function checkProjectsReadable(): void {
+  readJSONStrict<unknown>(SETTINGS_FILE, null);
+  readJSONStrict<unknown>(PROJECTS_FILE, null);
+}
+
 // Work that started in one project keeps working there (an agent run, a workflow), even if you open
 // another project meanwhile. withProject() pins the project for fn and everything it starts, sync or
 // async; inside it, activeProject() and projectData() mean that project instead of the open one.
@@ -323,7 +380,7 @@ export function activeProject(): Project {
   const pin = pinned.getStore();
   // (pinned and since renamed or moved: the fresh copy; removed: the copy it started with)
   if (pin) return list.find((p) => p.id === pin.id) || pin;
-  const id = readJSON<Partial<Settings>>(SETTINGS_FILE, {}).activeProject;
+  const id = savedSettings().activeProject;
   return list.find((p) => p.id === id) || list[0];
 }
 
@@ -340,9 +397,9 @@ export const projectSwitches = (): number => switches;
 export function setActiveProject(id: string): Project {
   const p = listProjects().find((x) => x.id === id);
   if (!p) throw new Error('No such project.');
-  if (openProject().id !== id) switches++;
-  const cur = readJSON<Partial<Settings>>(SETTINGS_FILE, {});
-  writeJSON(SETTINGS_FILE, { ...cur, activeProject: id });
+  const from = openProject().id;
+  writeJSON(SETTINGS_FILE, { ...readJSONStrict<Partial<Settings>>(SETTINGS_FILE, {}), activeProject: id });
+  if (from !== id) switches++;
   emit('project', { id });
   return p;
 }
@@ -352,6 +409,7 @@ export const projectData = (...p: string[]): string => dataPath('projects', acti
 
 // Older installs kept agents etc. at the top of data/: move them into the first project once.
 export function migrateLayout() {
+  if (projectsStandIn()) return;
   const target = dataPath('projects', listProjects()[0].id);
   for (const name of ['agents', 'workflows', 'runs', 'chats', 'knowledge', 'workspaces']) {
     const from = dataPath(name);
@@ -423,7 +481,7 @@ export function collection<T extends StoredItem>(
       }
       it.updatedAt = Date.now();
       it.createdAt ??= it.updatedAt;
-      writeJSON(file(it.id), item);
+      writeJSON(file(it.id), item, { whole: true });
       emit(`${name}`, { id: it.id });
       return item as T;
     },
@@ -566,7 +624,7 @@ export const chats = {
   },
   save(chat: Chat): Chat {
     chat.updatedAt = Date.now();
-    writeJSON(path.join(this.dir(chat.agentId), `${chat.id}.json`), chat);
+    writeJSON(path.join(this.dir(chat.agentId), `${chat.id}.json`), chat, { whole: true });
     // project: whose chat this is, for the auto-save (a run can outlive a project switch)
     emit('chats', { agentId: chat.agentId, chatId: chat.id, project: activeProject().id });
     return chat;
@@ -612,6 +670,9 @@ export function log(kind: string, text: unknown, extra: Record<string, unknown> 
   emit('activity', { entry });
   return entry;
 }
+
+// (so you see why something is missing; the page shows it too: server/api/status.ts)
+whenUnreadable((e) => void log('error', e.notice));
 
 export function activity(limit = 100): ActivityEntry[] {
   return recent.slice(-limit).reverse();

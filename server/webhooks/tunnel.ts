@@ -208,7 +208,7 @@ const stopped = (message: string, extra: Partial<State> = {}) => {
 async function endLeftover(): Promise<void> {
   const saved = readJSON<{ pid?: number; exe?: string } | null>(PID_FILE(), null);
   if (!saved?.pid || !saved.exe) return;
-  writeJSON(PID_FILE(), {});
+  writeJSON(PID_FILE(), {}, { damaged: 'replace' });
   const name = path.basename(saved.exe).toLowerCase();
   const r = IS_WIN
     ? await io.run('tasklist', ['/FI', `PID eq ${saved.pid}`, '/FO', 'CSV', '/NH'])
@@ -277,7 +277,7 @@ async function start(share: Exclude<WebhookShare, 'off'>): Promise<void> {
     return stopped(`${NAME[tool]} could not start: ${e instanceof Error ? e.message : String(e)}`);
   }
   child = proc;
-  if (proc.pid) writeJSON(PID_FILE(), { pid: proc.pid, exe });
+  if (proc.pid) writeJSON(PID_FILE(), { pid: proc.pid, exe }, { damaged: 'replace' });
   log('system', `Webhooks: started ${path.basename(exe)} ${args.join(' ')}`);
   let partial = '';
   const onData = (d: Buffer) => {
@@ -298,7 +298,7 @@ async function start(share: Exclude<WebhookShare, 'off'>): Promise<void> {
   proc.on('exit', (code) => {
     if (gen !== generation) return;
     child = null;
-    writeJSON(PID_FILE(), {});
+    writeJSON(PID_FILE(), {}, { damaged: 'replace' });
     const last = st.output.at(-1) || `it ended (code ${code ?? 'none'})`;
     const wait = io.retries[retry];
     if (wait === undefined) {
@@ -377,7 +377,7 @@ export function stopTunnel(): void {
   const p = child;
   child = null;
   if (p) killTree(p);
-  writeJSON(PID_FILE(), {});
+  writeJSON(PID_FILE(), {}, { damaged: 'replace' });
   if (st.state !== 'off') {
     st = fresh();
     changed();

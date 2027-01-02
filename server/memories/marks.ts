@@ -23,7 +23,7 @@ export function setMarks(pid: string, marks: [string, number][]): void {
   if (!marks.length) return;
   const all = readMarks(pid);
   for (const [key, at] of marks) all[key] = Math.max(all[key] ?? at, at);
-  writeJSON(file(pid), all);
+  writeJSON(file(pid), all, { damaged: 'aside' });
 }
 
 /** A source's mark, if it has one (never before vector memory was turned on). */

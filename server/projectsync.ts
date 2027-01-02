@@ -5,7 +5,7 @@
 // Keys and tokens are never written there.
 import fs from 'node:fs';
 import path from 'node:path';
-import { bus, listProjects, activeProject, log, takeNewDefaultProject } from './store.ts';
+import { activeProject, bus, listProjects, log, projectsStandIn, takeNewDefaultProject } from './store.ts';
 import { updateProject } from './projects.ts';
 import { savedOpacity } from '../shared/look.ts';
 import {
@@ -218,6 +218,8 @@ export function saveProject(id: string): SaveStatus | null {
   const all = listProjects();
   const p = all.find((x) => x.id === id);
   if (!p || !exists(p.brainPath)) return null;
+  // (projects.json can't be read: this isn't known to be the project that folder belongs to)
+  if (projectsStandIn()) return null;
   // (two projects made on one folder before that was refused: the first keeps it, the other never saves over it)
   if (all.find((x) => sameFolder(x.brainPath, p.brainPath))?.id !== p.id) return null;
   try {

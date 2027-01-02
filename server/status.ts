@@ -1,7 +1,7 @@
 // Top-bar status: your Claude plan usage and the connectors on your Claude account.
 import fs from 'node:fs';
 import path from 'node:path';
-import { HOME, run, which, dataPath, readJSON, writeJSON } from './util.ts';
+import { HOME, run, which, dataPath, readJSON, stripBom, writeJSON } from './util.ts';
 import { loginOverridesUnset } from './engines/claude.ts';
 import { readVeniceAccount } from './venice.ts';
 import type { ClaudeUsage, Connector, UsageWindow } from '../shared/types.ts';
@@ -45,7 +45,7 @@ export async function claudeUsage(): Promise<ClaudeUsage | null> {
   let wait = 120_000;
   try {
     const token = (
-      JSON.parse(fs.readFileSync(path.join(HOME, '.claude', '.credentials.json'), 'utf8')) as {
+      JSON.parse(stripBom(fs.readFileSync(path.join(HOME, '.claude', '.credentials.json'), 'utf8'))) as {
         claudeAiOauth?: { accessToken?: string };
       }
     ).claudeAiOauth?.accessToken;
@@ -65,7 +65,7 @@ export async function claudeUsage(): Promise<ClaudeUsage | null> {
               }
             : null;
         value = { session: pick(j.five_hour), week: pick(j.seven_day), at: Date.now() };
-        writeJSON(USAGE_FILE, value);
+        writeJSON(USAGE_FILE, value, { damaged: 'replace' });
       } else wait = r.status === 429 ? 90_000 : 30_000; // rate-limited (other apps read it too): try again soon
     }
   } catch {

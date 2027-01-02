@@ -1,16 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   dataPath,
   DATA,
+  UnreadableFile,
   parseFrontmatter,
   readJSON,
+  readJSONStrict,
   renderTemplate,
   run,
   slugify,
   truncate,
   uid,
+  unreadableFiles,
   writeJSON,
 } from '../../server/util.ts';
 
@@ -41,6 +44,70 @@ describe('util', () => {
     expect(readJSON(dataPath('t', 'missing.json'), { fallback: true })).toEqual({ fallback: true });
     fs.writeFileSync(dataPath('t', 'broken.json'), '{ not json');
     expect(readJSON(dataPath('t', 'broken.json'), null)).toBeNull();
+    fs.rmSync(dataPath('t', 'broken.json'));
+  });
+
+  it('reads JSON saved with a mark at its start (BOM), and a blank file as none', () => {
+    const file = dataPath('t', 'bom.json');
+    fs.writeFileSync(file, '\uFEFF{"n": 2}');
+    expect(readJSON(file, null)).toEqual({ n: 2 });
+    writeJSON(file, { n: 3 });
+    expect(readJSON(file, null)).toEqual({ n: 3 });
+    // (what a power cut can leave: nothing in it to lose)
+    fs.writeFileSync(file, '\0\0\0');
+    expect(readJSONStrict(file, 'none')).toBe('none');
+    writeJSON(file, { n: 4 });
+    expect(readJSON(file, null)).toEqual({ n: 4 });
+  });
+
+  it('never writes over a file that is there but cannot be read, and names it', () => {
+    const file = dataPath('t', 'damaged.json');
+    writeJSON(file, { keys: 3 });
+    fs.writeFileSync(file, '{"keys": 3,}');
+    expect(() => readJSONStrict(file, {})).toThrow(/damaged\.json can't be read/);
+    expect(() => writeJSON(file, { ...readJSON<object>(file, {}), one: 1 })).toThrow(UnreadableFile);
+    expect(() => writeJSON(file, { all: 'of it' }, { whole: true })).toThrow(file);
+    expect(fs.readFileSync(file, 'utf8')).toBe('{"keys": 3,}');
+    expect(unreadableFiles().map((e) => e.notice)).toEqual([expect.stringContaining(file)]);
+    fs.writeFileSync(file, '{"keys": 3}');
+    writeJSON(file, { ...readJSON<object>(file, {}), one: 1 });
+    expect(readJSON(file, null)).toEqual({ keys: 3, one: 1 });
+    expect(unreadableFiles()).toEqual([]);
+  });
+
+  it('waits for a file another program holds for a moment; held longer, what was made without it is not saved', () => {
+    const file = dataPath('t', 'held.json');
+    writeJSON(file, { a: 1 });
+    const real = fs.readFileSync;
+    let held = 2;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, o?: never) => {
+      if (p === file && held-- > 0) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      return real(p, o);
+    }) as typeof fs.readFileSync);
+    try {
+      expect(readJSON(file, null)).toEqual({ a: 1 });
+      held = 6;
+      const now = readJSON<object>(file, {});
+      expect(now).toEqual({});
+      // (it reads again by now)
+      expect(() => writeJSON(file, { ...now, b: 2 })).toThrow(UnreadableFile);
+      writeJSON(file, { ...readJSON<object>(file, {}), b: 2 });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(readJSON(file, null)).toEqual({ a: 1, b: 2 });
+  });
+
+  it('keeps a damaged record of its own work beside the new one, and replaces a damaged cache', () => {
+    const file = dataPath('t', 'journal.json');
+    fs.writeFileSync(file, '{"runs": [');
+    writeJSON(file, { runs: [] }, { damaged: 'aside' });
+    expect(readJSON(file, null)).toEqual({ runs: [] });
+    const aside = fs.readdirSync(dataPath('t')).filter((n) => n.startsWith('journal.json.damaged-'));
+    expect(aside.map((n) => fs.readFileSync(dataPath('t', n), 'utf8'))).toEqual(['{"runs": [']);
+    fs.writeFileSync(file, 'x');
+    writeJSON(file, [1], { damaged: 'replace' });
+    expect(readJSON(file, null)).toEqual([1]);
   });
 
   it('renderTemplate fills {{placeholders}}', () => {

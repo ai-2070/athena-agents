@@ -2111,6 +2111,8 @@ export interface AppState {
   port: number;
   home: string;
   dataDir: string;
+  /** saved files that can't be read now, each in a sentence or two; an older server: missing */
+  unreadable?: string[];
   /** the desktop app started this server (files open with their own programs there) */
   desktop?: boolean;
   /** whether the computer is kept awake now (Settings › Keep computer awake); an older server: missing */

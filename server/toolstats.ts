@@ -91,5 +91,5 @@ function saveSoon(): void {
 export function saveToolStats(): void {
   if (timer) clearTimeout(timer);
   timer = null;
-  if (live) writeJSON(file(), toolStats());
+  if (live) writeJSON(file(), toolStats(), { damaged: 'replace' });
 }

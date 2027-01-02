@@ -53,19 +53,133 @@ export function ensureDir(dir: string): string {
   return dir;
 }
 
-// Without a fallback a missing or broken file gives null.
-export function readJSON<T = unknown>(file: string, fallback: T): T;
-export function readJSON<T = unknown>(file: string, fallback?: null): T | null;
-export function readJSON<T>(file: string, fallback: T | null = null): T | null {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
-  } catch {
-    return fallback;
+// A UTF-8 file some editors on Windows save starts with a mark (BOM) that JSON doesn't allow.
+export const stripBom = (text: string): string => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
+/** A saved file that is there but can't be read (damaged, or held open by another program). Nothing is written over it. */
+export class UnreadableFile extends Error {
+  readonly status = 503;
+  /** For telling about it before anything was saved: what is in it is missing meanwhile. */
+  readonly notice: string;
+  constructor(file: string) {
+    const why = 'It may be damaged, or open in another program.';
+    super(
+      `${path.basename(file)} can't be read, so nothing was changed. ${why} Fix it or put a good copy in its place, then try again. It is here: ${file}`,
+    );
+    this.name = 'UnreadableFile';
+    this.notice = `${path.basename(file)} can't be read, so what is in it is missing for now. ${why} It is left as it is: fix it or put a good copy in its place. It is here: ${file}`;
   }
 }
 
-// Write to a temp file first, then rename, so a crash never leaves half a file.
-export function writeJSON<T>(file: string, value: T): T {
+// Another program (antivirus, an editor, a sync tool) can hold a file for a moment: these are tried again.
+const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES', 'EMFILE', 'ENFILE']);
+const isLocked = (e: unknown): boolean => LOCKED.has((e as NodeJS.ErrnoException).code ?? '');
+const pause = (ms: number) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// The files whose last read failed. What a caller then has is a fallback, so it isn't saved over them (writeJSON).
+const unread = new Set<string>();
+// The files known to hold good JSON, as they were then (size and time): written here, or checked before a write.
+const good = new Map<string, string>();
+let onUnreadable: ((error: UnreadableFile) => void) | null = null;
+/** Told once each time a saved file turns out unreadable (store.ts logs it, so you see why something is missing). */
+export function whenUnreadable(fn: (error: UnreadableFile) => void): void {
+  onUnreadable = fn;
+}
+/** The data folder's files that can't be read now (looked at again: one may be fixed or gone since). */
+export const unreadableFiles = (): UnreadableFile[] =>
+  [...unread].filter((f) => isInside(DATA, f) && loadJSON(f).state === 'unreadable').map((f) => new UnreadableFile(f));
+
+/** A JSON file's value; missing when there is none (or it is blank, as a power cut can leave it: nothing in it to lose). */
+type Loaded = { state: 'ok'; value: unknown } | { state: 'missing' } | { state: 'unreadable' };
+function loadJSON(file: string): Loaded {
+  const key = path.resolve(file);
+  const found = ((): Loaded => {
+    for (let i = 1; ; i++) {
+      let text: string;
+      try {
+        text = fs.readFileSync(file, 'utf8');
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') return { state: 'missing' };
+        // (one already known to be unreadable isn't waited for again)
+        if (!isLocked(e) || i > 5 || unread.has(key)) return { state: 'unreadable' };
+        pause(15 * i);
+        continue;
+      }
+      try {
+        return { state: 'ok', value: JSON.parse(stripBom(text)) };
+      } catch {
+        if (!/^[\s\0]*$/.test(stripBom(text))) return { state: 'unreadable' };
+        // (empty: it may be being written right now)
+        if (i > 2) return { state: 'missing' };
+        pause(15);
+      }
+    }
+  })();
+  if (found.state !== 'unreadable') unread.delete(key);
+  else if (!unread.has(key)) {
+    unread.add(key);
+    if (isInside(DATA, key)) onUnreadable?.(new UnreadableFile(key));
+  }
+  return found;
+}
+
+// Without a fallback a missing or broken file gives null. (Saving what was made from that is refused: see writeJSON.)
+export function readJSON<T = unknown>(file: string, fallback: T): T;
+export function readJSON<T = unknown>(file: string, fallback?: null): T | null;
+export function readJSON<T>(file: string, fallback: T | null = null): T | null {
+  const found = loadJSON(file);
+  return found.state === 'ok' ? (found.value as T) : fallback;
+}
+
+/** As readJSON, but a file that is there and can't be read throws (UnreadableFile) instead of giving the fallback. */
+export function readJSONStrict<T = unknown>(file: string, fallback: T): T {
+  const found = loadJSON(file);
+  if (found.state === 'unreadable') throw new UnreadableFile(path.resolve(file));
+  return found.state === 'ok' ? (found.value as T) : fallback;
+}
+
+const stampOf = (file: string): string | null => {
+  try {
+    // (a link isn't followed: the rename below takes its place and leaves what it points at alone)
+    const st = fs.lstatSync(file);
+    return st.isFile() ? `${st.size}:${st.mtimeMs}:${st.ino}` : null;
+  } catch {
+    return null;
+  }
+};
+
+export interface WriteOptions {
+  /** The value doesn't come from an earlier read of the file (a whole item its writer has in memory), so only what is
+   *  on disk now counts. */
+  whole?: boolean;
+  /** An unreadable file here is no loss: 'replace' writes over it (a cache), 'aside' keeps it beside as
+   *  <name>.damaged-<time> first (a record of work the app keeps for itself, which mustn't stop it). */
+  damaged?: 'replace' | 'aside';
+}
+
+// Before a file is written over: it can be read, or there is nothing there. Else what is in it would be lost.
+function checkReplaceable(file: string, { whole, damaged }: WriteOptions): void {
+  const key = path.resolve(file);
+  const failed = unread.has(key);
+  const stamp = stampOf(file);
+  if (stamp === null) return void unread.delete(key);
+  if (!failed && good.get(key) === stamp) return;
+  if (loadJSON(file).state !== 'unreadable') {
+    good.set(key, stamp);
+    // readable again, but this value was made without what is in it: the next try has that
+    if (failed && !whole) throw new UnreadableFile(key);
+    return;
+  }
+  if (damaged !== 'aside') throw new UnreadableFile(key);
+  fs.renameSync(file, `${file}.damaged-${Date.now()}`);
+  unread.delete(key);
+}
+
+// Write to a temp file first, then rename, so a crash never leaves half a file. A file that is there but can't be read
+// is never written over (UnreadableFile), unless damaged says so.
+export function writeJSON<T>(file: string, value: T, options: WriteOptions = {}): T {
+  if (options.damaged !== 'replace') checkReplaceable(file, options);
   ensureDir(path.dirname(file));
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
@@ -83,9 +197,13 @@ export function writeJSON<T>(file: string, value: T): T {
         }
         throw e;
       }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25 * (i + 1));
+      pause(25 * (i + 1));
     }
   }
+  const key = path.resolve(file);
+  unread.delete(key);
+  const stamp = stampOf(file);
+  if (stamp) good.set(key, stamp);
   return value;
 }
 

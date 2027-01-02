@@ -15,7 +15,7 @@ import {
   which,
   dataPath,
 } from './util.ts';
-import { listProjects, saveProjects, activeProject, setActiveProject, log } from './store.ts';
+import { activeProject, checkProjectsReadable, listProjects, log, saveProjects, setActiveProject } from './store.ts';
 import { toPercent } from '../shared/look.ts';
 import type {
   Project,
@@ -75,6 +75,7 @@ export async function createProject({
 }: CreateProjectInput): Promise<Project> {
   name = String(name || '').trim();
   if (!name) throw new Error('Give the project a name.');
+  checkProjectsReadable();
   let brainPath = String(folder || '')
     .trim()
     .replace(/^"|"$/g, '');
@@ -192,6 +193,7 @@ export function updateProject(id: string, patch: ProjectPatch): Project {
 
 // Removes the project from the dashboard. Its Brain folder and files on disk stay where they are.
 export function removeProject(id: string): Project[] {
+  checkProjectsReadable();
   const list = listProjects();
   if (list.length <= 1) throw new Error('Keep at least one project.');
   const rest = list.filter((x) => x.id !== id);

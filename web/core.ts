@@ -71,12 +71,19 @@ function setEventConnection(connected: boolean): void {
 }
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+// saved files the server can't read, as said already: each once, until it reads again
+let unreadable: string[] = [];
+function tellUnreadable(now: string[] = []): void {
+  for (const text of now) if (!unreadable.includes(text)) toast(text, 'error', 20_000);
+  unreadable = now;
+}
 export async function refreshState(): Promise<void> {
   try {
     state.data = await rpc.status.state();
     setPageProject(state.data?.project?.id);
     setProjectFolders(state.data?.projects || [], state.data?.project?.id);
     for (const fn of state.listeners) fn(state.data);
+    tellUnreadable(state.data?.unreadable);
   } catch (e) {
     console.warn('state refresh failed', e);
   }

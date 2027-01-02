@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { activeProject, agents, emit, log, workflows, withProject, listProjects } from '../store.ts';
-import { dataPath, noLinksBelow, writeJSON } from '../util.ts';
+import { dataPath, noLinksBelow, stripBom, writeJSON } from '../util.ts';
 import { MEMORY_TEXT_MAX, isMemoryCategory, teamOfOwner } from '../../shared/memories.ts';
 import type { MemoryRecord } from '../../shared/types.ts';
 
@@ -131,7 +131,7 @@ export function readRecords(owner: string, pid?: string): MemoryRecord[] {
   const text = fs.readFileSync(file, 'utf8');
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(stripBom(text));
   } catch {
     raw = null;
   }
@@ -178,7 +178,7 @@ export function writeRecords(owner: string, records: MemoryRecord[], pid?: strin
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }
-  writeJSON(file, kept);
+  writeJSON(file, kept, { whole: true });
   emit('memories', { owner, project: pidOf(pid) });
   return kept;
 }
