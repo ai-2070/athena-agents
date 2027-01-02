@@ -95,9 +95,11 @@ export function cardSide(dx: number, dy: number): { ax: number; ay: number } {
 /** Under this width the Station is a phone's: smaller cards, other margins, and it may turn the map. */
 export const NARROW = 640;
 
-/** On a phone, a map drawn smaller than this has no room for the agents' names: the cards stand for them. */
-export const CHIPS_FROM = 7;
-export const chipsShown = (pxPerUnit: number, narrow: boolean): boolean => !narrow || pxPerUnit >= CHIPS_FROM;
+/** On a phone, a map drawn smaller than this has no room for the agents' names: the cards stand for them until you zoom
+ *  in, or open the team (`open`). */
+export const CHIPS_FROM = 13.5;
+export const chipsShown = (pxPerUnit: number, narrow: boolean, open = false): boolean =>
+  !narrow || open || pxPerUnit >= CHIPS_FROM;
 
 /** The size of a team card at a zoom (map units drawn pxPerUnit pixels wide); never too small to read on a phone. */
 export const cardScale = (pxPerUnit: number, narrow: boolean): number =>
@@ -108,6 +110,18 @@ export function mapMargins(width: number): { top: number; bottom: number; left: 
   // (a phone keeps the live log and the Brain button under the map)
   if (width < NARROW) return { top: 112, bottom: 180, left: 8, right: 8 };
   return { top: 112, bottom: 92, left: 32, right: 68 };
+}
+
+/** What stands out over a card: how far above it, and past each side. */
+export interface Eaves {
+  top: number;
+  side: number;
+}
+/** A label's whole box, its gable included, from where its own top left corner is. */
+export function withEaves(x: number, y: number, w: number, h: number, scale: number, eaves?: Eaves) {
+  const top = (eaves?.top || 0) * scale;
+  const side = (eaves?.side || 0) * scale;
+  return { x: x - side, y: y - top, w: w + side * 2, h: h + top };
 }
 
 /** Something that must be on screen: a point on the map as the camera sees it, and the label drawn there, if any. */
@@ -121,6 +135,8 @@ export interface FitItem {
   /** where the point is on the label: 0 its left or top, 1 its right or bottom */
   ax?: number;
   ay?: number;
+  /** what sticks out of the label (a card's gable), in the label's own pixels */
+  eaves?: Eaves;
   card?: boolean;
   /** a label that moves aside for others (as LabelBox.rank); the map's own points have none */
   rank?: number;
@@ -144,10 +160,7 @@ export function fitFrame(
       const h = (i.h || 0) * k;
       return {
         key: String(n),
-        x: i.u * s - (i.ax ?? 0.5) * w,
-        y: -i.v * s - (i.ay ?? 0.5) * h,
-        w,
-        h,
+        ...withEaves(i.u * s - (i.ax ?? 0.5) * w, -i.v * s - (i.ay ?? 0.5) * h, w, h, k, i.eaves),
         rank: i.rank ?? -1,
       };
     });

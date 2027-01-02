@@ -69,7 +69,6 @@ export interface StationPalette {
   sunK: number;
   rim: number;
   rimK: number;
-  dots: number;
   /** how soft glows go on the map: added up in the dark, laid on normally in the light (added light would vanish on white) */
   blend: THREE.Blending;
   /** how strong a glow shows (its own opacity times this) */
@@ -130,22 +129,60 @@ export interface StationPalette {
   };
   /** the disc behind a team's symbol, and its edge and glyph colours get the team's own */
   disc: string;
+  // the temple (stationtemple.ts): its stone, and the paint a Greek temple had (blue triglyphs, a red band, gilding)
+  marble: string;
+  /** plinths, and other stone in the shade */
+  marbleLow: string;
+  /** the steps round a platform, and the line along their edges */
+  step: string;
+  stepEdge: string;
+  capital: string;
+  abacus: string;
+  glyph: string;
+  /** the stone between two triglyphs */
+  metope: string;
+  taenia: string;
+  gold: string;
+  /** the bottom of a coffer, and its stepped sides */
+  coffer: string;
+  cofferEdge: string;
+  /** the dome's inside, between the coffers */
+  vault: string;
+  /** where the rotunda is cut open, and the line round it */
+  section: string;
+  sectionEdge: string;
+  /** the light that falls through the eye of the dome: a lamp's by night, the sun's by day (its middle and its edge) */
+  ray: string;
+  sunCore: string;
+  sunEdge: string;
+  /** by day, stone and floor in the dome's shade ('' by night) */
+  shade: string;
+  shadeFloor: string;
+  wall: string;
+  /** the inlaid floor: its lines, its two coloured marbles and the slabs they sit in */
+  inlayLine: string;
+  inlayA: string;
+  inlayB: string;
+  inlaySlab: string;
 }
 
 const FALLBACK = {
-  ink: '#1a1a1f',
-  dim: '#5b5b66',
-  faint: '#747480',
-  line: '#ebebef',
-  'line-2': '#dcdce3',
-  bg: '#ffffff',
-  floor: '#f3f3f6',
+  ink: '#16202b',
+  dim: '#4a5868',
+  faint: '#5f6d7c',
+  line: '#d9e0e6',
+  'line-2': '#bcc7d1',
+  bg: '#f5f7f9',
+  floor: '#eef2f5',
   raise: '#ffffff',
   accent: '#18688e',
   'on-accent': '#ffffff',
   amber: '#b4690e',
   red: '#d3303f',
   ok: '#1c8a53',
+  glyph: '#1f5fae',
+  taenia: '#b8432a',
+  gilt: '#b98a2e',
 };
 const get = (name: keyof typeof FALLBACK): string => themeColor(name, FALLBACK[name]);
 
@@ -171,7 +208,6 @@ export const pal: StationPalette = {
   sunK: 0,
   rim: 0,
   rimK: 0,
-  dots: 0,
   blend: THREE.NormalBlending,
   glowK: 1,
   wireK: 1,
@@ -221,6 +257,31 @@ export const pal: StationPalette = {
     workTrack: '',
   },
   disc: '',
+  marble: '',
+  marbleLow: '',
+  step: '',
+  stepEdge: '',
+  capital: '',
+  abacus: '',
+  glyph: '',
+  metope: '',
+  taenia: '',
+  gold: '',
+  coffer: '',
+  cofferEdge: '',
+  vault: '',
+  section: '',
+  sectionEdge: '',
+  ray: '',
+  sunCore: '',
+  sunEdge: '',
+  shade: '',
+  shadeFloor: '',
+  wall: '',
+  inlayLine: '',
+  inlayA: '',
+  inlayB: '',
+  inlaySlab: '',
 };
 
 const toneCache = new Map<string, string>();
@@ -256,13 +317,12 @@ export function refreshPalette(): void {
   pal.clear = num(floor);
   pal.blend = dark ? THREE.AdditiveBlending : THREE.NormalBlending;
   if (dark) {
-    pal.ambient = 0xbfc8ff;
+    pal.ambient = 0xe6ddcf;
     pal.ambientK = 0.55;
     pal.sun = 0xffffff;
     pal.sunK = 1.1;
-    pal.rim = 0x7fb6ff;
+    pal.rim = 0xffcf8f;
     pal.rimK = 0.35;
-    pal.dots = num(mix(floor, ink, 0.13));
     pal.glowK = 0.85;
     pal.wireK = 1;
     pal.lampK = 1;
@@ -289,26 +349,25 @@ export function refreshPalette(): void {
     pal.disc = mix(floor, ink, 0.05);
   } else {
     pal.ambient = 0xffffff;
-    pal.ambientK = 1.55;
+    pal.ambientK = 1.4;
     pal.sun = 0xfffaf2;
     pal.sunK = 2.1;
     pal.rim = 0xe4e8ff;
     pal.rimK = 0.4;
-    pal.dots = num(mix(floor, pal.line2, 0.75));
     pal.glowK = 0.5;
     pal.wireK = 1.5;
     pal.lampK = 0.25;
-    pal.podSide = '#e8e8ee';
-    pal.podTop = '#fafafc';
-    pal.base = '#ececf1';
+    pal.podSide = '#e3e9ee';
+    pal.podTop = '#fbfcfd';
+    pal.base = '#eef2f5';
     pal.baseEdge = mix(floor, ink, 0.4);
-    pal.benchTop = '#f6f6f9';
+    pal.benchTop = '#f8fafb';
     pal.benchEdge = mix(floor, ink, 0.2);
     pal.desk = '#ffffff';
-    pal.deskLeg = '#dedee5';
-    pal.frame = '#cfcfd8';
-    pal.chair = '#d4d4dc';
-    pal.head = '#e3e3ea';
+    pal.deskLeg = '#d6dee5';
+    pal.frame = '#c3cdd6';
+    pal.chair = '#c9d3dc';
+    pal.head = '#e9eef2';
     pal.wire = mix(floor, ink, 0.36);
     pal.shadow = mix('#6a6c80', ink, 0.3);
     pal.idle.set(mix(floor, ink, 0.28));
@@ -326,6 +385,54 @@ export function refreshPalette(): void {
   pal.failed.set(red);
   pal.done.set(ok);
   pal.lead.set(amber);
+  const [glyph, taenia, gilt] = [get('glyph'), get('taenia'), get('gilt')];
+  pal.taenia = taenia;
+  pal.gold = gilt;
+  if (dark) {
+    // moonlit stone on black, its paint worn down to the gilding
+    pal.marble = '#b4aa98';
+    pal.marbleLow = '#7d7567';
+    pal.step = '#4a443b';
+    pal.stepEdge = mix(gilt, floor, 0.35);
+    pal.capital = mix('#b4aa98', gilt, 0.55);
+    pal.abacus = gilt;
+    pal.glyph = glyph;
+    pal.metope = '#2a251d';
+    pal.coffer = '#171310';
+    pal.cofferEdge = mix(gilt, '#171310', 0.45);
+    pal.vault = '#9d9382';
+    pal.section = mix(gilt, floor, 0.12);
+    pal.sectionEdge = gilt;
+    pal.ray = mix(amber, '#ffffff', 0.35);
+    pal.shade = pal.shadeFloor = pal.wall = pal.sunCore = pal.sunEdge = '';
+    pal.inlayLine = mix(floor, gilt, 0.34);
+    pal.inlayA = pal.inlayB = pal.inlaySlab = floor;
+  } else {
+    // new marble in the sun, painted as the Parthenon was
+    pal.marble = '#fbfcfd';
+    pal.marbleLow = '#e3e8ed';
+    pal.step = '#f1f4f7';
+    pal.stepEdge = mix(pal.line2, ink, 0.08);
+    pal.capital = '#fdfaf2';
+    pal.abacus = mix(gilt, '#ffffff', 0.25);
+    pal.glyph = glyph;
+    pal.metope = '#ffffff';
+    pal.coffer = mix(glyph, '#ffffff', 0.1);
+    pal.cofferEdge = mix(glyph, '#ffffff', 0.62);
+    pal.vault = '#b7c6d6';
+    pal.section = taenia;
+    pal.sectionEdge = mix(taenia, ink, 0.45);
+    pal.ray = '#ffe7b0';
+    pal.sunCore = '#fffdf6';
+    pal.sunEdge = '#ffdc8f';
+    pal.shade = '#c2cfdd';
+    pal.wall = '#7f99b6';
+    pal.shadeFloor = '#4f7299';
+    pal.inlayLine = mix(pal.line2, floor, 0.25);
+    pal.inlayA = '#f4dc9a';
+    pal.inlayB = '#a9c9ee';
+    pal.inlaySlab = '#ffffff';
+  }
   const s = pal.screen;
   if (dark) {
     s.idleBg = mix(floor, ink, 0.07);
@@ -346,10 +453,10 @@ export function refreshPalette(): void {
     s.workTrack = mix(floor, accent, 0.25);
   } else {
     s.idleBg = '#ffffff';
-    s.idleBar = '#f1f1f5';
+    s.idleBar = '#eef2f5';
     s.idleTitle = ink;
     s.idleDim = pal.dim;
-    s.idleLine = '#e6e6ec';
+    s.idleLine = '#dfe5ea';
     s.needsBg = mix('#ffffff', amber, 0.1);
     s.needsHi = amber;
     s.needsLo = mix('#ffffff', amber, 0.35);

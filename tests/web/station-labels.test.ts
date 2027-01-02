@@ -7,6 +7,7 @@ import {
   labelRank,
   mapMargins,
   spreadLabels,
+  withEaves,
 } from '../../web/views/stationlabels.ts';
 import type { LabelBox, Shift } from '../../web/views/stationlabels.ts';
 
@@ -60,6 +61,32 @@ describe('spreading the map labels', () => {
   it('separates a big crowd', () => {
     const boxes = Array.from({ length: 40 }, (_, i) => box(`n${i}`, (i % 5) * 30, (i % 7) * 9, 1, 150, 27));
     expect(covering(boxes, spreadLabels(boxes))).toEqual([]);
+  });
+});
+
+describe("a card's gable", () => {
+  it("counts as part of the card, at the card's size", () => {
+    expect(withEaves(100, 50, 200, 80, 1)).toEqual({ x: 100, y: 50, w: 200, h: 80 });
+    expect(withEaves(100, 50, 200, 80, 0.5, { top: 26, side: 10 })).toEqual({ x: 95, y: 37, w: 210, h: 93 });
+  });
+
+  it('keeps other labels off it', () => {
+    const chip = { key: 'chip', x: 120, y: 30, w: 60, h: 15, rank: 1 };
+    const card = { x: 100, y: 50, w: 200, h: 80 };
+    const bare = spreadLabels([chip, { key: 'card', ...card, rank: 2 }]);
+    expect(bare.get('card')).toEqual({ dx: 0, dy: 0 });
+    const roofed = { key: 'card', ...withEaves(card.x, card.y, card.w, card.h, 1, { top: 26, side: 10 }), rank: 2 };
+    const moved = spreadLabels([chip, roofed]).get('card')!;
+    expect(roofed.y + moved.dy >= chip.y + chip.h || roofed.x + moved.dx >= chip.x + chip.w).toBe(true);
+  });
+
+  it('is kept on screen with its card', () => {
+    const at = { u: 0, v: 0, w: 200, h: 100, card: true, rank: 2 };
+    const area = { width: 400, height: 110 };
+    const o = { minScale: 1, maxScale: 40, narrow: false };
+    expect(fitFrame([{ ...at, eaves: { top: 26, side: 10 } }], area, o).scale).toBeLessThan(
+      fitFrame([at], area, o).scale,
+    );
   });
 });
 
@@ -121,7 +148,10 @@ describe('framing the whole station', () => {
   it('leaves the agents names off a phone map drawn too small for them', () => {
     expect(chipsShown(4, false)).toBe(true);
     expect(chipsShown(4, true)).toBe(false);
-    expect(chipsShown(12, true)).toBe(true);
+    // the whole map on a phone: names come with one tap on Zoom in, or for the team that is open
+    expect(chipsShown(11, true)).toBe(false);
+    expect(chipsShown(11 * 1.3, true)).toBe(true);
+    expect(chipsShown(4, true, true)).toBe(true);
   });
 
   it('pins a card on the side away from its platform', () => {

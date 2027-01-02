@@ -1,5 +1,5 @@
 // Settings > Appearance choices both sides use: the chat fonts (here so the build's font test can check they all ship)
-// how hard the Station's map works, and how strong a project's background picture and map dots are.
+// how hard the Station's map works, and how strong a project's background picture and the map's floor pattern are.
 import type { StationQuality } from './types.ts';
 
 /** A font for chat messages; like: whose look it matches. They all come with the app (scripts/build-fonts.ts)
@@ -109,7 +109,8 @@ type StationOpacity = { backgroundOpacity?: number | null; mapDotsOpacity?: numb
 /** The project's picture opacity in this look (its own, or the look's default). */
 export const backgroundOpacity = (p: StationOpacity | null | undefined, look: 'classic' | 'world'): number =>
   toPercent(p?.backgroundOpacity) ?? BACKGROUND_OPACITY[look];
-/** The project's map dots opacity (its own, or the default). */
+/** How strong the pattern on the classic map's floor shows (the project's own, or the default). It was a grid of dots
+ *  once, and keeps that name where it is saved. */
 export const mapDotsOpacity = (p: StationOpacity | null | undefined): number =>
   toPercent(p?.mapDotsOpacity) ?? MAP_DOTS_OPACITY;
 

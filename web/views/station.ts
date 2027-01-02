@@ -21,6 +21,7 @@ import {
 } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { domButton, domButtonLink, domDot } from '../ui/dom.ts';
+import { artEl, pediment } from '../ui/architecture.ts';
 import { openTerminal } from './agents.tsx';
 import { openBranchBuilder } from '../builder.tsx';
 import { openDock, attachToBrain } from '../dock.tsx';
@@ -41,6 +42,23 @@ import { reducedMotion, slideIn, slideOut } from '../motion.ts';
 import { icon, logo, brandPath } from '../icons.ts';
 import { brandMark } from '../brand.ts';
 import { pal, refreshPalette, watchPalette, brandTone, mutedTone, mix, alpha, INK } from './stationpalette.ts';
+import {
+  Colonnade,
+  KREPIS,
+  ROTUNDA,
+  SUN_DAY,
+  TEAM_TOP,
+  benchKrepis,
+  benchSite,
+  buildRotunda,
+  lampTone,
+  rotundaSite,
+  styleFloor,
+  teamKrepis,
+  teamSite,
+  templeFloor,
+} from './stationtemple.ts';
+import type { ColumnSite, Rotunda } from './stationtemple.ts';
 import { everySecond } from './stationclock.ts';
 import {
   CHIPS_FROM,
@@ -52,8 +70,9 @@ import {
   labelRank,
   mapMargins,
   spreadLabels,
+  withEaves,
 } from './stationlabels.ts';
-import type { FitItem, LabelBox, Shift } from './stationlabels.ts';
+import type { Eaves, FitItem, LabelBox, Shift } from './stationlabels.ts';
 import { appIconImage } from '../appicons.ts';
 import { engineKey } from '../agentstats.ts';
 import { openProjectMenu } from '../projects.tsx';
@@ -239,6 +258,7 @@ interface Branch {
   nodes: PodNode[];
   links: Set<string>;
   card: HTMLDivElement;
+  gable?: HTMLElement;
   agentCount: number;
   rails: Rail[];
   /** the rails are drawn in their live colour */
@@ -293,6 +313,8 @@ interface Label extends LabelSpec {
   shown?: { display: string; transform: string; origin: string; placed?: boolean };
   /** its size in pixels, unscaled (kept by a ResizeObserver, so placing never measures) */
   size?: { w: number; h: number };
+  /** a team card's gable, which stands out over that size */
+  eaves?: Eaves;
 }
 /** A dashed wire from a header tile to a desk. */
 interface Link2d {
@@ -363,6 +385,8 @@ interface Brain {
   beam: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
   star: THREE.Sprite;
   light: THREE.PointLight;
+  /** the temple around the globe (the voxel look keeps the plain base instead) */
+  rotunda: Rotunda;
   /** the project's logo, floating inside the globe */
   logo: THREE.Sprite | null;
   /** what is shown in there now (the logo's address, or "model:" and the model's), so a change is noticed */
@@ -473,6 +497,7 @@ interface StationState {
   hudBuilt?: boolean;
   hudTop: HTMLDivElement;
   feedEl: HTMLDivElement;
+  feedGround: HTMLDivElement;
   zoomEl: HTMLDivElement;
   emptyEl: HTMLDivElement;
   /** what the empty-map card shows now: it is redrawn only when that changes */
@@ -483,10 +508,18 @@ interface StationState {
   tileEls: Map<string, HTMLButtonElement>;
   // the side panel (React)
   panelView?: { update: () => void; unmount: () => void };
-  /** the classic map's lights and floor dots (hidden in the voxel look) */
+  /** the classic map's lights and inlaid floor (hidden in the voxel look) */
   classic: THREE.Object3D[];
-  /** the classic map's floor dots: their opacity is the project's (Settings › Appearance › Station look) */
-  mapDots: THREE.PointsMaterial;
+  /** the classic map's inlaid floor: its opacity is the project's (Settings › Appearance › Station look) */
+  mapFloor: THREE.ShaderMaterial;
+  /** takes the sun's shadows on the ground, and every column on the map */
+  ground: THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial>;
+  columns: Colonnade;
+  sites: ColumnSite[];
+  /** the camera's turn the shadows were last drawn for (the desks turn with it) */
+  shadowAz?: number;
+  /** the columns have risen once on this visit: a map built again keeps them standing */
+  risen?: boolean;
   /** the project's background picture or video (tex once loaded), and the background it took over (the voxel look's sky) */
   backdrop?: {
     url: string;
@@ -1012,6 +1045,13 @@ export async function render(el: HTMLElement): Promise<void> {
       'group/labels absolute inset-0 pointer-events-none overflow-hidden *:absolute *:left-0 *:top-0 *:pointer-events-auto *:will-change-transform',
   });
   const hud = h('div', { class: 'absolute inset-0 pointer-events-none' });
+  // plain floor under the live feed's lines, gone before you can tell where it ends. It lies under the labels, so a team's
+  // card is never washed out by it.
+  const feedGround = h('div', {
+    'aria-hidden': 'true',
+    class:
+      'absolute -left-6 bottom-0 h-52 w-[clamp(340px,calc(50%-90px),640px)] bg-floor pointer-events-none max-md:bottom-14 max-md:h-36 max-md:w-full [mask-image:linear-gradient(to_right,transparent,#000_10%,#000_66%,transparent),linear-gradient(to_bottom,transparent,#000_26%,#000_78%,transparent)] [mask-composite:intersect]',
+  });
   const panel = h('aside.st-panel.hidden', {
     class:
       'absolute top-18 right-4 bottom-4 w-100 max-w-[calc(100%-32px)] z-5 flex flex-col select-text max-md:top-auto max-md:left-0 max-md:right-0 max-md:bottom-0 max-md:h-[60vh] max-md:rounded-b-none max-md:w-auto max-md:max-w-none',
@@ -1020,7 +1060,7 @@ export async function render(el: HTMLElement): Promise<void> {
   wires.setAttribute('class', 'st-wires absolute inset-0 w-full h-full pointer-events-none overflow-visible');
   const wireDots = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   wires.append(wireDots);
-  root.append(host, wires, labels, hud, panel);
+  root.append(host, feedGround, wires, labels, hud, panel);
   mount(el, root);
   // the side panel peeks out under a maximized chat: using it brings it forward
   panel.addEventListener('pointerdown', minimizeMaximizedChats);
@@ -1042,22 +1082,20 @@ export async function render(el: HTMLElement): Promise<void> {
   rim.position.set(-40, 20, -30);
   scene.add(rim);
   const classic: THREE.Object3D[] = [ambient, sun, rim];
-  const mapDots = new THREE.PointsMaterial({
-    color: pal.dots,
-    size: 2,
-    sizeAttenuation: false,
-    transparent: true,
-    depthWrite: false,
-  });
-  {
-    const pts: number[] = [];
-    for (let x = -150; x <= 150; x += 3) for (let z = -150; z <= 150; z += 3) pts.push(x, -0.01, z);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const dots = new THREE.Points(g, mapDots);
-    scene.add(dots);
-    classic.push(dots);
-  }
+  const inlay = templeFloor();
+  styleFloor(inlay.material);
+  // the sun's shadows land on a sheet of their own, so the floor can stay a drawing
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(500, 500),
+    new THREE.ShadowMaterial({ color: pal.shadow, opacity: 0.2, depthWrite: false }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.renderOrder = -9;
+  ground.receiveShadow = true;
+  ground.raycast = () => {};
+  const columns = new Colonnade(stationLevel(currentLook().station).id !== 'saver');
+  scene.add(inlay, ground, columns.group);
+  classic.push(inlay, ground, columns.group);
 
   S = {
     root,
@@ -1093,7 +1131,11 @@ export async function render(el: HTMLElement): Promise<void> {
     dots: [],
     links2d: [],
     classic,
-    mapDots,
+    feedGround,
+    mapFloor: inlay.material,
+    ground,
+    columns,
+    sites: [],
   } as Partial<StationState> as StationState; // the rest is filled in below
   S.wireDots = wireDots;
   S.offPalette = watchPalette(restyle);
@@ -1114,7 +1156,10 @@ export async function render(el: HTMLElement): Promise<void> {
       const l = S?.labelEls.find((x) => x.el === e.target);
       const box = e.borderBoxSize?.[0];
       // (a hidden label reports nothing: its last size stays)
-      if (l && box?.inlineSize) l.size = { w: box.inlineSize, h: box.blockSize };
+      if (l && box?.inlineSize) {
+        l.size = { w: box.inlineSize, h: box.blockSize };
+        l.eaves = eavesOf(l);
+      }
     }
   });
   resize();
@@ -1292,6 +1337,8 @@ export function unmount(): void {
   S.sceneHost?.host.dispose();
   S.sceneHost = null;
   dropBackdrop();
+  S.columns.dispose();
+  S.lights.sun.shadow.map?.dispose();
   S.renderer.dispose();
   S.scene.traverse((o: Disposable) => {
     o.geometry?.dispose?.();
@@ -1384,7 +1431,7 @@ async function applyStationLook(): Promise<void> {
   S.worldLayer = null;
   S.view?.dispose();
   S.view = null;
-  syncShadows();
+  syncTemple();
   if (!want) return;
   const [{ createWorldView }, { createWorldLayer }] = await Promise.all([
     import('../voxel/view.ts'),
@@ -1402,8 +1449,9 @@ async function applyStationLook(): Promise<void> {
     onSlow: S.lookForced ? undefined : () => void stepLookDown(want),
   });
   if (S.world) S.view.adopt(S.world, S.radius || 40);
+  // (before the skins, which note what was showing)
+  syncTemple();
   S.worldLayer = createWorldLayer(S.view, anchorAt, skinHost);
-  syncShadows();
 }
 
 // ---------- the scene look (web/scene/host.ts) ----------
@@ -1607,6 +1655,56 @@ function syncShadows(): void {
   });
 }
 
+// By day the classic map has a real sun: columns, desks and steps cast shadows that move only when they do.
+const sunCasts = (): boolean => shadowsOn() && stationLevel(currentLook().station).id !== 'saver';
+const SUN_NIGHT = new THREE.Vector3(30, 60, 20).normalize();
+function syncSun(): void {
+  if (!S) return;
+  const { sun } = S.lights;
+  const on = sunCasts();
+  if (!S.view) {
+    S.renderer.shadowMap.enabled = true;
+    S.renderer.shadowMap.type = THREE.PCFShadowMap;
+  }
+  // (the voxel look has a sun of its own that moves: it draws its shadows every frame)
+  S.renderer.shadowMap.autoUpdate = !!S.view;
+  S.renderer.shadowMap.needsUpdate = true;
+  sun.castShadow = on;
+  S.ground.visible = on;
+  const r = (S.radius || 40) + 4;
+  sun.position.copy(pal.dark ? SUN_NIGHT : SUN_DAY).multiplyScalar(r * 2);
+  const c = sun.shadow.camera;
+  if (c.right === r) return;
+  Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 4 });
+  c.updateProjectionMatrix();
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.04;
+  sun.shadow.radius = 3.5;
+}
+/** The temple is the classic map's; the voxel look gets the plain platforms and base under it. */
+function syncTemple(): void {
+  if (!S) return;
+  const world = !!S.view;
+  S.scene.traverse((o) => {
+    if (o.userData.temple) o.visible = !world;
+    if (o.userData.plain) o.visible = world;
+  });
+  // (the voxel look switched shadows, which every material has to hear about)
+  syncShadows();
+  syncSun();
+  styleBrain();
+  for (const b of S.branches.values()) updateLink(b);
+}
+/** Marks parts of the temple: shown in the classic look only. */
+function temple<T extends THREE.Object3D>(...parts: T[]): T[] {
+  for (const o of parts) {
+    o.userData.temple = true;
+    o.visible = !S?.view;
+  }
+  return parts;
+}
+
 /** A soft shadow lying on the ground (white map only: a dark one has the glow instead). Never picked. */
 function groundShadow(w: number, d: number, opacity: number): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const m = new THREE.Mesh(
@@ -1639,8 +1737,13 @@ function buildBrain(): void {
   );
   pedEdges.position.copy(ped.position);
   ped.userData.part = pedEdges.userData.part = 'base';
+  ped.userData.plain = pedEdges.userData.plain = true;
+  ped.visible = pedEdges.visible = !!S.view;
   g.add(pedEdges);
-  const shadow = groundShadow(15, 13, 0.2);
+  const rotunda = buildRotunda();
+  temple(rotunda.group);
+  g.add(rotunda.group);
+  const shadow = groundShadow(19, 16, 0.2);
   g.add(shadow);
   const N = GLOBE_POINTS;
   const pos = new Float32Array(N * 3);
@@ -1680,6 +1783,9 @@ function buildBrain(): void {
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
   );
   beam.position.y = 12;
+  // (the temple has a ray of its own, falling through the eye of its dome)
+  beam.userData.plain = true;
+  beam.visible = !!S.view;
   g.add(beam);
   const star = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: glow(), transparent: true, opacity: 0.9, depthWrite: false }),
@@ -1703,6 +1809,7 @@ function buildBrain(): void {
     beam,
     star,
     light,
+    rotunda,
     logo: null,
     logoKey: '',
     model: null,
@@ -1726,8 +1833,11 @@ function styleBrain(): void {
   b.baseEdge.material.opacity = pal.dark ? 0.6 : 0.9;
   const along = b.cloud.userData.along as Float32Array;
   const col = b.cloud.geometry.attributes.color as THREE.BufferAttribute;
+  // (by day the globe hangs half in the dome's shade, half in the sun: dark points and light ones, so it shows in both)
+  const shaded = !pal.dark && !S?.view;
   for (let i = 0; i < along.length; i++) {
-    globeColor.copy(pal.globeA).lerp(pal.globeB, along[i]);
+    if (shaded && i % 2) globeColor.set(pal.sunCore);
+    else globeColor.copy(pal.globeA).lerp(pal.globeB, along[i]);
     col.setXYZ(i, globeColor.r, globeColor.g, globeColor.b);
   }
   col.needsUpdate = true;
@@ -1735,7 +1845,8 @@ function styleBrain(): void {
   b.cloud.material.opacity = pal.dark ? 0.9 : 0.85;
   b.cloud.material.needsUpdate = true;
   b.ico.material.color.copy(pal.globeA);
-  b.ico.material.opacity = pal.dark ? 0.2 : 0.35;
+  if (shaded) b.ico.material.color.lerp(globeColor.set(pal.sunCore), 0.6);
+  b.ico.material.opacity = pal.dark ? 0.2 : shaded ? 0.6 : 0.35;
   for (const [sp, c] of [
     [b.halo, pal.halo],
     [b.star, pal.star],
@@ -1748,6 +1859,10 @@ function styleBrain(): void {
   b.beam.material.blending = pal.blend;
   b.beam.material.needsUpdate = true;
   b.light.color.copy(pal.lamp);
+  if (S?.view) return;
+  // the temple: lamp light by night, and by day the glow under the dome is the sun's
+  if (pal.dark) b.light.color.set(lampTone());
+  else b.star.material.color.set(pal.ray);
 }
 
 /** The page's colours changed (light or dark, or the accent): the map, its monitors and its symbols are drawn again in the new ones. */
@@ -1762,7 +1877,16 @@ function restyle(): void {
   sun.intensity = pal.sunK;
   rim.color.setHex(pal.rim);
   rim.intensity = pal.rimK;
-  S.mapDots.color.setHex(pal.dots);
+  styleFloor(S.mapFloor);
+  S.ground.material.color.set(pal.shadow);
+  S.columns.restyle();
+  // the rotunda's stone is painted into its shape: build it again
+  const { brain } = S;
+  brain.rotunda.dispose();
+  brain.rotunda = buildRotunda();
+  temple(brain.rotunda.group);
+  brain.rotunda.group.traverse((o) => (o.userData.pick = { type: 'brain' }));
+  brain.group.add(brain.rotunda.group);
   const batch = S.glows?.mesh.material as THREE.ShaderMaterial | undefined;
   if (batch) {
     batch.blending = pal.blend;
@@ -2000,7 +2124,7 @@ function bakedBackdrop(
 function applyBackdrop(): void {
   if (!S) return;
   const proj = state.data?.project;
-  S.mapDots.opacity = mapDotsOpacity(proj) / 100;
+  S.mapFloor.uniforms.opacity.value = mapDotsOpacity(proj) / 100;
   const b = S.backdrop;
   const tex = b?.tex;
   if (!b || !tex) return;
@@ -2144,7 +2268,11 @@ function rebuild(): void {
           .concat(o.material)
           .forEach(
             (m) => (
-              m.map && m.map !== glowTex && ![...glyphCache.values()].includes(m.map) && m.map.dispose?.(),
+              m.map &&
+                m.map !== glowTex &&
+                !m.map.userData.shared &&
+                ![...glyphCache.values()].includes(m.map) &&
+                m.map.dispose?.(),
               m.dispose?.()
             ),
           );
@@ -2161,6 +2289,7 @@ function rebuild(): void {
   S.benchCenter = null;
   S.bench = null;
   S.benchNodes = [];
+  S.sites = [rotundaSite(S.brain.group)];
   S.intNodes.clear();
   const world = new THREE.Group();
   S.world = world;
@@ -2183,6 +2312,12 @@ function rebuild(): void {
   if (bench.length) buildBench(bench);
   S.radius = maxR;
   S.view?.adopt(world, maxR);
+  S.mapFloor.uniforms.reach.value = maxR + 20;
+  S.columns.setSites(S.sites, reducedMotion());
+  // (the first rise is worth full frames)
+  if (!S.risen) S.lastInput = performance.now();
+  S.risen = true;
+  syncSun();
 
   // Wires from the header tiles down to every step that can use that connection (drawn in 2D, see drawWires).
   buildWires();
@@ -2191,7 +2326,7 @@ function rebuild(): void {
     kind: 'brain',
     id: 'brain',
     obj: S.brain.group,
-    offset: new THREE.Vector3(0, 9.5, 0),
+    offset: new THREE.Vector3(0, ROTUNDA.top + 2.2, 0),
     el: h(
       'div.st-brain-label',
       {
@@ -2285,7 +2420,7 @@ function loadTeamMark(wf: TeamView, hub: THREE.Group, mark: THREE.Sprite): void 
 // The map labels move every frame (inline transform), so only their colors animate. The script marks their
 // state with classes (sel, hot, live, needs, att-target) and data-status; the parent marks focus and data-zoom.
 const CHIP =
-  'glass pill-shadow group/chip flex items-center gap-1.5 py-1 px-2.5 whitespace-nowrap cursor-pointer rounded-full text-[12px] leading-[normal] font-medium text-ink transition-[opacity,border-color] duration-200 ease-[ease] hover:border-accent-dim [&.sel]:border-accent [&:is([data-status=running],[data-status=needs-you],[data-status=working])]:border-accent-dim group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent';
+  'glass pill-shadow group/chip flex items-center gap-1.5 py-1 px-2.5 whitespace-nowrap cursor-pointer rounded-ctl text-[12px] leading-[normal] font-medium text-ink transition-[opacity,border-color] duration-200 ease-[ease] hover:border-accent-dim [&.sel]:border-accent [&:is([data-status=running],[data-status=needs-you],[data-status=working])]:border-accent-dim group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent';
 const CHIP_DOT =
   'size-1.5 rounded-full bg-faint group-data-[status=working]/chip:bg-accent group-data-[status=running]/chip:bg-accent group-data-[status=needs]/chip:bg-amber group-data-[status=needs-you]/chip:bg-amber group-data-[status=needs]/chip:animate-[pulse_0.8s_infinite] group-data-[status=needs-you]/chip:animate-[pulse_0.8s_infinite]';
 // the model shows only when zoomed in
@@ -2294,9 +2429,12 @@ const CHIP_MODEL =
 const CARD = 'glass py-4 px-4.5 cursor-pointer rounded-box transition-[opacity,border-color] duration-200 ease-[ease]';
 const BRANCH = `group/card w-58 ${CARD} max-sm:w-32 max-sm:py-3 max-sm:px-3 hover:border-(--c) [&.sel]:border-(--c) [&.live]:border-accent-dim [&.needs]:border-amber group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent`;
 const BENCH = `[--c:var(--color-faint)] w-52 ${CARD} max-sm:w-32 max-sm:px-3 group-[.focus]/labels:opacity-18`;
-const BRANCH_NAME = 'flex items-center gap-2 text-[13px] leading-[1.3] font-semibold text-ink';
+const BRANCH_NAME = 'flex items-center gap-2 font-brand text-[15px] leading-[1.25] font-semibold text-ink';
+// the gable on a team's card, painted in the team's colour
+const GABLE =
+  'pediment [--gable:26px] max-sm:[--gable:16px] [--tympanum:light-dark(color-mix(in_srgb,var(--c)_82%,white),color-mix(in_srgb,var(--c)_48%,black))]';
 const BRAIN_LABEL =
-  'glass pill-shadow flex items-center gap-2 py-2 px-3.5 cursor-pointer whitespace-nowrap rounded-full text-[13px] leading-[normal] font-semibold text-ink transition-[opacity,border-color] duration-200 ease-[ease] hover:border-accent-dim [&.att-target]:border-accent [&.att-target]:text-accent group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent';
+  'glass pill-shadow flex items-center gap-2 py-2 px-3.5 cursor-pointer whitespace-nowrap rounded-ctl text-[13px] leading-[normal] font-semibold text-ink transition-[opacity,border-color] duration-200 ease-[ease] hover:border-accent-dim [&.att-target]:border-accent [&.att-target]:text-accent group-[.focus]/labels:[&:not(.hot)]:opacity-18 group-[.focus]/labels:[&.hot]:border-accent';
 
 function buildBranch(wf: TeamView, i: number, spot: TeamSpot, agentsById: Map<string, Agent>): number {
   assertMounted(S);
@@ -2320,7 +2458,7 @@ function buildBranch(wf: TeamView, i: number, spot: TeamSpot, agentsById: Map<st
     new THREE.CylinderGeometry(R, R + 0.25, 0.5, 64),
     pal.dark
       ? new THREE.MeshStandardMaterial({
-          color: color.clone().multiplyScalar(0.42),
+          color: color.clone().multiplyScalar(0.3),
           roughness: 0.55,
           metalness: 0.15,
           emissive: color,
@@ -2334,22 +2472,26 @@ function buildBranch(wf: TeamView, i: number, spot: TeamSpot, agentsById: Map<st
     new THREE.CircleGeometry(R - 0.15, 64),
     pal.dark
       ? new THREE.MeshStandardMaterial({
-          color: color.clone().multiplyScalar(0.62),
+          color: color.clone().multiplyScalar(0.4),
           roughness: 0.75,
           emissive: color,
           emissiveIntensity: 0.07,
         })
-      : new THREE.MeshStandardMaterial({ color: new THREE.Color(pal.podTop).lerp(tint, 0.2), roughness: 0.9 }),
+      : new THREE.MeshStandardMaterial({ color: new THREE.Color(pal.podTop).lerp(tint, 0.3), roughness: 0.9 }),
   );
   top.rotation.x = -Math.PI / 2;
   top.position.y = 0.51;
+  slab.receiveShadow = top.receiveShadow = true;
   floor.add(top);
   const rim = new THREE.LineSegments(
     new THREE.EdgesGeometry(slab.geometry, 30),
     new THREE.LineBasicMaterial({ color: light, transparent: true, opacity: pal.dark ? 0.7 : 0.55 }),
   );
   rim.position.copy(slab.position);
-  floor.add(rim);
+  rim.userData.plain = true;
+  rim.visible = !!S.view;
+  floor.add(rim, ...temple(...teamKrepis(R, light)));
+  S.sites.push(teamSite(wf.id, pod, R));
   // an inner ring where the conversation runs
   const track = new THREE.Mesh(
     new THREE.RingGeometry(R * 0.42, R * 0.42 + 0.08, 64),
@@ -2380,7 +2522,7 @@ function buildBranch(wf: TeamView, i: number, spot: TeamSpot, agentsById: Map<st
     under.scale.set(R * 3, R * 2.2, 1);
     under.position.y = -0.2;
     floor.add(under);
-  } else floor.add(groundShadow(R * 3.1, R * 2.7, 0.2));
+  } else floor.add(groundShadow(R * 3.7, R * 3.2, 0.2));
   floor.traverse((o) => (o.userData.pick = { type: 'branch', id: wf.id }));
   floor.userData.part = 'floor';
   pod.add(floor);
@@ -2388,7 +2530,7 @@ function buildBranch(wf: TeamView, i: number, spot: TeamSpot, agentsById: Map<st
   // the chat hub in the middle: everyone talks through it
   const hub = new THREE.Group();
   const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 1.2, 0.55, 6),
+    new THREE.CylinderGeometry(0.95, 1.12, 0.55, 28),
     pal.dark
       ? new THREE.MeshStandardMaterial({
           color: pal.base,
@@ -2400,6 +2542,7 @@ function buildBranch(wf: TeamView, i: number, spot: TeamSpot, agentsById: Map<st
       : new THREE.MeshStandardMaterial({ color: new THREE.Color(pal.base).lerp(tint, 0.18), roughness: 0.6 }),
   );
   base.position.y = 0.8;
+  base.castShadow = base.receiveShadow = true;
   base.userData.part = 'hub-base';
   hub.add(base);
   const holo = new THREE.Mesh(
@@ -2563,8 +2706,8 @@ function buildBranch(wf: TeamView, i: number, spot: TeamSpot, agentsById: Map<st
       ? toBrain
           .clone()
           .normalize()
-          .multiplyScalar(-(R + 2.6))
-      : new THREE.Vector3(R + 2.6, 0, 0);
+          .multiplyScalar(-(R + 5.4))
+      : new THREE.Vector3(R + 5.4, 0, 0);
   const anchor = new THREE.Object3D();
   anchor.position.copy(away);
   pod.add(anchor);
@@ -2640,8 +2783,15 @@ function linkPoint(b: Branch, t: number): THREE.Vector3 {
   const dir = p2.clone().setY(0);
   const len = dir.length() || 1;
   dir.divideScalar(len);
-  const p0 = dir.clone().multiplyScalar(4.4).setY(0.9);
-  const edge = b.group.position.clone().addScaledVector(dir, -b.radius).setY(0.7);
+  // from the edge of the Brain's steps to the edge of the team's (the voxel look has neither)
+  const p0 = dir
+    .clone()
+    .multiplyScalar(S?.view ? 4.4 : ROTUNDA.radius)
+    .setY(S?.view ? 0.9 : 0.35);
+  const edge = b.group.position
+    .clone()
+    .addScaledVector(dir, -b.radius - (S?.view ? 0 : KREPIS - 0.5))
+    .setY(0.7);
   const end = t < 0.85 ? edge : p2;
   const tt = t < 0.85 ? t / 0.85 : (t - 0.85) / 0.15;
   const from = t < 0.85 ? p0 : edge;
@@ -2722,7 +2872,9 @@ function buildBench(agents: Agent[]): void {
     new THREE.LineBasicMaterial({ color: pal.benchEdge, transparent: true, opacity: 0.8 }),
   );
   edges.position.copy(slab.position);
-  slabG.add(edges);
+  slabG.add(edges, ...temple(...benchKrepis(dd, w)));
+  S.sites.push(benchSite(bench, dd, w, -Math.PI / 4));
+  slab.castShadow = slab.receiveShadow = true;
   slabG.traverse((o) => (o.userData.pick = { type: 'bench' }));
   bench.add(slabG);
   agents.forEach((ag, j) => {
@@ -2759,7 +2911,7 @@ function buildBench(agents: Agent[]): void {
     });
   });
   const anchor = new THREE.Object3D();
-  anchor.position.copy(dir).multiplyScalar(rows * 1.6 + 3.2);
+  anchor.position.copy(dir).multiplyScalar(rows * 1.6 + 5.4);
   bench.add(anchor);
   S.bench = bench;
   S.benchCenter = center.clone();
@@ -2894,7 +3046,7 @@ function drawMeshBatches(): void {
     }
     if (!b.mesh.parent) S.scene.add(b.mesh);
     // the desks cast and take shadows in the voxel look, like the rest of the map
-    b.mesh.castShadow = b.mesh.receiveShadow = !!S.view;
+    b.mesh.castShadow = b.mesh.receiveShadow = !!S.view || sunCasts();
     const keep: THREE.Mesh[] = [];
     let n = 0;
     for (const src of b.sources) {
@@ -3287,8 +3439,10 @@ function drawBranchCard(wfId: string): void {
   const routines = S.teamRoutines?.[wfId] || 0;
   b.card.classList.toggle('live', ts.working.length > 0);
   b.card.classList.toggle('needs', false);
+  b.gable ||= artEl(pediment({ crown: false }), GABLE);
   mount(
     b.card,
+    b.gable,
     h('div', { class: BRANCH_NAME }, wf.name),
     h(
       'div',
@@ -3465,9 +3619,12 @@ function placeLabels(): void {
   const z = S.cam.zoom;
   const pxPerUnit = S.h / (S.cam.view / z);
   const narrow = S.w < NARROW;
+  // the team you opened shows its agents' names however small the map is
+  const open = S.selected?.type === 'branch' ? S.selected.id : S.selected?.type === 'agent' ? S.selected.wf : undefined;
   const drawn: { l: Label; key: string; x: number; y: number; ax: number; ay: number; sc: number }[] = [];
   const boxes: LabelBox[] = [];
   for (const l of S.labelEls) {
+    if (l.kind === 'brain') l.offset.y = plateHeight(narrow);
     l.obj.getWorldPosition(l.world);
     v3.copy(l.world).add(l.offset).project(S.camera);
     const x = (v3.x + 1) * 0.5 * S.w;
@@ -3476,7 +3633,7 @@ function placeLabels(): void {
     const hide =
       !!S.labelHidden?.has(`${l.kind}:${l.id}`) ||
       off ||
-      (l.kind === 'agent' && !chipsShown(pxPerUnit, narrow)) ||
+      (l.kind === 'agent' && !chipsShown(pxPerUnit, narrow, !!open && l.wf === open)) ||
       ((l.kind === 'agent' || l.kind === 'step') && z < 0.6) ||
       (l.kind === 'int' && z < 0.5);
     const shown = (l.shown ||= { display: '', transform: '', origin: '' });
@@ -3499,7 +3656,7 @@ function placeLabels(): void {
     if (l.size) {
       const w = l.size.w * sc;
       const h = l.size.h * sc;
-      boxes.push({ key, x: x - ax * w, y: y - ay * h, w, h, rank: labelRank(l.kind) });
+      boxes.push({ key, ...withEaves(x - ax * w, y - ay * h, w, h, sc, l.eaves), rank: labelRank(l.kind) });
     }
   }
   // worked out again only when the labels move against each other (not on a pan, not on a still map)
@@ -3528,6 +3685,9 @@ function placeLabels(): void {
 }
 
 // ---------- animation ----------
+// asked every frame, so the query is kept (reducedMotion() makes a new one each time)
+const stillQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const still = (): boolean => currentLook().motion === 'reduced' || !!stillQuery?.matches;
 // The most pixels drawn per screen pixel: the quality's limit, never more than the screen has.
 const pixelRatioFor = (max: number): number => Math.min(window.devicePixelRatio || 1, max);
 
@@ -3572,8 +3732,18 @@ function loop(): void {
   b.ico.rotation.x += dt * 0.05;
   const pulse = 0.5 + 0.5 * Math.sin(t * (busy ? 4 : 1.4));
   b.halo.material.opacity = 0.45 + pulse * (busy ? 0.45 : 0.15);
+  // (under the dome by day it would haze over the sunlight)
+  if (!pal.dark && !S.view) b.halo.material.opacity *= 0.45;
   b.halo.scale.setScalar(10 + pulse * (busy ? 3 : 1));
   b.beam.material.opacity = (0.1 + (busy ? 0.12 + pulse * 0.12 : 0.04)) * pal.glowK;
+  b.rotunda.shine(b.beam.material.opacity * 3.2, still() ? 0 : t, S.cam.az);
+  // the columns rise and sink as you turn the map; the sun's shadows are drawn again only then
+  if (!S.view && (S.columns.update(S.cam.az, dt) || S.cam.az !== S.shadowAz || S.agentDrag)) {
+    b.rotunda.turn(S.cam.az);
+    b.rotunda.lift(S.columns.dome);
+    S.shadowAz = S.cam.az;
+    S.renderer.shadowMap.needsUpdate = true;
+  }
   b.star.scale.setScalar(5 + pulse * (busy ? 3 : 0.8));
   b.light.intensity = (25 + pulse * (busy ? 40 : 8)) * pal.lampK;
   // files held over the Brain: it opens up to take them
@@ -4256,7 +4426,7 @@ function moveBranch(wfId: string, at: THREE.Vector3): void {
   const b = S.branches.get(wfId);
   if (!b) return;
   // keep clear of the Brain
-  const minR = 6 + b.radius;
+  const minR = (S.view ? 6 : ROTUNDA.radius + KREPIS + 1) + b.radius;
   if (at.length() < minR) at.setLength(minR);
   b.group.position.copy(at);
   b.moved = true;
@@ -4565,9 +4735,21 @@ function zoomAt(f: number, e?: MouseEvent): void {
 }
 
 /** A label's size: measured if it shows, else as it last did (a phone's small map leaves the chips off). */
+/** How far a team card's gable stands out over it (it hangs outside the card's own box). */
+function eavesOf(l: Label): Eaves | undefined {
+  const gable = l.kind === 'branch' ? l.el.querySelector<HTMLElement>('.pediment') : null;
+  return gable ? { top: Math.max(0, -gable.offsetTop), side: Math.max(0, -gable.offsetLeft) } : undefined;
+}
+/** Where the Brain's name plate hangs, over the middle of the map: on top of its dome, or on a phone, where the next team
+ *  lies right behind the dome, on its front steps. (The voxel look has the plain globe.) */
+const plateHeight = (narrow: boolean): number => (S?.view ? 9.5 : narrow ? -3.3 : ROTUNDA.top + 2.2);
+
 function sizeOf(l: Label): { w: number; h: number } {
   const w = l.el.offsetWidth;
-  if (w) l.size = { w, h: l.el.offsetHeight };
+  if (w) {
+    l.size = { w, h: l.el.offsetHeight };
+    l.eaves = eavesOf(l);
+  }
   return l.size || { w: 0, h: 0 };
 }
 
@@ -4582,25 +4764,34 @@ function fitItems(az: number, chips: boolean): FitItem[] {
   const point = (x: number, y: number, z: number) => items.push(at(new THREE.Vector3(x, y, z)));
   // the Brain's globe, and each team's platform with its desks
   for (const [x, y, z] of [
-    [5, 0, 0],
-    [-5, 0, 0],
-    [0, 0, 5],
-    [0, 0, -5],
-    [0, 8, 0],
+    [ROTUNDA.radius, 0, 0],
+    [-ROTUNDA.radius, 0, 0],
+    [0, 0, ROTUNDA.radius],
+    [0, 0, -ROTUNDA.radius],
+    [0, ROTUNDA.top, 0],
   ])
     point(x, y, z);
   const platform = (c: THREE.Vector3, r: number) => {
     for (let k = 0; k < 8; k++)
-      for (const y of [0, 2.5]) point(c.x + Math.cos((k * Math.PI) / 4) * r, y, c.z + Math.sin((k * Math.PI) / 4) * r);
+      for (const y of [0, TEAM_TOP * 0.75])
+        point(c.x + Math.cos((k * Math.PI) / 4) * r, y, c.z + Math.sin((k * Math.PI) / 4) * r);
   };
-  for (const b of S.branches.values()) platform(b.group.position, b.radius);
+  for (const b of S.branches.values()) platform(b.group.position, b.radius + KREPIS);
   if (S.benchCenter) platform(S.benchCenter, Math.min(8, 2 + (S.benchNodes?.length || 0) * 1.7));
   // the chips and cards, at the size they are drawn
   for (const l of S.labelEls) {
     if (l.kind === 'int' || l.kind === 'step' || (l.kind === 'agent' && !chips)) continue;
     const { w, h } = sizeOf(l);
+    if (l.kind === 'brain') l.offset.y = plateHeight(S.w < NARROW);
     const p = l.obj.getWorldPosition(new THREE.Vector3()).add(l.offset);
-    const item: FitItem = { ...at(p), w, h, card: l.kind === 'branch' || l.kind === 'bench', rank: labelRank(l.kind) };
+    const item: FitItem = {
+      ...at(p),
+      w,
+      h,
+      card: l.kind === 'branch' || l.kind === 'bench',
+      rank: labelRank(l.kind),
+      eaves: l.eaves,
+    };
     if (l.from) {
       const from = at(l.from.getWorldPosition(new THREE.Vector3()));
       Object.assign(item, cardSide(item.u - from.u, from.v - item.v));
@@ -5056,7 +5247,7 @@ const ENGINE =
 const STAT =
   'glass flex items-baseline gap-2 px-3 py-2 rounded-ctl text-[12.5px] leading-[normal] font-medium text-dim';
 const STAT_N = 'font-sans text-[15px] leading-[normal] font-semibold tabular-nums tracking-normal';
-const ZOOM_BTN = `glass grid place-items-center size-9.5 rounded-full text-dim cursor-pointer ${TRANSITION} hover:text-ink`;
+const ZOOM_BTN = `glass grid place-items-center size-9.5 rounded-ctl text-dim cursor-pointer ${TRANSITION} hover:text-ink`;
 // (only the line itself takes the pointer, for its full text on hover: the rest of the box leaves the map draggable)
 const FEED_ITEM = 'flex gap-3 py-1 w-fit max-w-full whitespace-nowrap pointer-events-auto';
 /** "WEEK" or "week" as "Week". */
@@ -5148,6 +5339,8 @@ function drawHud(): void {
   }
   // the World button only in the voxel look (the panel closes when the look goes classic)
   const worldLook = d.settings?.look?.stationLook === 'world';
+  // (the feed's plain ground is the classic floor's colour: the other looks draw their own picture there)
+  S.feedGround.hidden = (d.settings?.look?.stationLook || 'classic') !== 'classic';
   const worldBtn = S.zoomEl.querySelector<HTMLButtonElement>('.st-world-btn');
   if (worldBtn) worldBtn.hidden = !worldLook;
   if (!worldLook && S.selected?.type === 'world') choose(null);
@@ -5487,7 +5680,7 @@ function drawHud(): void {
 // What to do first, when there is nothing on the map yet.
 const EMPTY =
   'glass pointer-events-auto w-84 max-w-[calc(100vw-32px)] p-5 rounded-box animate-[in-up_0.45s_var(--ease-soft)]';
-const EMPTY_TITLE = 'font-sans text-[16px] leading-[1.3] font-semibold mb-2';
+const EMPTY_TITLE = 'font-brand text-[17px] leading-[1.3] font-semibold mb-2';
 const EMPTY_P = 'text-dim text-[13.5px] leading-[1.55] mb-4';
 function drawEmpty(d: AppState): void {
   if (!S?.emptyEl) return;
@@ -5692,7 +5885,8 @@ function drawFeed(): void {
       h(
         'div',
         {
-          style: { opacity: String(1 - i * 0.08) },
+          // (older lines step back a little; a failure never does)
+          style: { opacity: f.kind === 'error' ? '1' : String(1 - i * 0.08) },
           // (a phone has room for the two newest)
           class: `${FEED_ITEM} ${f.kind === 'error' ? 'text-red' : 'text-ink'}${i > 1 ? ' max-sm:hidden' : ''}`,
           title: f.text,
