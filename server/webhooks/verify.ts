@@ -98,7 +98,8 @@ function gitlab(_raw: Buffer, headers: Headers, secret: string): Verdict {
   return {
     ok: true,
     event: header(headers, 'x-gitlab-event'),
-    senderId: header(headers, 'x-gitlab-event-uuid') || header(headers, 'x-gitlab-webhook-uuid'),
+    // (not X-Gitlab-Webhook-UUID: that one is the webhook's own, the same on every delivery)
+    senderId: header(headers, 'x-gitlab-event-uuid'),
   };
 }
 
@@ -279,16 +280,17 @@ export function readable(body: Buffer | string, contentType: string): string {
   return raw;
 }
 
+/** The action a body names. GitHub can send its JSON in a form's "payload" field. */
+function actionOf(body: Buffer): string | null {
+  const sent = json(body) ?? formFields(body);
+  const payload = sent.payload && typeof sent.payload === 'object' ? (sent.payload as Record<string, unknown>) : null;
+  return text(sent.action) || text(payload?.action);
+}
+
 /** An event matches by its name, or "name.action" when the body has an action (GitHub's issues.opened). */
 export function matchesEvent(events: readonly string[], event: string | null, body: Buffer | string): boolean {
   if (!event) return false;
-  let action: string | null = null;
-  try {
-    const j: unknown = JSON.parse(body.toString('utf8'));
-    if (j && typeof j === 'object' && 'action' in j && typeof j.action === 'string') action = j.action;
-  } catch {
-    /* no action */
-  }
+  const action = actionOf(typeof body === 'string' ? Buffer.from(body, 'utf8') : body);
   const names = [event, ...(action ? [`${event}.${action}`] : [])].map((n) => n.toLowerCase());
   return events.some((e) => names.includes(e.trim().toLowerCase()));
 }

@@ -35,7 +35,9 @@ import {
   deliveriesOf,
   findByToken,
   markInterruptedDeliveries,
+  rememberSeen,
   secretsOf,
+  seenBefore,
 } from '../../server/webhooks/store.ts';
 import { signFor } from '../../server/webhooks/verify.ts';
 import { packProject } from '../../server/backup.ts';
@@ -350,6 +352,29 @@ describe('a webhook', () => {
     expect((await send(tokenOf(made.address), { preset: 'none' }, null, '{}')).status).toBe(410);
   });
 
+  it("takes the sender's next try after a routine couldn't start, and starts one run for two copies at once", async () => {
+    const a = agent('Retried');
+    const r = saveRoutine({ name: 'Retries', text: '@Retried works.' });
+    const made = await hooks.createWebhook({ routineId: r.id, verify: { preset: 'github' } });
+    const post = () =>
+      send(tokenOf(made.address), { preset: 'github' }, made.secret, '{}', {
+        'x-github-event': 'push',
+        'x-github-delivery': 'same-id',
+      });
+    agents.remove(a.id);
+    expect((await post()).status).toBe(409);
+    agents.save(a);
+    const both = await Promise.all([post(), post()]);
+    expect(both.map((x) => x.status).sort()).toEqual([200, 202]);
+    expect(both.find((x) => x.status === 200)!.body).toMatchObject({ duplicate: true });
+    expect(routineRuns.list().filter((x) => x.source?.webhookId === made.webhook.id)).toHaveLength(1);
+    expect(
+      deliveriesOf(made.webhook.id)
+        .map((d) => d.status)
+        .sort(),
+    ).toEqual(['duplicate', 'failed', 'started']);
+  });
+
   it('can run again from what it kept, and forgets it on request', async () => {
     agent('Again');
     const r = saveRoutine({ name: 'Twice', text: '@Again works.' });
@@ -533,12 +558,15 @@ describe('a webhook', () => {
       status: 'started',
       reason: null,
       event: null,
-      senderId: null,
+      senderId: 'cut-1',
       bytes: 2,
       headers: {},
       routineRunId: null,
     });
+    rememberSeen(made.webhook.id, 'cut-1', Date.now());
     markInterruptedDeliveries();
+    // (the sender got no answer: its next try runs)
+    expect(seenBefore(made.webhook.id, 'cut-1', Date.now())).toBe(false);
     expect(deliveries.get('wd_cut')).toMatchObject({
       status: 'failed',
       reason: expect.stringMatching(/closed before/),

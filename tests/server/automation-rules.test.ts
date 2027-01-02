@@ -241,6 +241,10 @@ describe('checks', () => {
     expect(webhookField(body, 'webhook.body.issue.labels.0.name')).toBe('bug');
     expect(webhookField(body, 'webhook.body.issue.labels')).toBe('[{"name":"bug"}]');
     expect(webhookField(body, 'webhook.body.constructor.name')).toBeUndefined();
+    // a form with only a payload: its parts by either name
+    expect(webhookField({ payload: body }, 'webhook.body.issue.title')).toBe('Crash');
+    expect(webhookField({ payload: body }, 'webhook.body.payload.issue.title')).toBe('Crash');
+    expect(webhookField({ payload: body, other: 1 }, 'webhook.body.issue.title')).toBeUndefined();
   });
   it('count the board: open tasks unless columns are chosen, and its own only', () => {
     const c = { has: false, atLeast: 1, statuses: [], assignee: '', tag: '', from: 'this_automation' as const };

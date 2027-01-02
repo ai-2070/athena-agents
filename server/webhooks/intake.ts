@@ -11,6 +11,7 @@ import {
   deliveries,
   findByToken,
   forgetSeen,
+  forgetSender,
   pruneDeliveries,
   rememberSeen,
   secretsOf,
@@ -258,6 +259,7 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
   }
 
   lastMinute.push(now);
+  // (remembered before it starts, so a second copy that comes in meanwhile starts nothing)
   if (senderId) rememberSeen(h.id, senderId, now);
   save('started');
   try {
@@ -274,6 +276,8 @@ export async function receiveIn(webhookId: string, req: Incoming): Promise<Reply
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     save('failed', message);
+    // (nothing began: the sender's next try isn't a repeat)
+    if (senderId) forgetSender(h.id, senderId);
     log('error', `Webhook "${h.name}" couldn't start its routine: ${message}`);
     return { status: 409, body: { error: 'The routine could not start.' } };
   }

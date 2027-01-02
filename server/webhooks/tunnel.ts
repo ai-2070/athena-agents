@@ -289,7 +289,12 @@ async function start(share: Exclude<WebhookShare, 'off'>): Promise<void> {
   };
   proc.stdout?.on('data', onData);
   proc.stderr?.on('data', onData);
-  proc.on('error', (e) => gen === generation && stopped(`${NAME[tool]} could not start: ${e.message}`));
+  proc.on('error', (e) => {
+    if (gen !== generation) return;
+    // (one that never ran has no exit either: let go of it, so picking it again tries again)
+    if (!proc.pid) child = null;
+    stopped(`${NAME[tool]} could not start: ${e.message}`);
+  });
   proc.on('exit', (code) => {
     if (gen !== generation) return;
     child = null;

@@ -68,8 +68,14 @@ export function checksHold(c: AutomationChecks, values: TextValues): boolean {
     : c.clauses.some((x) => clauseHolds(x, values[x.field]));
 }
 
-/** One field out of what a webhook sent: 'webhook.body.issue.title'. Lists count from 0. */
+/** One field out of what a webhook sent: 'webhook.body.issue.title'. Lists count from 0. What came in a form's only
+ *  field, "payload" (GitHub's default), is read as if it were sent by itself. */
 export function webhookField(body: unknown, name: string): AutomationValue | undefined {
+  const found = fieldIn(body, name);
+  if (found !== undefined || !body || typeof body !== 'object' || Object.keys(body).join() !== 'payload') return found;
+  return fieldIn((body as { payload: unknown }).payload, name);
+}
+function fieldIn(body: unknown, name: string): AutomationValue | undefined {
   if (!isWebhookPath(name)) return undefined;
   let at: unknown = body;
   for (const key of name.split('.').slice(2)) {

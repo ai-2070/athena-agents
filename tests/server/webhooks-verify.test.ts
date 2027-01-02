@@ -1,7 +1,7 @@
 // Webhook checks: each sender's signature, with the providers' own published examples where they have them.
 import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { same, signFor, verify } from '../../server/webhooks/verify.ts';
+import { matchesEvent, same, signFor, verify } from '../../server/webhooks/verify.ts';
 import type { WebhookPreset, WebhookVerify } from '../../shared/types.ts';
 
 const buf = (s: string) => Buffer.from(s, 'utf8');
@@ -91,6 +91,28 @@ describe('every preset', () => {
       });
     });
   }
+
+  it("doesn't take GitLab's id of the webhook for the delivery's", () => {
+    const v = { preset: 'gitlab' as const };
+    const sent = (extra: Record<string, string>) =>
+      verify(v, 'k', buf('{}'), { ...signFor(v, 'k', '{}', NOW), 'x-gitlab-webhook-uuid': 'hook-1', ...extra }, NOW);
+    expect(sent({ 'x-gitlab-event-uuid': 'event-1' })).toMatchObject({ senderId: 'event-1' });
+    expect(sent({})).toMatchObject({ ok: true, senderId: null });
+  });
+
+  it('matches name.action in JSON and in a form, whose signature is over the form as it was sent', () => {
+    const json = '{"action":"opened","issue":{"number":1}}';
+    const form = `payload=${encodeURIComponent(json)}`;
+    for (const body of [json, form, buf(form)]) {
+      expect(matchesEvent(['issues.opened'], 'issues', body)).toBe(true);
+      expect(matchesEvent(['issues.closed'], 'issues', body)).toBe(false);
+      expect(matchesEvent(['issues'], 'issues', body)).toBe(true);
+    }
+    expect(matchesEvent(['issues.opened'], 'issues', 'payload=not json')).toBe(false);
+    const v = { preset: 'github' as const };
+    expect(verify(v, 'k', buf(form), signFor(v, 'k', form, NOW), NOW).ok).toBe(true);
+    expect(verify(v, 'k', buf(form), signFor(v, 'k', json, NOW), NOW).ok).toBe(false);
+  });
 
   it('reads the event and the delivery id each sender uses', () => {
     const stripe = { preset: 'stripe' as const };

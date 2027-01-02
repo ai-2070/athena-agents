@@ -156,6 +156,23 @@ describe('Cloudflare', () => {
     expect(tunnelStatus().message).toMatch(/cloudflared stopped: ERR failed to connect/);
   });
 
+  it('tries again when you pick it again after it could not start at all', async () => {
+    let tries = 0;
+    setTunnelIo({
+      run: async () => ok(''),
+      spawn: () => {
+        tries++;
+        return spawn(dataPath('no-such-program'), []);
+      },
+    });
+    for (const n of [1, 2]) {
+      await pick('cloudflare');
+      await waitFor(() => tunnelStatus().state === 'stopped');
+      expect(tunnelStatus().message).toMatch(/could not start/);
+      expect(tries).toBe(n);
+    }
+  });
+
   it("never takes the address of Cloudflare's API from an error as its own", async () => {
     fake.lines = [
       'ERR failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: i/o timeout',

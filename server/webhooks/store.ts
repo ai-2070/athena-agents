@@ -32,6 +32,14 @@ export function rememberSeen(webhookId: string, senderId: string, now: number): 
   seen.save({ id: webhookId, ids });
 }
 
+/** Lets one sender id start a run again: what it was remembered for never began. */
+export function forgetSender(webhookId: string, senderId: string): void {
+  const was = seen.get(webhookId);
+  if (!was || !Object.hasOwn(was.ids, senderId)) return;
+  delete was.ids[senderId];
+  seen.save(was);
+}
+
 export const forgetSeen = (webhookId: string): void => seen.remove(webhookId);
 
 /** What is kept for a webhook outside its project. */
@@ -128,6 +136,7 @@ export function markInterruptedDeliveries(): void {
           d.status = 'failed';
           d.reason = 'The dashboard closed before this ran.';
           deliveries.save(d);
+          if (d.senderId) forgetSender(d.webhookId, d.senderId);
         }
     });
 }
