@@ -108,6 +108,44 @@ describe('Slack (Socket Mode)', () => {
     await running;
   });
 
+  it('sends text as it is written, pinging nobody, and reads what people typed', async () => {
+    const slack = new SlackTransport('xoxb-1', 'xapp-1');
+    const sent = async (text: string) => {
+      await slack.send({ chatId: 'C1' }, text);
+      return new URLSearchParams(api.at(-1)!.body).get('text');
+    };
+    expect(await sent('<!channel> and <@U1>: Array<string> && a < b')).toBe(
+      '&lt;!channel&gt; and &lt;@U1&gt;: Array&lt;string&gt; &amp;&amp; a &lt; b',
+    );
+    // (a link stays one, and nothing hides in its words)
+    expect(await sent('See <https://a.test/?x=1&y=2|the docs>, <mailto:a@b.test>')).toBe(
+      'See <https://a.test/?x=1&amp;y=2|the docs>, <mailto:a@b.test>',
+    );
+    expect(await sent('<https://a.test|<!here>>')).toBe('&lt;https://a.test|&lt;!here&gt;&gt;');
+
+    const got: Incoming[] = [];
+    const stop = new AbortController();
+    const running = slack.run({ onMessage: (m) => got.push(m), onReady: () => {} }, stop.signal);
+    await tick();
+    say(socket(), {
+      envelope_id: 'e1',
+      type: 'events_api',
+      payload: {
+        event: {
+          type: 'app_mention',
+          user: 'U1',
+          channel: 'C1',
+          ts: '1.1',
+          text: '<@UBOT> if a &lt; b &amp;&amp; c, write &amp;lt;',
+        },
+      },
+    });
+    await tick();
+    expect(got[0].text).toBe('if a < b && c, write &lt;');
+    stop.abort();
+    await running;
+  });
+
   it('gives a setup error for a refused token, and fetches files only from Slack', async () => {
     stubFetch(() => ({ ok: false, error: 'invalid_auth' }));
     const slack = new SlackTransport('xoxb-1', 'xapp-1');
@@ -192,6 +230,37 @@ describe('Discord (Gateway)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("asks for a thread's channel again when it couldn't be looked up", async () => {
+    let down = true;
+    stubFetch((url) => {
+      if (url.endsWith('/gateway/bot')) return { url: 'wss://gateway.discord.test' };
+      if (down) return new Response('{"message":"oops"}', { status: 500 });
+      return { id: 'T1', type: 11, name: 'ideas', parent_id: 'C1' };
+    });
+    const discord = new DiscordTransport('TOKEN');
+    const got: Incoming[] = [];
+    const stop = new AbortController();
+    const running = discord.run({ onMessage: (m) => got.push(m), onReady: () => {} }, stop.signal);
+    await tick();
+    const create = async (id: string) => {
+      const d = { type: 0, id, channel_id: 'T1', guild_id: 'G1', author: { id: 'U1', username: 'ann' }, content: 'x' };
+      say(socket(), { op: 0, t: 'MESSAGE_CREATE', s: 1, d });
+      await tick();
+    };
+    await create('M1');
+    expect(got[0].chat.parentId).toBeUndefined();
+    down = false;
+    await create('M2');
+    await create('M3');
+    expect(got.slice(1).map((m) => m.chat)).toEqual(
+      ['M2', 'M3'].map(() => ({ chatId: 'T1', title: '#ideas', direct: false, parentId: 'C1' })),
+    );
+    // (asked once more, then known)
+    expect(api.filter((c) => c.url.endsWith('/channels/T1'))).toHaveLength(2);
+    stop.abort();
+    await running;
   });
 
   it('stops with what to change when Discord refuses the intents', async () => {

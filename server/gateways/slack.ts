@@ -8,6 +8,23 @@ const API = 'https://slack.com/api';
 
 type Json = Record<string, unknown>;
 
+// Slack's own markup is <…>: <!channel> and <@U123> ping people, <https://…|words> is a link. Anything else between
+// < and > would be read as markup too, and lost.
+const LINK = /(<(?:https?:\/\/|mailto:)[^\s<>|]+(?:\|[^<>\n]*)?>)/;
+/** A text as Slack takes it: shown as it is written and pinging nobody. Links in Slack's own form stay links. */
+const toSlack = (text: string): string =>
+  text
+    .split(LINK)
+    .map((part, i) =>
+      i % 2
+        ? part.replace(/&(?!(?:amp|lt|gt);)/g, '&amp;')
+        : part.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
+    )
+    .join('');
+/** What someone typed in Slack: it sends & < > as entities. */
+const fromSlack = (text: string): string =>
+  text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+
 export class SlackTransport implements Transport {
   // (Slack takes far more, but splits long text badly)
   readonly maxText = 3900;
@@ -116,9 +133,7 @@ export class SlackTransport implements Transport {
       sourceId: ts,
       chat: { chatId: channel, ...(thread ? { threadId: thread } : {}), title, direct },
       sender: { id: user, name: name || user, bot: !!e.bot_id },
-      text: str(e.text)
-        .replace(new RegExp(`<@${this.botUser}>`, 'g'), '')
-        .trim(),
+      text: fromSlack(str(e.text).replace(new RegExp(`<@${this.botUser}>`, 'g'), '')).trim(),
       addressed: true,
       files: (Array.isArray(e.files) ? e.files : []).filter(isObject).flatMap((f) =>
         str(f.url_private_download)
@@ -134,10 +149,12 @@ export class SlackTransport implements Transport {
     };
   }
 
-  // Names are nice to have: without users:read or channels:read the ids stand in.
+  // Names are nice to have: without users:read or channels:read the ids stand in. (A lookup that only failed this
+  // once is asked again next time.)
   private async lookup(key: string, find: () => Promise<string>): Promise<string> {
     if (this.names.has(key)) return this.names.get(key)!;
-    const found = await find().catch(() => '');
+    const found = await find().catch((e: unknown) => (e instanceof GatewaySetupError ? '' : null));
+    if (found === null) return '';
     this.names.set(key, found);
     return found;
   }
@@ -145,7 +162,7 @@ export class SlackTransport implements Transport {
   async send(chat: ChatRef, text: string): Promise<void> {
     await this.call('chat.postMessage', {
       channel: chat.chatId,
-      text,
+      text: toSlack(text),
       ...(chat.threadId ? { thread_ts: chat.threadId } : {}),
       unfurl_links: false,
     });

@@ -186,9 +186,12 @@ export class DiscordTransport implements Transport {
     const known = this.channels.get(id);
     if (known) return known;
     const found = await this.call('GET', `/channels/${id}`).catch(() => null);
-    const value = isObject(found)
-      ? { name: str(found.name), parentId: [10, 11, 12].includes(Number(found.type)) ? str(found.parent_id) : '' }
-      : { name: '', parentId: '' };
+    // (a lookup that failed is asked again next time: kept, its thread would never count as part of its channel)
+    if (!isObject(found)) return { name: '', parentId: '' };
+    const value = {
+      name: str(found.name),
+      parentId: [10, 11, 12].includes(Number(found.type)) ? str(found.parent_id) : '',
+    };
     this.channels.set(id, value);
     return value;
   }
