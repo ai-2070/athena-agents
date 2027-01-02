@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
+import type { Writable } from 'node:stream';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -180,6 +182,11 @@ export function readJSONStrict<T = unknown>(file: string, fallback: T): T {
   const found = loadJSON(file);
   if (found.state === 'unreadable') throw new UnreadableFile(path.resolve(file));
   return found.state === 'ok' ? (found.value as T) : fallback;
+}
+
+/** A file as the answer to a request. It is closed however that ends: a player drops a video's download at each jump. */
+export function streamFile(res: Writable, file: string, part: { start?: number; end?: number } = {}): void {
+  pipeline(fs.createReadStream(file, part), res, () => {});
 }
 
 const stampOf = (file: string): string | null => {

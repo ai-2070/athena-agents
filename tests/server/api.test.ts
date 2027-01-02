@@ -141,6 +141,33 @@ describe('API', () => {
     expect(st.dataDir.startsWith(tmp)).toBe(true);
   });
 
+  it('answers a broken address, and outlives broken live connections', async () => {
+    const host = `127.0.0.1:${port}`;
+    /** Sends this as it is and gives what comes back until the connection closes. */
+    const raw = (text: string) =>
+      new Promise<string>((resolve) => {
+        let got = '';
+        const s = net.connect(port, '127.0.0.1', () => s.write(text));
+        s.on('data', (d) => (got += String(d)));
+        s.on('error', () => {});
+        s.on('close', () => resolve(got));
+      });
+    expect(await raw(`GET // HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`)).toMatch(/^HTTP\/1\.1 400 /);
+    expect((await req('/%E0%A4%A')).status).toBe(400);
+    const upgrade = (address: string) =>
+      `GET ${address} HTTP/1.1\r\nHost: ${host}\r\nOrigin: http://${host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}\r\n\r\n`;
+    expect(await raw(upgrade('//'))).toBe('');
+    // a frame no browser sends (not masked), on a connection that is up: it is closed
+    await new Promise<void>((done) => {
+      const s = net.connect(port, '127.0.0.1', () => s.write(upgrade('/ws')));
+      s.once('data', () => s.write(Buffer.from([0x81, 0x01, 0x41])));
+      s.on('error', () => {});
+      s.on('close', () => done());
+    });
+    expect((await req('/api/state')).status).toBe(200);
+    expect(proc?.exitCode).toBeNull();
+  });
+
   it('refuses a change made for a project that is no longer open (finding 19)', async () => {
     const st = await (await req('/api/state')).json();
     const stale = await req('/api/agents', {

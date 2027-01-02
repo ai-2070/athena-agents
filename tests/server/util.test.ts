@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import http from 'node:http';
+import type net from 'node:net';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -11,11 +13,13 @@ import {
   renderTemplate,
   run,
   slugify,
+  streamFile,
   truncate,
   uid,
   unreadableFiles,
   writeJSON,
 } from '../../server/util.ts';
+import { until } from './wait.ts';
 
 describe('util', () => {
   it('uses the throwaway data folder from DASH_DATA', () => {
@@ -112,6 +116,33 @@ describe('util', () => {
     fs.writeFileSync(file, 'x');
     writeJSON(file, [1], { damaged: 'replace' });
     expect(readJSON(file, null)).toEqual([1]);
+  });
+
+  it('closes a file whose download is dropped, and sends one whole otherwise', async () => {
+    const file = dataPath('t', 'video.bin');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.alloc(8 * 1024 * 1024, 1));
+    const opened = vi.spyOn(fs, 'createReadStream');
+    const server = http.createServer((req, res) => streamFile(res, req.url === '/gone' ? `${file}.gone` : file));
+    await new Promise<void>((done) => void server.listen(0, '127.0.0.1', () => done()));
+    const url = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+    try {
+      await new Promise<void>((done) => {
+        const req = http.get(url, (res) => {
+          res.once('data', () => req.destroy());
+          res.once('close', () => done());
+          res.on('error', () => {});
+        });
+        req.on('error', () => {});
+      });
+      await until(() => opened.mock.results[0].value.closed === true);
+      expect((await (await fetch(url)).arrayBuffer()).byteLength).toBe(8 * 1024 * 1024);
+      await expect(fetch(`${url}/gone`).then((r) => r.text())).rejects.toThrow();
+    } finally {
+      opened.mockRestore();
+      server.closeAllConnections();
+      server.close();
+    }
   });
 
   it('renderTemplate fills {{placeholders}}', () => {

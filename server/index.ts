@@ -16,6 +16,7 @@ import {
   ensureDir,
   UnreadableFile,
   insideRoots,
+  streamFile,
   byteRange,
 } from './util.ts';
 import * as store from './store.ts';
@@ -318,9 +319,7 @@ function sendFileSafely(
       ? {}
       : { 'content-disposition': `attachment; filename="${path.basename(p).replace(/[^\w.\- ]/g, '_')}"` }),
   });
-  const stream = fs.createReadStream(p, part ? { start: part.start, end: part.end } : {});
-  stream.on('error', () => res.destroy());
-  stream.pipe(res);
+  streamFile(res, p, part ? { start: part.start, end: part.end } : {});
 }
 
 // A PDF shown by the browser's own viewer, which keeps a PDF's scripts away from the page. It can't
@@ -332,9 +331,7 @@ function sendPdf(res: http.ServerResponse, p: string) {
     'x-content-type-options': 'nosniff',
     'content-disposition': `inline; filename="${path.basename(p).replace(/[^\w.\- ]/g, '_')}"`,
   });
-  const stream = fs.createReadStream(p);
-  stream.on('error', () => res.destroy());
-  stream.pipe(res);
+  streamFile(res, p);
 }
 
 // ---------- MCP servers, and setting up Codex, Hermes, pi and OpenClaw: server/api/mcp.ts ----------
@@ -609,9 +606,7 @@ function serveStatic(url: URL, res: http.ServerResponse): boolean {
       'content-type': MIME[path.extname(file)] || 'text/javascript',
       'cache-control': 'max-age=86400',
     });
-    fs.createReadStream(file)
-      .on('error', () => res.destroy())
-      .pipe(res);
+    streamFile(res, file);
     return true;
   }
   if (rel === '/' || !path.extname(rel)) rel = '/index.html';
@@ -639,9 +634,7 @@ function serveStatic(url: URL, res: http.ServerResponse): boolean {
     return true;
   }
   res.writeHead(200, headers);
-  fs.createReadStream(file)
-    .on('error', () => res.destroy())
-    .pipe(res);
+  streamFile(res, file);
   return true;
 }
 
@@ -656,6 +649,15 @@ const ready = new Promise<void>((done) => {
   };
 });
 
+/** Where a request goes; null when it isn't an address ("//", say). */
+const addressOf = (req: http.IncomingMessage): URL | null => {
+  try {
+    return new URL(req.url!, `http://${req.headers.host}`);
+  } catch {
+    return null;
+  }
+};
+
 const server = http.createServer(async (req, res) => {
   // Only answer requests addressed to this machine (stops DNS-rebinding tricks).
   if (!ALLOWED_HOSTS.has(String(req.headers.host || '').toLowerCase())) {
@@ -663,7 +665,11 @@ const server = http.createServer(async (req, res) => {
     return res.end('Wrong host');
   }
   if (!started) await ready;
-  const url = new URL(req.url!, `http://${req.headers.host}`);
+  const url = addressOf(req);
+  if (!url) {
+    res.writeHead(400);
+    return res.end('Bad address');
+  }
   // Browsers label requests from other websites (an <img> or link pointing here). Only the X callback may arrive that way.
   const site = req.headers['sec-fetch-site'];
   if (
@@ -751,7 +757,9 @@ const server = http.createServer(async (req, res) => {
     res.end('Not found');
   } catch (e) {
     const err = e as { status?: number; message?: string };
-    const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+    // (URIError: a % in the address that isn't followed by a letter's code)
+    const known = e instanceof URIError ? 400 : err.status;
+    const status = known && known >= 400 && known < 600 ? known : 500;
     if (status === 500) console.error(e);
     if (!res.headersSent) {
       res.writeHead(status, { 'content-type': 'application/json' });
@@ -773,9 +781,17 @@ server.on('upgrade', async (req, socket, head) => {
     socket.destroy();
     return;
   }
+  const url = addressOf(req);
+  if (!url) {
+    socket.destroy();
+    return;
+  }
+  // (one that goes while it waits is no error of the server's)
+  socket.on('error', () => socket.destroy());
   if (!started) await ready;
-  const url = new URL(req.url!, `http://${req.headers.host}`);
   wss.handleUpgrade(req, socket, head, (ws) => {
+    // (a frame that isn't one: ws closes the connection, and without this the error would end the server)
+    ws.on('error', () => {});
     if (url.pathname === '/ws/term') return terms.attachTerminal(url.searchParams.get('id'), ws);
     if (url.pathname !== '/ws') return ws.close();
     eventClients.add(ws);
