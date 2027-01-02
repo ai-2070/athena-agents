@@ -104,6 +104,14 @@ export function withoutLoginOverrides(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   return out;
 }
 
+/** The same for util's run(), which adds its env to this process's: the variables to take away. */
+export const loginOverridesUnset = (): Record<string, undefined> =>
+  Object.fromEntries(
+    Object.keys(process.env)
+      .filter((k) => LOGIN_OVERRIDES.includes(k.toUpperCase()))
+      .map((k) => [k, undefined]),
+  );
+
 let versionCache: string | null = null;
 // The CLI's own answer, checked at most once a minute. On macOS the login lives in the Keychain,
 // so ~/.claude/.credentials.json alone would say "not signed in" there.
@@ -117,12 +125,7 @@ export function status(): EngineStatus['claude-code'] {
   if (exe && Date.now() - authCache.at > 60_000) {
     authCache.at = Date.now();
     // asked without an API key in the environment, which `auth status` would count as signed in
-    const unset = Object.fromEntries(
-      Object.keys(process.env)
-        .filter((k) => LOGIN_OVERRIDES.includes(k.toUpperCase()))
-        .map((k) => [k, undefined]),
-    );
-    runCmd('claude', ['auth', 'status', '--json'], { timeout: 20000, env: unset }).then((r) => {
+    runCmd('claude', ['auth', 'status', '--json'], { timeout: 20000, env: loginOverridesUnset() }).then((r) => {
       const was = authCache.value;
       authCache.value = parseAuthStatus(r.stdout);
       // open pages ask again, so the selector picks Claude Code up without a reload

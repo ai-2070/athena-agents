@@ -557,6 +557,22 @@ describe('what the Brain sees of a server', () => {
     expect(snap).not.toContain('\uFFFD');
     fs.rmSync(big);
   });
+
+  it('reads the notes, but none that is a link to somewhere else', async () => {
+    const root = ensureBrain(activeProject());
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-'));
+    fs.writeFileSync(path.join(outside, 'private.md'), 'PRIVATE-WORDS');
+    fs.mkdirSync(path.join(root, 'notes'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'notes', 'plan.md'), 'PLAN-WORDS');
+    const before = await snapshot({ fileBudget: 9000 });
+    expect(before).toContain('PLAN-WORDS');
+    fs.rmSync(path.join(root, 'notes'), { recursive: true });
+    // (a folder link works without special rights on Windows)
+    fs.symlinkSync(outside, path.join(root, 'notes'), 'junction');
+    expect(await snapshot({ fileBudget: 9000 })).not.toContain('PRIVATE-WORDS');
+    fs.unlinkSync(path.join(root, 'notes'));
+    fs.rmSync(outside, { recursive: true });
+  });
 });
 
 describe('the Brain and several accounts of one service', () => {

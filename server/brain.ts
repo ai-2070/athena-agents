@@ -12,6 +12,7 @@ import { apiModelInfo, apiRequestOptions, resolveApiProvider } from './apiprovid
 import { apiErrorMessage } from './apiresponse.ts';
 import { ask as askOpencode, status as opencodeStatus } from './engines/opencode.ts';
 import { BRAIN_HERMES_TOOLSETS } from './engines/hermes.ts';
+import { loginOverridesUnset } from './engines/claude.ts';
 import type { FetchError } from './util.ts';
 import type {
   Agent,
@@ -475,7 +476,8 @@ export async function think(
       '--system-prompt-file',
       promptFile,
     ],
-    { input: user, timeout, cwd, onLine },
+    // (on your Claude login, like its turns: a key left in the environment would win over it)
+    { input: user, timeout, cwd, onLine, env: loginOverridesUnset() },
   );
   fs.rm(promptFile, { force: true }, () => {});
   let out: ClaudeResult;

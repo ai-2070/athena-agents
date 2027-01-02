@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOME, run, which, dataPath, readJSON, writeJSON } from './util.ts';
+import { loginOverridesUnset } from './engines/claude.ts';
 import { readVeniceAccount } from './venice.ts';
 import type { ClaudeUsage, Connector, UsageWindow } from '../shared/types.ts';
 
@@ -86,7 +87,8 @@ export async function claudeConnectors(): Promise<Connector[]> {
   if (connCache.running) return connCache.running;
   connCache.running = (async () => {
     if (!which('claude')) return [];
-    const r = await run('claude', ['mcp', 'list'], { timeout: 90_000 });
+    // (your Claude account's: with a key in the environment they aren't listed)
+    const r = await run('claude', ['mcp', 'list'], { timeout: 90_000, env: loginOverridesUnset() });
     const out: Connector[] = [];
     for (const line of r.stdout.split(/\r?\n/)) {
       const m = /^(.+?):\s+(.*?)\s+-\s+(.+)$/.exec(line.trim());

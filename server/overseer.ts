@@ -74,7 +74,19 @@ import type { ToolContext, ToolResult } from './tools.ts';
 import type { BrainVerdict } from './approvals.ts';
 import { think, brainModel, parseJSON } from './brain.ts';
 import type { ThinkPart } from './brain.ts';
-import { readJSON, writeJSON, run, dataPath, exists, insideRoots, listFiles, uid, looksSecret } from './util.ts';
+import {
+  readJSON,
+  writeJSON,
+  run,
+  dataPath,
+  exists,
+  insideRoots,
+  isPlainFile,
+  listFiles,
+  noLinksBelow,
+  uid,
+  looksSecret,
+} from './util.ts';
 import {
   deleteThread,
   filePast,
@@ -466,8 +478,12 @@ function keyFiles(root: string, budget: number): string {
   }
   const notesDir = path.join(root, 'notes');
   try {
-    for (const n of fs.readdirSync(notesDir))
-      if (/\.md$/i.test(n)) list.push({ name: path.join('notes', n), isFile: () => true });
+    // (a note, or the notes folder, that is a link could show a file from anywhere on this computer)
+    for (const n of fs.readdirSync(notesDir)) {
+      const note = path.join(notesDir, n);
+      if (/\.md$/i.test(n) && isPlainFile(note) && noLinksBelow(root, note))
+        list.push({ name: path.join('notes', n), isFile: () => true });
+    }
   } catch {
     /* no notes */
   }
@@ -3744,7 +3760,8 @@ export async function reviewApproval(item: Approval): Promise<BrainVerdict> {
   const j = parseJSON<{ approve?: unknown; reason?: unknown }>(
     await think(tools ? TOOLS_REVIEW_SYSTEM : REVIEW_SYSTEM, tools ? user + has : user, {
       timeout: 60000,
-      maxTokens: 300,
+      // (a short answer, but a model that thinks first needs room for that too)
+      maxTokens: 3000,
     }),
   );
   return { approve: j.approve === true, reason: cut(j.reason, 160) };
