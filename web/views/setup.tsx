@@ -15,6 +15,7 @@ import { LookTab } from './look.tsx';
 import { AboutTab } from './about.tsx';
 import { Tabs } from '../ui/controls.tsx';
 import { Icon, reactPage } from '../ui/react.tsx';
+import { replaceAddress } from '../unsaved.ts';
 import type { ComponentType } from 'react';
 
 type TabId = 'general' | 'connections' | 'gateways' | 'mcp' | 'programs' | 'webhooks' | 'look' | 'about';
@@ -410,7 +411,7 @@ function SettingsPage() {
   const go = (t: TabId, { sub, find }: { sub?: string; find?: string } = {}) => {
     lastTab = t;
     // the tab reads ?sub= when it draws (Connections: Accounts or Outbox)
-    history.replaceState(history.state, '', `#/settings?tab=${t}${sub ? `&sub=${sub}` : ''}`);
+    replaceAddress(`#/settings?tab=${t}${sub ? `&sub=${sub}` : ''}`);
     if (t === tab) {
       // (a hit in a part of the open tab, which may show another part now: drawn again on it, then found)
       if (sub) {

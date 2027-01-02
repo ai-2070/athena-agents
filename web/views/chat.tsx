@@ -24,6 +24,7 @@ import { attachTray } from '../attach.tsx';
 import { Avatar, Icon, reactPage, useAppState } from '../ui/react.tsx';
 import { Button, ButtonLink, IconButton } from '../ui/button.tsx';
 import { Gone } from '../ui/gone.tsx';
+import { replacePage } from '../unsaved.ts';
 import type { PageContext } from '../ui/react.tsx';
 import type { AgentDetail } from './agents.tsx';
 import type { ChatViewApi } from '../chat/ChatView.tsx';
@@ -76,12 +77,12 @@ function ChatPage({ agentId, chatId, view }: { agentId: string; chatId?: string;
       if (!chatId) {
         // no chat in the address: the latest one, or a new one
         const target = chats[0] || (await rpc.agents.chats.create({ id: agentId }));
-        if (live) location.replace(`#/agents/${agentId}/${target.id}`);
+        if (live) replacePage(`#/agents/${agentId}/${target.id}`);
         return;
       }
       const chat = await rpc.agents.chats.get({ id: agentId, chatId }).catch(() => null);
       if (!live) return;
-      if (!chat) return void location.replace(`#/agents/${agentId}`);
+      if (!chat) return void replacePage(`#/agents/${agentId}`);
       setLoaded({ kind: 'ready', agent, chat, chats });
     })().catch((error: unknown) => live && setLoaded({ kind: 'gone', error }));
     return () => void (live = false);

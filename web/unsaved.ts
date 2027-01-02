@@ -34,6 +34,16 @@ export function useUnsaved(dirty: () => boolean): () => void {
 // ---------- going to another page ----------
 const hashOf = (url: string): string => (url.includes('#') ? url.slice(url.indexOf('#')) : '');
 
+/** The address becomes this one, in the same place of the browser's history (which keeps its number: see watchPages).
+ *  The page on screen stays. */
+export const replaceAddress = (hash: string): void => history.replaceState(history.state, '', hash);
+/** Goes to another page in place of this one: Back leads past it. */
+export function replacePage(hash: string): void {
+  const oldURL = location.href;
+  replaceAddress(hash);
+  window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: location.href }));
+}
+
 /** Calls route() for every new address (#/…), after asking when the page has unsaved edits. Staying goes back to the
  *  page's own place in the browser's history, so Back and Forward still lead where they did: each place is numbered,
  *  since nothing else tells a new link from Back. Returns how to stop. */

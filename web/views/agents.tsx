@@ -31,7 +31,7 @@ import { SelectControl } from '../ui/select.tsx';
 import type { SelectOption } from '../ui/select.tsx';
 import { Gone } from '../ui/gone.tsx';
 import { changedFields, rebase } from '../draft.ts';
-import { useUnsaved } from '../unsaved.ts';
+import { replaceAddress, useUnsaved } from '../unsaved.ts';
 import { themeColor } from '../theme.ts';
 import type { ModelListing } from '../models.tsx';
 import { defaultModelForEngine } from '../../shared/modeldefaults.ts';
@@ -258,7 +258,7 @@ function AgentsList() {
   const setPick = (p: ChartPick | null) => {
     setPickState((lastPick = p));
     // (the link's ?uses= goes with it, so a reload shows what you picked)
-    if (location.hash.includes('?')) history.replaceState(history.state, '', '#/agents');
+    if (location.hash.includes('?')) replaceAddress('#/agents');
   };
   if (!d) return null;
   const q = filter.toLowerCase();

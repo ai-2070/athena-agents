@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRoot } from '../../web/ui/root.tsx';
-import { useUnsaved, watchPages } from '../../web/unsaved.ts';
+import { replaceAddress, replacePage, useUnsaved, watchPages } from '../../web/unsaved.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 40)));
@@ -87,6 +87,30 @@ it('Back asks too, and after staying it still leads where it did', async () => {
   await back();
   expect(location.hash).toBe('#/station');
   expect(shown.slice(2)).toEqual(['#/agents', '#/station']);
+});
+
+it('a page that took the place of another keeps its number, so staying comes back to the right one', async () => {
+  await link('#/agents');
+  await link('#/agents/a1/edit');
+  // (the chat page goes on to the agent's latest chat)
+  await link('#/agents/a1');
+  await go(() => replacePage('#/agents/a1/c1'));
+  expect(shown.at(-1)).toBe('#/agents/a1/c1');
+  await back();
+  expect(location.hash).toBe('#/agents/a1/edit');
+  dirty = true;
+  await go(() => history.forward());
+  expect(asked).toBe(1);
+  await say(false);
+  expect(location.hash).toBe('#/agents/a1/edit');
+  dirty = false;
+  await go(() => history.forward());
+  expect(location.hash).toBe('#/agents/a1/c1');
+  // (an address tidied on the page that stays: nothing is drawn, and it keeps its number too)
+  const drawn = shown.length;
+  await go(() => replaceAddress('#/agents/a1/c1?x'));
+  expect(shown).toHaveLength(drawn);
+  expect((history.state as { place: number }).place).toBe(3);
 });
 
 it('asks once, however often you move while it asks', async () => {
