@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'react-dom';
 import type { ReactNode } from 'react';
 import { connectEvents } from '../../web/core.ts';
-import { MemoriesPanel, VectorMemorySection } from '../../web/memories.tsx';
+import { MemoriesPanel, VectorMemorySection, openMemories } from '../../web/memories.tsx';
 import { createAppRoot } from '../../web/ui/root.tsx';
 import type { MemoryListing, MemoryRecord, VectorMemoryStatus } from '../../shared/types.ts';
 
@@ -137,6 +137,22 @@ describe('the Memories list', () => {
     expect(first).toMatch(/From a chat/);
     expect(first).toMatch(/used 3 times/);
     expect(el.querySelector('.memories-count')?.textContent).toMatch(/2 memories/);
+  });
+
+  it('Esc while editing one leaves the edit, not the window it is in', async () => {
+    openMemories('a1', 'Writer');
+    await tick();
+    await tick();
+    const win = document.querySelector<HTMLElement>('.modal')!;
+    flushSync(() => button(win, 'Edit').click());
+    await tick();
+    const box = win.querySelector<HTMLTextAreaElement>('textarea[aria-label="The memory"]')!;
+    flushSync(
+      () => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+    );
+    await new Promise((r) => setTimeout(r, 600));
+    expect(document.querySelector('.modal .memory-item')).not.toBeNull();
+    expect(win.querySelector('textarea[aria-label="The memory"]')).toBeNull();
   });
 
   it('searches, adds and forgets, and follows changes made elsewhere', async () => {

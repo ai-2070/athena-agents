@@ -14,6 +14,7 @@ import { openModal } from './ui/overlays.tsx';
 import { SelectControl } from './ui/select.tsx';
 import { domButton } from './ui/dom.ts';
 import { icon } from './icons.ts';
+import { composing } from './keys.ts';
 import { MEMORY_CATEGORIES, MEMORY_TEXT_MAX } from '../shared/memories.ts';
 import type {
   MemoryCategory,
@@ -137,7 +138,7 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
                 e.preventDefault();
                 void add();
               }
@@ -185,10 +186,15 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
                         e.preventDefault();
                         void saveEdit(r);
-                      } else if (e.key === 'Escape') setEditing(null);
+                      } else if (e.key === 'Escape' && !composing(e)) {
+                        // (only the edit: the window it is in stays open)
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setEditing(null);
+                      }
                     }}
                   />
                 ) : (

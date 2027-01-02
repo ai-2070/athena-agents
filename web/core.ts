@@ -12,6 +12,7 @@ import { mathExtension, takeMath } from './math.ts';
 import { zoomView } from './zoomview.ts';
 import { slideSegment } from './segmotion.ts';
 import { agentFace } from './agentface.ts';
+import { composing } from './keys.ts';
 
 // ---------- API ----------
 // Requests live in web/client/; pages keep importing them from here.
@@ -455,7 +456,9 @@ export function promptBox(
     });
     setTimeout(() => input.focus(), 30);
     if (!multiline)
-      (input as HTMLInputElement).addEventListener('keydown', (e) => e.key === 'Enter' && done(input.value));
+      (input as HTMLInputElement).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !composing(e)) done(input.value);
+      });
   });
 }
 

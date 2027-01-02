@@ -14,6 +14,7 @@ import { DomNode, Icon } from './ui/react.tsx';
 import { Button } from './ui/button.tsx';
 import { Dot } from './ui/marks.tsx';
 import type { BrainAnswer, BrainDelegate, BrainDone, BrainStep } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 type Said = { id: string; ts: number; role: 'user'; text: string; attachments?: string[] };
 type Answer = {
@@ -217,7 +218,7 @@ export function BrainPane({
           }
           onInput={refill}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
               e.preventDefault();
               void ask();
             }

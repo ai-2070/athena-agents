@@ -7,6 +7,7 @@ import { openMentionPopup } from './routinementionmenu.tsx';
 import type { MentionPopup } from './routinementionmenu.tsx';
 import { mentionQuery } from '../shared/routines.ts';
 import type { RoutineMention, RoutineMentionKind } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 /** Something a routine can mention, as the menu shows it. */
 export interface Candidate extends RoutineMention {
@@ -58,7 +59,7 @@ export function attachMentions(ta: HTMLTextAreaElement, candidates: () => Candid
   };
   const blur = () => setTimeout(() => menu?.ta === ta && document.activeElement !== ta && closeMenu(), 150);
   const keydown = (e: KeyboardEvent) => {
-    if (!menu || menu.ta !== ta) return;
+    if (!menu || menu.ta !== ta || composing(e)) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const n = menu.items.length;

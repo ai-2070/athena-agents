@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from './core.ts';
 import { Icon } from './ui/react.tsx';
 import type { QueuedMessage } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 // (a drag inside the list: its own type, so the message box and the file drop zones ignore it)
 const DRAG_TYPE = 'application/x-queued-message';
@@ -250,7 +251,7 @@ function QueuedEditor({
         e.stopPropagation();
         const t = e.currentTarget;
         const caret = t.selectionStart === t.selectionEnd ? t.selectionStart : -1;
-        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+        if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
           e.preventDefault();
           finish(true, 'leave');
         } else if (e.key === 'Escape') {

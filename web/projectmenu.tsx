@@ -9,6 +9,7 @@ import { projectMark } from './projectlogo.ts';
 import { moveId } from './projectnav.ts';
 import { Dropdown, DropdownItem, DropdownSeparator } from './ui/dropdown.tsx';
 import { Icon } from './ui/react.tsx';
+import { composing } from './keys.ts';
 
 const ROW =
   'group relative flex items-center [&.dragging]:opacity-40 [&.drop-above]:before:absolute [&.drop-above]:before:-top-px [&.drop-above]:before:right-2.5 [&.drop-above]:before:left-2.5 [&.drop-above]:before:h-0.5 [&.drop-above]:before:rounded-[1px] [&.drop-above]:before:bg-accent [&.drop-below]:after:absolute [&.drop-below]:after:right-2.5 [&.drop-below]:after:-bottom-px [&.drop-below]:after:left-2.5 [&.drop-below]:after:h-0.5 [&.drop-below]:after:rounded-[1px] [&.drop-below]:after:bg-accent';
@@ -195,7 +196,7 @@ function ProjectMenu({
                         onBlur={() => finishRename(p, true)}
                         onKeyDown={(e) => {
                           e.stopPropagation();
-                          if (e.key === 'Enter' || e.key === 'Escape') {
+                          if ((e.key === 'Enter' || e.key === 'Escape') && !composing(e)) {
                             e.preventDefault();
                             finishRename(p, e.key === 'Enter');
                             focusItem(p.id);

@@ -39,6 +39,7 @@ import type {
   FavoriteModel,
   ModelListing,
 } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 /** What modelInfo() needs: an agent, or the Brain dressed up as one (brainAsAgent). */
 export interface ModelTarget {
@@ -1267,7 +1268,7 @@ function ModelPicker({ anchor, cur, apply, title, local, engines, providers, ope
     if (!el) return;
     const key = (e: KeyboardEvent) => {
       const v = el.value.trim();
-      if (e.key !== 'Enter' || !v) return;
+      if (e.key !== 'Enter' || composing(e) || !v) return;
       e.preventDefault();
       const choice = typedRef.current(v);
       if (choice) return pickRef.current(choice);

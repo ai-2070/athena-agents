@@ -13,6 +13,7 @@ import { DomNode, Icon } from './ui/react.tsx';
 import { openModal } from './ui/overlays.tsx';
 import { SkillMark } from './skillmark.tsx';
 import type { ClaudeSkill, Skill, SkillInstallResult } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 interface Fields {
   name: string;
@@ -272,6 +273,7 @@ function GitHubDialog({ reload, close }: { reload: () => unknown; close: () => v
   const [installing, setInstalling] = useState(false);
   const [result, setResult] = useState<SkillInstallResult | null>(null);
   const go = async () => {
+    if (installing) return;
     const input = url.current;
     if (!input || !input.value.trim()) return input?.focus();
     setInstalling(true);
@@ -292,7 +294,7 @@ function GitHubDialog({ reload, close }: { reload: () => unknown; close: () => v
             <input
               ref={url}
               placeholder="https://github.com/owner/repo/tree/main/skills/my-skill"
-              onKeyDown={(e) => e.key === 'Enter' && void go()}
+              onKeyDown={(e) => e.key === 'Enter' && !composing(e) && void go()}
             />
           </Field>
           <p className="hint">

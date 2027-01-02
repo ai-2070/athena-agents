@@ -51,6 +51,7 @@ import type {
   QueuedMessage,
   Agent,
 } from '../../shared/types.ts';
+import { composing } from '../keys.ts';
 
 export { isRichCode };
 
@@ -730,7 +731,7 @@ export function ChatView(p: ChatViewProps) {
     if (!o.args && !o.harness) submit();
   };
   const onSlashKey = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!slash || e.nativeEvent.isComposing) return false;
+    if (!slash || composing(e)) return false;
     const n = slash.options.length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
       setSlash({ ...slash, active: (slash.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n });
@@ -781,7 +782,7 @@ export function ChatView(p: ChatViewProps) {
   };
   // arrows move through the menu, Enter or Tab picks, Escape closes it. true: the key was used.
   const onMentionKey = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!mention || e.nativeEvent.isComposing) return false;
+    if (!mention || composing(e)) return false;
     const n = mention.options.length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
       setMention({ ...mention, active: (mention.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n });
@@ -931,7 +932,7 @@ export function ChatView(p: ChatViewProps) {
             e.preventDefault();
             return setEditing(queued[queued.length - 1].id);
           }
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
             e.preventDefault();
             submit();
           }

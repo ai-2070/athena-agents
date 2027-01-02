@@ -10,6 +10,7 @@ import { Button, IconButton } from '../ui/button.tsx';
 import type { ChatForkInfo } from '../../shared/types.ts';
 import type { Variant } from './parts.tsx';
 import type { MessageBar } from './versions.ts';
+import { composing } from '../keys.ts';
 
 export interface MessageBarActions {
   onEdit: (seq: number) => void;
@@ -177,7 +178,7 @@ export function EditMessage({
             // (and not the chat window)
             e.stopPropagation();
             onCancel();
-          } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          } else if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
             e.preventDefault();
             if (!empty) onSend(value);
           }

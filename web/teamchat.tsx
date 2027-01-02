@@ -54,6 +54,7 @@ import type {
   TeamRef,
   TeamState,
 } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 // A working agent's turn (and the work behind a reply): the AI SDK pieces load when first needed.
 const TurnView = lazy(() => import('./chat/TurnView.tsx').then((m) => ({ default: m.TurnView })));
@@ -180,6 +181,10 @@ export function senderName(m: TeamMessage, agentName: (id: string) => string | u
         ? 'System'
         : agentName(m.from) || '';
 }
+
+/** The @name or #team being typed at the caret: in any language, with the spaces it may have. What it can't be (the
+ *  sentence went on) matches no name, so nothing is offered then. */
+const TAG_TYPED = /(^|\s)([@#])((?:(?!\s\s)[^@#\n]){0,40})$/;
 
 /** What highlights @Names and #Teams in a message (group 1: an @name, group 2: a #team). */
 export function mentionPattern(names: string[], teams: string[]): RegExp {
@@ -1042,7 +1047,7 @@ function TeamChat({
   const pick = (o: MentionOption) => {
     const ta = input.current!;
     const pos = ta.selectionStart;
-    const m = /(^|\s)([@#])([\w .-]{0,30})$/.exec(ta.value.slice(0, pos));
+    const m = TAG_TYPED.exec(ta.value.slice(0, pos));
     if (!m) return;
     const start = pos - m[3].length - 1;
     const tag = `${o.t ? '#' : '@'}${o.label}`;
@@ -1085,7 +1090,7 @@ function TeamChat({
     const offPastes = pastes.attach(ta);
     const find = (index = 0): { start: number; opts: MentionOption[]; index: number } | null => {
       const pos = ta.selectionStart;
-      const m = /(^|\s)([@#])([\w .-]{0,30})$/.exec(ta.value.slice(0, pos));
+      const m = TAG_TYPED.exec(ta.value.slice(0, pos));
       if (!m) return null;
       const q = m[3].toLowerCase();
       // # is another team, @ someone here
@@ -1103,6 +1108,7 @@ function TeamChat({
     };
     const onKey = (e: KeyboardEvent) => {
       if (menu.key(e)) return void e.stopPropagation();
+      if (composing(e)) return void e.stopPropagation();
       const s = suggestRef.current && find(suggestRef.current.index);
       if (s && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault();
@@ -1122,7 +1128,7 @@ function TeamChat({
         e.stopPropagation();
         return setEditing(held[held.length - 1].id);
       }
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
         e.preventDefault();
         void sendRef.current();
       }

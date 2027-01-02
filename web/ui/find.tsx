@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Icon } from './react.tsx';
 import { IconButton } from './button.tsx';
+import { composing } from '../keys.ts';
 
 /** What a list that draws only the items near the screen lets the search know. Its drawn items are
  *  elements with data-index = the item's number. */
@@ -290,7 +291,7 @@ function FindBar({
             e.preventDefault();
             e.stopPropagation();
             onClose();
-          } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          } else if (e.key === 'Enter' && !composing(e)) {
             e.preventDefault();
             step(e.shiftKey ? -1 : 1);
           }

@@ -135,6 +135,27 @@ describe('team chat box', () => {
     expect(document.activeElement).toBe(el.querySelector('[contenteditable="true"]'));
   });
 
+  it('offers a name in any language while it is typed', async () => {
+    state.data!.agents[1].name = 'Écrivain Ежи';
+    const el = document.createElement('div');
+    document.body.append(el);
+    open = renderTeamChat(el, 't1');
+    await settle();
+    const box = el.querySelector('textarea')!;
+    const write = (text: string) =>
+      act(async () => {
+        box.value = text;
+        box.setSelectionRange(text.length, text.length);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await write('Ask @Écrivain Е');
+    await act(async () =>
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+    );
+    expect(box.value).toBe('Ask @Écrivain Ежи ');
+    state.data!.agents[1].name = 'Maker';
+  });
+
   it('changes the team lead model from the composer', async () => {
     const lead = state.data!.agents[0];
     lead.engine = 'claude-code';

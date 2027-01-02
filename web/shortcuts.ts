@@ -1,5 +1,6 @@
 // Opening the Brain chat from the keyboard: Ctrl+K (⌘K on a Mac) anywhere, and Space on the Station
 // (the main screen) when you are not typing or on a button.
+import { composing } from './keys.ts';
 
 /** A Mac (or iPad): shortcuts read ⌘ there. */
 export function isMac(): boolean {
@@ -32,7 +33,7 @@ export function brainShortcut(
     e.altKey ||
     e.shiftKey ||
     e.repeat ||
-    e.isComposing ||
+    composing(e) ||
     e.defaultPrevented
   )
     return null;
@@ -79,7 +80,7 @@ const ARRANGE: Record<string, ChatWindowAction> = {
  * ↓ puts all the windows back into one. Holding a key down doesn't repeat it.
  */
 export function chatWindowShortcut(e: KeyboardEvent, mac = isMac()): ChatWindowAction | null {
-  if (!ARRANGE[e.key] || e.shiftKey || e.repeat || e.isComposing) return null;
+  if (!ARRANGE[e.key] || e.shiftKey || e.repeat || composing(e)) return null;
   if (e.ctrlKey && e.altKey) return e.metaKey ? null : ARRANGE[e.key];
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (!mod || e.altKey) return null;

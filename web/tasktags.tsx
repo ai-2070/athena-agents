@@ -15,6 +15,7 @@ import { PILL, ROW } from './taskboard.tsx';
 import { splitTag, tagKey, tagLabel } from '../shared/boardtags.ts';
 import type { TagMatch } from '../shared/boardtags.ts';
 import type { BoardTag, BoardTagUse } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 const EmojiPicker = lazy(() => import('./ui/emojipicker.tsx').then((m) => ({ default: m.EmojiPicker })));
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -125,7 +126,7 @@ function TagSearch({
       maxLength={80}
       onChange={(e) => onQuery(e.currentTarget.value)}
       onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') (e.preventDefault(), onEnter());
+        if (e.key === 'Enter' && !composing(e)) (e.preventDefault(), onEnter());
       }}
       className="w-full rounded-ctl border border-line-2 bg-bg px-3 py-2 text-[13px] text-ink placeholder:text-faint"
     />
@@ -503,7 +504,7 @@ export function TagManager({ projectId }: { projectId: string }) {
                 defaultValue={t.name}
                 maxLength={80}
                 className="min-w-0 flex-1 border-transparent! bg-transparent! shadow-none! hover:border-line-2! focus:border-line-2!"
-                onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
+                onKeyDown={(e) => e.key === 'Enter' && !composing(e) && (e.preventDefault(), e.currentTarget.blur())}
                 onBlur={(e) => {
                   const input = e.currentTarget;
                   const next = input.value.trim();

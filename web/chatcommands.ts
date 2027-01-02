@@ -5,6 +5,7 @@ import { icon } from './icons.ts';
 import { goalText, loopPace, slashSuggestions } from '../shared/commands.ts';
 import type { ChatKind, SlashOption } from '../shared/commands.ts';
 import type { BrainBrief, LoopInfo } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 export interface SlashMenu {
   /** The menu (put it next to the box, in a positioned parent). */
@@ -65,7 +66,7 @@ export function slashMenu(input: HTMLTextAreaElement, kind: ChatKind, { run }: {
     update,
     open: () => options.length > 0,
     key(e) {
-      if (!options.length || e.isComposing) return false;
+      if (!options.length || composing(e)) return false;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
         active = (active + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length;
       else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab')

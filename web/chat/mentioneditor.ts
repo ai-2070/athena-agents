@@ -1,5 +1,6 @@
 // An editable rich view of the textarea. The textarea remains the plain-text source for chat helpers.
 import { icon } from '../icons.ts';
+import { composing } from '../keys.ts';
 
 /** A name the box shows as a pill, with an icon before it if it has one (a team, a skill). */
 export type MentionTag = string | { tag: string; icon?: string };
@@ -290,7 +291,8 @@ export function attachMentionEditor(input: HTMLTextAreaElement, tags: () => Ment
       altKey: event.altKey,
       ctrlKey: event.ctrlKey,
       metaKey: event.metaKey,
-      isComposing: event.isComposing,
+      // (the key code that Safari tells it by can't be passed on)
+      isComposing: composing(event),
       bubbles: true,
       cancelable: true,
     });
@@ -305,7 +307,7 @@ export function attachMentionEditor(input: HTMLTextAreaElement, tags: () => Ment
     )
       skipEdge(event.key === 'ArrowLeft');
     // a new line as text, not the <div> the browser would add (a box that sends on Enter has taken it already)
-    else if (event.key === 'Enter' && !event.isComposing) {
+    else if (event.key === 'Enter' && !composing(event)) {
       event.preventDefault();
       insertText('\n');
     }
