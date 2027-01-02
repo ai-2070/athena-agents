@@ -8,7 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { emit, getSettings, listProjects } from '../store.ts';
+import { emit, getSettings, listProjects, log } from '../store.ts';
 import { dataPath, ensureDir, isInside, isPlainDir, readJSON, ROOT, uid, writeJSON } from '../util.ts';
 import { SCENE_LIMITS, SCENE_TEMPLATES, scenePath, sceneType } from '../../shared/scene.ts';
 import type { SceneTemplate } from '../../shared/scene.ts';
@@ -262,8 +262,40 @@ export function pinVersion(p: Project, id: string, pinned: boolean): SceneVersio
 const when = (at: number): string =>
   new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+const hashOf = (file: string): string => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+/** Before files of the scene folder go, or others take their place (next: what each will hold, by hash): the folder as
+ *  it is is kept as a version, and what can't be in one (too big, too many files) is moved aside, into
+ *  .dashboard/backups/. Gives that folder, or null when nothing had to be. */
+function keepFirst(p: Project, by: SceneAuthor, next: (rel: string) => string | undefined | 'stays'): string | null {
+  takeVersion(p, by);
+  const kept = sceneVersions(p)[0]?.files ?? {};
+  const backups = path.join(p.brainPath, '.dashboard', 'backups');
+  const aside = path.join(backups, `scene-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  let moved = false;
+  for (const f of scanScene(p).files) {
+    const to = next(f.rel);
+    if (to === 'stays') continue;
+    if (f.size <= SCENE_LIMITS.fileBytes) {
+      const hash = hashOf(f.abs);
+      if (hash === kept[f.rel]?.hash || hash === to) continue;
+    }
+    ensureDir(backups);
+    if (!isPlainDir(backups)) throw new Error("The project's backups folder is a link; not moving files there.");
+    const dest = path.join(aside, ...f.rel.split('/'));
+    ensureDir(path.dirname(dest));
+    fs.renameSync(f.abs, dest);
+    moved = true;
+  }
+  if (!moved) return null;
+  log('project', `Scene files that couldn't be kept as a version were moved to ${aside}.`);
+  return aside;
+}
+const asideNote = (aside: string | null): string =>
+  aside ? `. Files too big for a version are in .dashboard/backups/${path.basename(aside)}` : '';
+
 /** Writes a version (or one file of it) back into the scene folder, then keeps that as a new version: going back
- *  is itself a change, so it can be undone too. Later versions stay. */
+ *  is itself a change, so it can be undone too. Later versions stay, and what the folder holds now is kept first. */
 export function restoreVersion(p: Project, id: string, by: SceneAuthor, onlyPath?: string): SceneVersion | null {
   const v = sceneVersion(p, id);
   if (!v) throw new Error('There is no such version of the scene.');
@@ -282,6 +314,9 @@ export function restoreVersion(p: Project, id: string, by: SceneAuthor, onlyPath
     if (!buf) throw new Error(`The kept copy of ${rel} is missing, so this version can't be brought back.`);
     bufs.set(rel, buf);
   }
+  const aside = keepFirst(p, authorOf(p), (rel) =>
+    onlyPath !== undefined && rel !== onlyPath ? 'stays' : v.files[rel]?.hash,
+  );
   if (onlyPath === undefined)
     // files that version didn't have go (only the kind a version would hold: other files are left alone)
     for (const f of scanScene(p).files) if (!v.files[f.rel]) fs.rmSync(f.abs, { force: true });
@@ -290,7 +325,7 @@ export function restoreVersion(p: Project, id: string, by: SceneAuthor, onlyPath
     onlyPath !== undefined
       ? `Brought back ${onlyPath} from the version of ${when(v.at)}`
       : `Went back to the version of ${when(v.at)}`;
-  const made = takeVersion(p, by, note);
+  const made = takeVersion(p, by, note + asideNote(aside));
   // the folder already was that version: the Station shows it again all the same
   if (!made) emit('scene', { project: p.id });
   return made;
@@ -613,10 +648,10 @@ export function startFromTemplate(p: Project, id: SceneTemplate, by: SceneAuthor
   if (!isPlainDir(root)) throw new Error('The scene folder is a link; not writing there.');
   // (read first: a template that can't be read changes nothing)
   const files = fs.readdirSync(src).map((name) => ({ name, buf: fs.readFileSync(path.join(src, name)) }));
-  takeVersion(p, { kind: 'outside' });
+  const aside = keepFirst(p, { kind: 'outside' }, () => undefined);
   for (const f of scanScene(p).files) fs.rmSync(f.abs, { force: true });
   for (const f of files) writeSceneFile(root, f.name, f.buf);
-  return takeVersion(p, by, `Started from the ${label.toLowerCase()} scene`);
+  return takeVersion(p, by, `Started from the ${label.toLowerCase()} scene${asideNote(aside)}`);
 }
 
 // ---------- small pictures of versions (the versions list shows them) ----------

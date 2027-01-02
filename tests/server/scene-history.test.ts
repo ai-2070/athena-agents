@@ -194,6 +194,48 @@ describe('scene versions', () => {
     expect(sceneVersions(p)).toHaveLength(3);
   });
 
+  it('keeps what is there first, and moves aside what no version can hold', () => {
+    write(p, 'index.html', HTML);
+    write(p, 'main.js', 'one');
+    const good = takeVersion(p, outside)!;
+    // (just changed: not kept as a version yet)
+    write(p, 'main.js', 'two');
+    restoreVersion(p, good.id, outside);
+    expect(read(p, 'main.js')).toBe('one');
+    const [, kept] = sceneVersions(p);
+    expect(versionFile(p, kept, 'main.js')?.toString()).toBe('two');
+    // with a file too big, the folder can't be a version at all
+    write(p, 'main.js', 'three');
+    write(p, 'models/big.bin', Buffer.alloc(9 * 1024 * 1024, 7));
+    const back = restoreVersion(p, good.id, outside)!;
+    expect(back).toBeNull(); // (the same as the newest one)
+    const backups = path.join(p.brainPath, '.dashboard', 'backups');
+    const [aside] = fs.readdirSync(backups).filter((d) => d.startsWith('scene-'));
+    expect(fs.readFileSync(path.join(backups, aside, 'main.js'), 'utf8')).toBe('three');
+    expect(fs.statSync(path.join(backups, aside, 'models', 'big.bin')).size).toBe(9 * 1024 * 1024);
+    expect(fs.existsSync(path.join(backups, aside, 'index.html'))).toBe(false); // (it stayed)
+    expect(read(p, 'main.js')).toBe('one');
+    // the same when a template takes its place, and it says where they are
+    write(p, 'big.bin', Buffer.alloc(9 * 1024 * 1024, 8));
+    const started = startFromTemplate(p, 'starter', { kind: 'user', name: 'You' })!;
+    expect(started.note).toMatch(/Started from the .* scene\. Files too big .* \.dashboard\/backups\/scene-/);
+    expect(fs.readdirSync(backups).filter((d) => d.startsWith('scene-'))).toHaveLength(2);
+  });
+
+  it('bringing back one file keeps the others, and the one it replaces', () => {
+    write(p, 'index.html', HTML);
+    write(p, 'a.js', 'a1');
+    const first = takeVersion(p, outside)!;
+    write(p, 'a.js', 'a2');
+    write(p, 'big.bin', Buffer.alloc(9 * 1024 * 1024));
+    restoreVersion(p, first.id, outside, 'a.js');
+    expect(read(p, 'a.js')).toBe('a1');
+    expect(fs.existsSync(path.join(sceneDir(p), 'big.bin'))).toBe(true);
+    const backups = path.join(p.brainPath, '.dashboard', 'backups');
+    const [aside] = fs.readdirSync(backups).filter((d) => d.startsWith('scene-'));
+    expect(fs.readFileSync(path.join(backups, aside, 'a.js'), 'utf8')).toBe('a2');
+  });
+
   it('brings back one file of a version', () => {
     write(p, 'index.html', HTML);
     write(p, 'a.js', 'a1');
