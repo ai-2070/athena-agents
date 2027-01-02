@@ -52,6 +52,7 @@ import {
   askWhyBlocked,
   byRank,
   cardKey,
+  cardSaves,
   errorText,
   place,
   ref,
@@ -67,6 +68,7 @@ import type {
   BoardTask,
   TaskBoardData,
 } from '../../shared/types.ts';
+import { composing } from '../keys.ts';
 
 export { place, rankBetween } from '../taskcard.tsx';
 
@@ -239,6 +241,11 @@ function TaskBoardPage() {
     a === 'Unassigned' ? 1 : b === 'Unassigned' ? -1 : a.localeCompare(b),
   );
   const allProjects = project === 'all';
+  // (nobody here by that name any more: reassigned, or other projects shown)
+  const someone = people.includes(assignee);
+  useEffect(() => {
+    if (data && assignee && !someone) setAssignee('');
+  }, [data, assignee, someone]);
   const filtered = !!(q || assignee || priority || tagFilter.keys.length || tagFilter.untagged);
   const tagChoices = useMemo(() => tagOptions(data?.tags), [data]);
   // tags renamed, deleted or not in the projects shown now come out of the filter
@@ -249,15 +256,11 @@ function TaskBoardPage() {
   const filterByTag = (tag: BoardTag) => setTagFilter({ keys: [tagKey(tag.name)], untagged: false, match: 'any' });
   const open = tasks.filter((t) => t.status !== 'done').length;
 
-  // A card's moves are saved one after another, each on the version of the task the last one left (null: that one
-  // failed, and the moves after it are dropped), so a quick second move isn't taken for someone else's change.
-  const saving = useRef(new Map<string, Promise<number | null>>());
+  const [saves] = useState(cardSaves);
   /** Saves a change to a card already shown (first the column's new ranks, when it was spaced out again). */
   const saveCard = (task: BoardTask, patch: BoardChange, respaced: Placement['respaced'] = []) => {
-    const key = cardKey(task);
     held.current.moves++;
-    const saved = (saving.current.get(key) ?? Promise.resolve<number | null>(task.updatedAt)).then(async (version) => {
-      if (version === null) return null;
+    const saved = saves.run(task, async (version) => {
       try {
         if (respaced.length)
           await rpc.taskBoard.rerank({
@@ -299,9 +302,7 @@ function TaskBoardPage() {
         return null;
       }
     });
-    saving.current.set(key, saved);
     void saved.then(() => {
-      if (saving.current.get(key) === saved) saving.current.delete(key);
       held.current.moves--;
       release();
     });
@@ -652,10 +653,10 @@ function TaskPage({ projectId, id }: { projectId: string; id: string }) {
   const load = useCallback(async () => {
     try {
       const r = await rpc.taskBoard.get({ projectId, id });
-      if (!r.task) return setError('That task is unavailable.');
-      setTask(r.task);
-      setError('');
+      setTask(r.task || null);
+      setError(r.task ? '' : 'That task is unavailable.');
     } catch (e) {
+      if ((e as { status?: number }).status === 404) setTask(null);
       setError(errorText(e));
     }
   }, [projectId, id]);
@@ -669,7 +670,9 @@ function TaskPage({ projectId, id }: { projectId: string; id: string }) {
       ),
     [load, projectId, id],
   );
-  if (error)
+  useEffect(() => onReconnect(() => void load()), [load]);
+  // (a refresh that failed keeps the task as it was, with what you are writing)
+  if (error && !task)
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center gap-3 py-16 text-center">
         <p className="m-0 text-[13.5px] text-red">{error}</p>
@@ -1008,7 +1011,7 @@ function TitleEditor({ task, onSave }: { task: BoardTask; onSave: (title: string
         value={value}
         onChange={(e) => setValue(e.currentTarget.value.replace(/\n/g, ' '))}
         onBlur={() => void commit()}
-        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
+        onKeyDown={(e) => e.key === 'Enter' && !composing(e) && (e.preventDefault(), e.currentTarget.blur())}
         className="field-sizing-content -mx-2 min-h-0! w-[calc(100%+1rem)] resize-none border-transparent! bg-transparent! px-2! py-1! text-[26px]! leading-tight! font-semibold tracking-tight shadow-none! hover:bg-ink/4! focus:border-accent!"
       />
     </h1>
@@ -1038,6 +1041,7 @@ function DescriptionEditor({
   useCaretAtEnd(box, editing);
   const [value, setValue] = useState(task.description);
   const [busy, setBusy] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   // the description as it was when editing started (the page keeps loading changes made meanwhile)
   const start = useRef(task.description);
   useEffect(() => {
@@ -1045,6 +1049,8 @@ function DescriptionEditor({
   }, [task.description, editing]);
   const edit = () => {
     start.current = task.description;
+    // (a draft may have come after Cancel)
+    setValue(task.description);
     setEditing(true);
   };
   const save = async () => {
@@ -1104,7 +1110,7 @@ function DescriptionEditor({
         rows={10}
         placeholder="What needs to happen, and how you'll know it's done. Type @ to mention an agent, a team or a skill."
         value={value}
-        disabled={busy}
+        disabled={busy || drafting}
         onChange={(e) => setValue(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return (e.preventDefault(), void save());
@@ -1118,6 +1124,7 @@ function DescriptionEditor({
         <DomNode as="span" make={() => tray.picker} deps={[tray]} />
         <DraftWithBrain
           disabled={busy}
+          onBusy={setDrafting}
           wording={{
             heading: 'Draft the description',
             about: 'The Brain reads the title and what is here, and writes a description. Tell it what to cover',
@@ -1148,7 +1155,7 @@ function DescriptionEditor({
           >
             Cancel
           </Button>
-          <Button size="small" onClick={() => void save()} disabled={busy}>
+          <Button size="small" onClick={() => void save()} disabled={busy || drafting}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
         </span>
@@ -1169,6 +1176,7 @@ function Activity({
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
   useMentionBox(box, mentions);
@@ -1182,7 +1190,7 @@ function Activity({
   const comments = task.comments || [];
   const empty = !text.trim() && !tray.count();
   const send = async () => {
-    if (busy || empty) return;
+    if (busy || drafting || empty) return;
     setBusy(true);
     try {
       const files = await tray.ready();
@@ -1231,7 +1239,7 @@ function Activity({
           rows={3}
           placeholder="Leave a comment… Type @ to mention someone. Markdown supported."
           value={text}
-          disabled={busy}
+          disabled={busy || drafting}
           onChange={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), void send())}
           className="min-h-20 resize-y overflow-y-auto rounded-none! border-0! bg-transparent! px-4! py-3! text-[14px]! leading-relaxed shadow-none! focus:shadow-none! whitespace-pre-wrap text-ink outline-none empty:before:pointer-events-none empty:before:text-faint empty:before:content-[attr(data-placeholder)]"
@@ -1241,6 +1249,7 @@ function Activity({
           <DomNode as="span" make={() => tray.picker} deps={[tray]} />
           <DraftWithBrain
             disabled={busy}
+            onBusy={setDrafting}
             wording={{
               heading: 'Draft a comment',
               about:
@@ -1261,7 +1270,7 @@ function Activity({
               return () => setText(was);
             }}
           />
-          <Button type="submit" size="small" className="ml-auto" disabled={busy || empty}>
+          <Button type="submit" size="small" className="ml-auto" disabled={busy || drafting || empty}>
             {busy ? 'Sending…' : 'Comment'}
             <kbd className="ml-1 rounded border border-current/25 px-1 font-sans text-[10px] opacity-70">Ctrl ↵</kbd>
           </Button>

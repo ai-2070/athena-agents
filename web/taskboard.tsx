@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { confirmBox, h, md, state, toast } from './core.ts';
+import { confirmBox, h, md, onEvent, onReconnect, state, toast } from './core.ts';
 import { rpc } from './client/rpc.ts';
 import { attachTray } from './attach.tsx';
 import type { AttachTray } from './attach.tsx';
@@ -34,6 +34,7 @@ import type {
   TaskFile,
   TaskWorkState,
 } from '../shared/types.ts';
+import { composing } from './keys.ts';
 
 export const STATUSES: readonly { value: BoardStatus; label: string; icon: string; tone: string }[] = [
   { value: 'todo', label: 'To do', icon: 'circle-dashed', tone: 'text-dim' },
@@ -357,11 +358,14 @@ export interface DraftWording {
  */
 export function DraftWithBrain({
   draft,
+  onBusy,
   disabled,
   blank,
   wording,
 }: {
   draft: (instruction: string) => Promise<(() => void) | null>;
+  /** It started or ended: what it writes over is locked meanwhile, or words typed there would be lost. */
+  onBusy: (busy: boolean) => void;
   disabled?: boolean;
   blank?: boolean;
   wording: DraftWording;
@@ -377,6 +381,7 @@ export function DraftWithBrain({
   const go = async () => {
     if (busy || !ready) return;
     setBusy(true);
+    onBusy(true);
     try {
       const back = await draft(instruction.trim());
       setOpen(false);
@@ -390,6 +395,7 @@ export function DraftWithBrain({
       toast(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       setBusy(false);
+      onBusy(false);
     }
   };
   return (
@@ -433,7 +439,7 @@ export function DraftWithBrain({
                   onChange={(e) => setInstruction(e.currentTarget.value)}
                   onKeyDown={(e) => {
                     // Enter drafts and Shift+Enter starts a new line; the window behind must not see Enter (Ctrl+Enter there saves)
-                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                    if (e.key !== 'Enter' || composing(e)) return;
                     e.stopPropagation();
                     if (!e.shiftKey) (e.preventDefault(), e.currentTarget.form?.requestSubmit());
                   }}
@@ -539,18 +545,25 @@ export const statusChoices = (list = STATUSES): Choice[] =>
 export const priorityChoices = (): Choice[] =>
   PRIORITIES.map((p) => ({ value: p.value, label: p.label, mark: <PriorityIcon priority={p.value} /> }));
 
-/** The agents and teams of a project (for who has a task), loaded when the project changes. */
+/** The agents and teams of a project (for who has a task), kept current. */
 export function usePeople(projectId: string): BoardPeople | null {
   const [people, setPeople] = useState<BoardPeople | null>(null);
   useEffect(() => {
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setPeople(null);
-    if (projectId)
+    if (!projectId) return;
+    const load = () =>
       void rpc.taskBoard.people({ projectId }).then(
         (p) => live && setPeople(p),
-        () => live && setPeople({ agents: [], teams: [] }),
+        () => live && setPeople((was) => was || { agents: [], teams: [] }),
       );
-    return () => void (live = false);
+    // (an agent is saved after most runs: a burst loads once)
+    const soon = () => (clearTimeout(timer), (timer = setTimeout(load, 150)));
+    load();
+    const off = onEvent((e) => void ((e.type === 'agents' || e.type === 'workflows') && soon()));
+    const offReconnect = onReconnect(load);
+    return () => ((live = false), clearTimeout(timer), off(), offReconnect());
   }, [projectId]);
   return people;
 }
@@ -625,7 +638,12 @@ function Composer({
   const [tags, setTags] = useState<string[]>([]);
   const [another, setAnother] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const locked = busy || drafting;
   const titleBox = useRef<HTMLInputElement>(null);
+  // (once the boxes can be typed in again)
+  const [nextOne, setNextOne] = useState(0);
+  useEffect(() => void (nextOne && titleBox.current?.focus()), [nextOne]);
   const descBox = useRef<HTMLTextAreaElement>(null);
   const people = usePeople(projectId);
   useMentionBox(descBox, useMentionables(projectId));
@@ -639,7 +657,7 @@ function Composer({
 
   const submit = async () => {
     // (the shortcut reaches here too: the button's guard has to hold for it)
-    if (busy || !title.trim() || !projectId) return;
+    if (locked || !title.trim() || !projectId) return;
     setBusy(true);
     try {
       const files = await tray.ready();
@@ -663,7 +681,7 @@ function Composer({
         // the properties stay for the next one; its words start afresh
         setTitle('');
         setDescription('');
-        titleBox.current?.focus();
+        setNextOne((n) => n + 1);
       } else close();
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'error');
@@ -692,7 +710,7 @@ function Composer({
           required
           placeholder="Task title"
           value={title}
-          disabled={busy}
+          disabled={locked}
           onChange={(e) => setTitle(e.currentTarget.value)}
           className="border-0! bg-transparent! px-0! text-[20px]! font-semibold tracking-tight shadow-none! placeholder:text-faint focus:shadow-none!"
         />
@@ -702,7 +720,7 @@ function Composer({
           rows={6}
           placeholder="Add a description: what needs to happen, and how you'll know it's done. Type @ to mention an agent, a team or a skill. Markdown supported."
           value={description}
-          disabled={busy}
+          disabled={locked}
           onChange={(e) => setDescription(e.currentTarget.value)}
           className="min-h-36 resize-none border-0! bg-transparent! px-0! text-[14.5px]! leading-relaxed whitespace-pre-wrap text-ink shadow-none! outline-none focus:shadow-none! empty:before:pointer-events-none empty:before:text-faint empty:before:content-[attr(data-placeholder)]"
         />
@@ -752,6 +770,7 @@ function Composer({
         <div className="flex min-w-44 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2">
           <DraftWithBrain
             disabled={busy || !projectId}
+            onBusy={setDrafting}
             wording={{
               heading: 'Draft this task',
               about: 'The Brain reads what you have typed and writes a title and description. Tell it what you want',
@@ -775,7 +794,7 @@ function Composer({
           <Button type="button" variant="ghost" onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy || !title.trim()}>
+          <Button type="submit" disabled={locked || !title.trim()}>
             {busy ? 'Creating…' : 'Create task'}
             <kbd className="ml-1 rounded border border-current/25 px-1 font-sans text-[10px] opacity-70">Ctrl ↵</kbd>
           </Button>

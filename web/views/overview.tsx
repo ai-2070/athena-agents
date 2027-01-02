@@ -65,6 +65,7 @@ import {
   askWhyBlocked,
   byRank,
   cardKey,
+  cardSaves,
   errorText,
   place,
   ref,
@@ -1083,15 +1084,21 @@ function TasksPanel({ scope, data }: { scope: string; data: OverviewData }) {
   useDragPreview(root);
   // (not read again under a card being dragged: once the drag is over)
   const held = useRef({ drag: false, missed: false });
+  const [saves] = useState(cardSaves);
   const load = useCallback(() => {
-    if (held.current.drag) return void (held.current.missed = true);
-    void rpc.taskBoard.list({ project }).then(setBoard, () => setBoard({ projects: [], tasks: [], tags: {} }));
+    // (nor between a card's moves: it would jump back to where the first one put it)
+    if (held.current.drag || saves.going()) return void (held.current.missed = true);
+    void rpc.taskBoard
+      .list({ project })
+      // (a refresh that failed keeps the board as it is)
+      .then(setBoard, () => setBoard((b) => b || { projects: [], tasks: [], tags: {} }));
   }, [project]);
   useEffect(() => {
     load();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = onEvent((e) => e.type === 'board' && (clearTimeout(timer), (timer = setTimeout(load, 200))));
-    return () => (clearTimeout(timer), off());
+    const offReconnect = onReconnect(load);
+    return () => (clearTimeout(timer), off(), offReconnect());
   }, [load]);
   useEffect(() => {
     held.current.drag = !!dragging;
@@ -1118,20 +1125,27 @@ function TasksPanel({ scope, data }: { scope: string; data: OverviewData }) {
     columnOf(status).filter((t) => status !== 'done' || now - (t.doneAt || t.updatedAt) < DONE_RECENT_MS);
   const shownCount = statuses.reduce((n, x) => n + shownOf(x).length, 0);
   const save = async (t: BoardTask, patch: BoardChange, respaced: Placement['respaced'] = []) => {
-    try {
-      if (respaced.length)
-        await rpc.taskBoard.rerank({
-          ranks: respaced.map((r) => ({
-            projectId: r.task.projectId,
-            id: r.task.id,
-            status: r.task.status,
-            rank: r.rank,
-          })),
-        });
-      startedNote(t, (await rpc.taskBoard.change({ ...ref(t), ...patch, expectedUpdatedAt: t.updatedAt })).task);
-    } catch (e) {
-      toast(errorText(e), 'error');
-    }
+    await saves.run(t, async (version) => {
+      try {
+        if (respaced.length)
+          await rpc.taskBoard.rerank({
+            ranks: respaced.map((r) => ({
+              projectId: r.task.projectId,
+              id: r.task.id,
+              status: r.task.status,
+              rank: r.rank,
+            })),
+          });
+        const r = await rpc.taskBoard.change({ ...ref(t), ...patch, expectedUpdatedAt: version });
+        const { updatedAt } = r.task;
+        setBoard((b) => b && { ...b, tasks: b.tasks.map((x) => (same(x, t) ? { ...x, updatedAt } : x)) });
+        startedNote(t, r.task);
+        return updatedAt;
+      } catch (e) {
+        toast(errorText(e), 'error');
+        return null;
+      }
+    });
     load();
   };
   /** Moves a card (shown at once). As on the board: leaving In progress stops the work, after asking; Blocked asks why. */

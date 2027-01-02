@@ -271,6 +271,22 @@ describe('the Tasks board', () => {
     expect(ids('In progress')).toEqual(['a', 'c']);
   });
 
+  it('shows everyone again when nobody by the name filtered on is there any more', async () => {
+    await open();
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label^="Assigned to"]')!.click());
+    await settle();
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="option"], [role="menuitemradio"]')]
+        .find((o) => o.textContent?.includes('Photographer'))!
+        .click(),
+    );
+    await settle();
+    expect(ids('To do')).toEqual(['b']);
+    board[1] = { ...board[1], assignee: '', assigneeName: 'Unassigned', updatedAt: now + 9 };
+    await serverEvent({ type: 'board', projectId: 'p1', ids: ['b'] });
+    expect(ids('To do')).toEqual(['a', 'b']);
+  });
+
   it('puts a card back, and says so, when it was changed somewhere else first', async () => {
     await open();
     // (the Brain moved it a moment ago; this board hasn't loaded that yet)
@@ -333,6 +349,30 @@ describe('the Tasks board', () => {
         assignee: '',
       },
     });
+  });
+
+  it('"Create another" puts you back in the title, ready to type the next one', async () => {
+    await open();
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Create a task in In review"]')!.click());
+    await settle();
+    const modal = document.querySelector<HTMLElement>('.modal')!;
+    const title = modal.querySelector<HTMLInputElement>('input[aria-label="Title"]')!;
+    await type(title, 'One');
+    await act(async () =>
+      [...modal.querySelectorAll<HTMLElement>('.toggle-text, label')]
+        .find((l) => l.textContent === 'Create another')!
+        .click(),
+    );
+    title.blur();
+    await act(async () => modal.querySelector('form')!.requestSubmit());
+    await settle();
+    expect(title.value).toBe('');
+    expect(title.disabled).toBe(false);
+    expect(document.activeElement).toBe(title);
+    await act(async () =>
+      [...modal.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Cancel')!.click(),
+    );
+    await settle();
   });
 
   it('drafts an empty new task only once you say what it should be', async () => {
@@ -692,6 +732,59 @@ describe("a task's own page", () => {
       [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Undo')!.click(),
     );
     expect(box().value).toBe('mine');
+  });
+
+  it('takes no typing in the comment while the Brain drafts it (it would be written over)', async () => {
+    await open(['p1', 'a']);
+    const box = () => el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]')!;
+    const pills = () => el.querySelector<HTMLElement>('[contenteditable][aria-label="Comment"]')!;
+    await type(box(), 'mine');
+    let answer = () => {};
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url === '/api/task-board-draft') await new Promise<void>((r) => (answer = r));
+      return ok(url, init);
+    });
+    await act(async () =>
+      [...el.querySelectorAll<HTMLButtonElement>('section[aria-label="Activity"] button')]
+        .find((b) => b.textContent === 'Draft with the Brain')!
+        .click(),
+    );
+    await settle();
+    await act(async () =>
+      document
+        .querySelector<HTMLTextAreaElement>('.st-menu textarea')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    );
+    await settle();
+    expect(box().disabled).toBe(true);
+    expect(pills().getAttribute('contenteditable')).toBe('false');
+    answer();
+    await settle();
+    expect(box().value).toBe('Is the oven here yet?');
+    expect(box().disabled).toBe(false);
+    expect(pills().getAttribute('contenteditable')).toBe('true');
+  });
+
+  it('keeps the page, and the comment you are writing, when a refresh fails; and catches up after a reconnect', async () => {
+    await open(['p1', 'a']);
+    const box = () => el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]')!;
+    await type(box(), 'half a comment');
+    const ok = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) =>
+      down && url === '/api/task-board/p1/a' ? new Response('{"error":"Busy."}', { status: 500 }) : ok(url, init),
+    );
+    await serverEvent({ type: 'board', projectId: 'p1', ids: ['a'] });
+    await settle();
+    expect(box().value).toBe('half a comment');
+    down = false;
+    board[0] = { ...board[0], title: 'Write the new menu', updatedAt: now + 5 };
+    await act(async () => (FakeSocket.last as unknown as { onopen?: () => void }).onopen?.());
+    await act(async () => (FakeSocket.last as unknown as { onopen?: () => void }).onopen?.());
+    await settle();
+    expect(el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Title"]')!.value).toBe('Write the new menu');
+    expect(box().value).toBe('half a comment');
   });
 
   it("shows @mentions of agents as pills, and @ in the comment box offers the project's agents", async () => {

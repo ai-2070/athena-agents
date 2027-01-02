@@ -324,10 +324,16 @@ export function attachMentionEditor(input: HTMLTextAreaElement, tags: () => Ment
     event.preventDefault();
     if (!forwarded.defaultPrevented) insertText(event.clipboardData?.getData('text/plain') || '');
   });
-  const attributes = new MutationObserver(() => {
+  // (a box that is turned off while it is sent or drafted takes no typing here either)
+  const follow = () => {
     editor.dataset.placeholder = input.placeholder;
-  });
-  attributes.observe(input, { attributes: true, attributeFilter: ['placeholder'] });
+    editor.setAttribute('contenteditable', String(!input.disabled));
+    editor.toggleAttribute('aria-disabled', input.disabled);
+    editor.classList.toggle('opacity-60', input.disabled);
+  };
+  const attributes = new MutationObserver(follow);
+  attributes.observe(input, { attributes: true, attributeFilter: ['placeholder', 'disabled'] });
+  follow();
   const syncFromInput = () => {
     if (syncing) return;
     const start = input.selectionStart;

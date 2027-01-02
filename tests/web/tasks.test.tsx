@@ -14,6 +14,8 @@ let tasks: WorkTask[];
 let requests: { url: string; method: string; body: Record<string, unknown> }[];
 let failSave = false;
 let failLoad = false;
+// how many tasks the server gives at a time
+let pages = Infinity;
 class FakeSocket {
   static last: FakeSocket;
   onmessage: ((e: { data: string }) => void) | null = null;
@@ -45,6 +47,7 @@ beforeEach(() => {
   requests = [];
   failSave = false;
   failLoad = false;
+  pages = Infinity;
   state.data = { project: { id: 'p1' }, agents: [{ id: 'a1', name: 'Writer' }] } as unknown as AppState;
   vi.stubGlobal('WebSocket', FakeSocket);
   connectEvents();
@@ -67,7 +70,9 @@ beforeEach(() => {
         )
         .filter((t) => !search || t.subject.toLowerCase().includes(search))
         .filter((t) => t.status !== 'deleted' && (filter !== 'open' || t.status !== 'completed'));
-      return json({ tasks: rows, total: rows.length, nextOffset: null });
+      const from = Number(url.searchParams.get('offset') || 0);
+      const to = from + Math.min(pages, Number(url.searchParams.get('limit') || 50));
+      return json({ tasks: rows.slice(from, to), total: rows.length, nextOffset: to < rows.length ? to : null });
     }
     if (url.pathname === '/api/tasks' && method === 'POST') {
       const t = { ...task('created', String(body.subject), body.scope as TaskScope), ...body };
@@ -244,6 +249,21 @@ describe('task lists in chats', () => {
     await settle(160);
     expect(el.textContent).toContain('Fresh live task');
     expect(el.textContent).not.toContain('Write the report');
+  });
+
+  it('a change elsewhere keeps what "Show more tasks" brought', async () => {
+    for (let i = 0; i < 150; i++) tasks.push(task(`n${i}`, `Number ${i}`));
+    pages = 100;
+    await open();
+    const shown = () => el.querySelectorAll('ul > li').length;
+    expect(shown()).toBe(100);
+    await act(() => button('Show more tasks').click());
+    await settle();
+    const all = shown();
+    expect(all).toBeGreaterThan(150);
+    await act(async () => FakeSocket.last.onmessage!({ data: JSON.stringify({ type: 'tasks', projectId: 'p1' }) }));
+    await settle();
+    expect(shown()).toBe(all);
   });
 
   it('shows prerequisites in the editor and lets the user remove a link', async () => {

@@ -110,16 +110,36 @@ function TaskList({
   }, []);
   // (another project's list stays its own; the open project's is left once another opens)
   const here = () => live.current && (!!at || (state.data?.project?.id || '') === projectId);
+  // more: the next page too; again: the same list as it is now, with all that "Show more tasks" brought
   const load = useCallback(
-    async (more = false) => {
+    async (more = false, again = false) => {
       const request = ++serial.current;
       setLoading(true);
       setError('');
       try {
-        const [next, unfinished] = await Promise.all([
-          rpcAt(at).tasks.list({ view: target, status, search, limit: 100, offset: more ? page?.nextOffset || 0 : 0 }),
+        const [first, unfinished] = await Promise.all([
+          rpcAt(at).tasks.list({
+            view: target,
+            status,
+            search,
+            limit: 100,
+            offset: more ? page?.nextOffset || 0 : 0,
+          }),
           rpcAt(at).tasks.list({ view: target, status: 'open', limit: 1 }),
         ]);
+        let next = first;
+        // (the server gives a hundred at a time)
+        const shown = again ? page?.tasks.length || 0 : 0;
+        while (next.nextOffset != null && next.tasks.length < shown && request === serial.current) {
+          const rest = await rpcAt(at).tasks.list({
+            view: target,
+            status,
+            search,
+            limit: 100,
+            offset: next.nextOffset,
+          });
+          next = { ...rest, tasks: [...next.tasks, ...rest.tasks] };
+        }
         if (request !== serial.current || !here()) return;
         setOpenCount(unfinished.total);
         setPage((old) => (more && old ? { ...next, tasks: [...old.tasks, ...next.tasks] } : next));
@@ -149,9 +169,9 @@ function TaskList({
         if (here()) setError(e instanceof Error ? e.message : String(e));
       });
     const update = onEvent((e) => {
-      if (e.type === 'tasks' && (!e.projectId || e.projectId === projectId)) void reload.current();
+      if (e.type === 'tasks' && (!e.projectId || e.projectId === projectId)) void reload.current(false, true);
     });
-    const reconnect = onReconnect(() => void reload.current());
+    const reconnect = onReconnect(() => void reload.current(false, true));
     return () => {
       update();
       reconnect();
@@ -211,7 +231,7 @@ function TaskList({
     } finally {
       if (here()) {
         setClearing(false);
-        await reload.current();
+        await reload.current(false, true);
         if (here() && failure) setError(failure);
       }
     }
@@ -328,7 +348,7 @@ function TaskList({
               onClose={() => setEditing(null)}
               onSaved={() => {
                 setEditing(null);
-                void load();
+                void load(false, true);
               }}
               onReload={() => editing !== 'new' && void edit(editing.id)}
             />

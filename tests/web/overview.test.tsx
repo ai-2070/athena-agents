@@ -689,6 +689,35 @@ describe('the Overview', () => {
     });
   });
 
+  it('saves quick moves of one card one after another, each on the version the last one left', async () => {
+    await open();
+    const tasks = await panel('Tasks');
+    const ok = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url !== '/api/task-board/p1/bt2' || init.method !== 'PUT') return ok(url, init);
+      const body = JSON.parse(String(init.body)) as { expectedUpdatedAt: number };
+      requests.push({ method: 'PUT', url, body } as (typeof requests)[number]);
+      await new Promise((r) => setTimeout(r, 10));
+      return new Response(JSON.stringify({ task: { ...card, id: 'bt2', updatedAt: body.expectedUpdatedAt + 1 } }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const press = (key: string) =>
+      act(async () =>
+        tasks
+          .querySelector('[data-task-id="p1/bt2"]')!
+          .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+      );
+    await press(']');
+    await press(']');
+    await settle(80);
+    expect(
+      requests
+        .filter((r) => r.method === 'PUT')
+        .map((r) => (r.body as { expectedUpdatedAt: number }).expectedUpdatedAt),
+    ).toEqual([70, 71]);
+  });
+
   it('lets you drag the list and the panel wider or narrower, and remembers it', async () => {
     await open();
     await panel('Tasks');

@@ -73,6 +73,29 @@ export const ref = (t: Pick<BoardTask, 'projectId' | 'id'>) => ({ projectId: t.p
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const cardKey = (t: BoardTask) => `${t.projectId}/${t.id}`;
 
+/** Saves of cards, one after another for each card, each on the version the last one left: a quick second move isn't
+ *  taken for someone else's change. save() gives back the new version; when it fails the card's later saves are dropped
+ *  (null). */
+export function cardSaves(): {
+  run: (task: BoardTask, save: (version: number) => Promise<number | null>) => Promise<number | null>;
+  /** some are on their way */
+  going: () => boolean;
+} {
+  const last = new Map<string, Promise<number | null>>();
+  return {
+    run(task, save) {
+      const key = cardKey(task);
+      const saved = (last.get(key) ?? Promise.resolve<number | null>(task.updatedAt)).then((version) =>
+        version === null ? null : save(version),
+      );
+      last.set(key, saved);
+      const done = () => void (last.get(key) === saved && last.delete(key));
+      return saved.finally(done);
+    },
+    going: () => last.size > 0,
+  };
+}
+
 /** Asks why a task is blocked (null: the move is called off). */
 export const askWhyBlocked = (t: BoardTask) =>
   promptBox(`Why is ${taskKey(t.number)} blocked?`, {
