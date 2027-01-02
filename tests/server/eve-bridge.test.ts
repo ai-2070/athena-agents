@@ -150,6 +150,22 @@ describe('the private Eve tool bridge', () => {
     await stopEveRun('next-run');
   });
 
+  it('hands the model an error a tool came back with, and the run goes on', async () => {
+    const agent = agents.save(
+      newAgent({ engine: 'eve', name: 'Opens what is not there', toolGroups: ['programs'], autonomy: 'full' }),
+    );
+    const chat = chats.create(agent.id, 'Missing');
+    const binding = bindSession(agent, chat, activeProject(), 'proof');
+    beginRun('missing-run', binding.id);
+    setRunStatus('missing-run', 'running');
+    const missing = dataPath('not-there', 'setup.exe');
+    const result = await eveTool(binding.id, 'session', 'missing-run', 'open-call', 'open_path', { path: missing });
+    expect(result).toMatchObject({ text: `Error: ${missing} does not exist.`, isError: true });
+    expect(readRun('missing-run')?.status).toBe('running');
+    expect(listApprovals().some((item) => item.data.runId === 'missing-run')).toBe(false);
+    await stopEveRun('missing-run');
+  });
+
   it('hands the model a long result shortened, and keeps that same text in the receipt', async () => {
     const agent = agents.save(newAgent({ engine: 'eve', name: 'Long memory', toolGroups: [], autonomy: 'full' }));
     writeMemory(agent.id, `FIRST ${'note '.repeat(9_000)} LAST`);

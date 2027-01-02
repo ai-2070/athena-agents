@@ -1672,6 +1672,25 @@ export async function disconnect(name: string) {
 const seconds = (ms: number) =>
   ms >= 60_000 ? `${Math.round(ms / 60_000)} minute${ms >= 90_000 ? 's' : ''}` : `${Math.round(ms / 1000)} s`;
 
+/** A tool call that failed with a known outcome: its server answered with an error, or the call never got there. Any
+ *  other failure (no answer in time, a connection lost on the way) may have come after the tool did something. */
+export class CallRefused extends Error {}
+
+const NOT_REACHED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ConnectionRefused', 'FailedToOpenSocket']);
+function outcomeKnown(e: unknown): boolean {
+  if (e instanceof McpError) {
+    // (the client's own "no answer in time" and "the connection closed" use codes a server may answer with too)
+    if (e.code === ErrorCode.RequestTimeout) return false;
+    return !(e.code === ErrorCode.ConnectionClosed && /connection closed|cancelled/i.test(e.message));
+  }
+  // refused before it was run; a 5xx may come from something on the way, after it was
+  const http = e instanceof StreamableHTTPError ? e.code : Number(/\(HTTP (\d{3})\)/.exec(errText(e))?.[1]);
+  if (http) return http >= 400 && http < 500;
+  for (let at = e; at instanceof Error; at = at.cause)
+    if (NOT_REACHED.has(String((at as NodeJS.ErrnoException).code)) || at.message === 'Not connected') return true;
+  return false;
+}
+
 /** A request's error in plain words: a timeout says which limit it hit, and what the server printed goes with it. */
 function requestError(name: string, what: string, e: unknown): Error {
   if (e instanceof McpError && e.code === ErrorCode.RequestTimeout) {
@@ -1748,9 +1767,11 @@ export async function callTool(
   args?: Record<string, unknown> | null,
   { signal }: { signal?: AbortSignal } = {},
 ): Promise<McpToolResult> {
-  const stopped = () => new Error('Stopped before the tool ran.');
+  const stopped = () => new CallRefused('Stopped before the tool ran.');
   if (signal?.aborted) throw stopped();
-  const client = await untilStopped(connect(server), signal, stopped);
+  const client = await untilStopped(connect(server), signal, stopped).catch((e: unknown) => {
+    throw new CallRefused(errText(e));
+  });
   // (stopped while it connected: the call is never sent)
   if (signal?.aborted) throw stopped();
   let r: CallToolResult;
@@ -1764,7 +1785,8 @@ export async function callTool(
       ...(signal ? { signal } : {}),
     })) as CallToolResult;
   } catch (e) {
-    throw requestError(server, `${server}.${tool}`, e);
+    const error = requestError(server, `${server}.${tool}`, e);
+    throw outcomeKnown(e) ? new CallRefused(error.message) : error;
   }
   const texts: string[] = [];
   const images: string[] = [];

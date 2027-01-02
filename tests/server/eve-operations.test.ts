@@ -10,7 +10,7 @@ import {
   saveOperation,
 } from '../../server/eve/operations.ts';
 
-function fixture(id: string) {
+function fixture(id: string, risk: 'none' | 'low' | 'high' = 'high') {
   const agent = agents.save(newAgent({ engine: 'eve', name: id }));
   const chat = chats.create(agent.id, id);
   const binding = bindSession(agent, chat, activeProject(), 'proof');
@@ -24,7 +24,7 @@ function fixture(id: string) {
     name: 'send',
     args: { text: 'once', to: 'peer' },
     origin: 'builtin:send',
-    risk: 'high',
+    risk,
   } as const;
   return { input, operation: prepareOperation(input) };
 }
@@ -78,6 +78,28 @@ describe('saved Eve tool outcomes', () => {
     await executeOperation(operation.id, execute);
     await executeOperation(operation.id, execute);
     expect(effects).toBe(1);
+    expect(readOperation(operation.id)?.status).toBe('uncertain');
+  });
+
+  it('gives the model an error a tool came back with, and a failure of one that changes nothing', async () => {
+    const failed = fixture('outcome-returned');
+    const answer = { text: 'exit 1\n2 tests failed', isError: true };
+    expect(await executeOperation(failed.operation.id, async () => answer)).toEqual(answer);
+    expect(readOperation(failed.operation.id)).toMatchObject({ status: 'completed', result: answer });
+    for (const risk of ['none', 'low'] as const) {
+      const { operation } = fixture(`outcome-thrown-${risk}`, risk);
+      const result = await executeOperation(operation.id, async () => {
+        throw new Error('no answer in time');
+      });
+      expect(result).toEqual({ text: 'Error: no answer in time', isError: true });
+      expect(readOperation(operation.id)?.status).toBe('completed');
+    }
+  });
+
+  it('asks for a check when a tool that changes things lost its answer', async () => {
+    const { operation } = fixture('outcome-unsure');
+    const result = await executeOperation(operation.id, async () => ({ text: 'sent, no answer', unsure: true }));
+    expect(result.text).toContain('must be checked');
     expect(readOperation(operation.id)?.status).toBe('uncertain');
   });
 

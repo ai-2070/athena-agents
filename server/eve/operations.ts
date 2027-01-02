@@ -171,13 +171,20 @@ export async function executeOperation(id: string, execute: () => Promise<ToolRe
     .then(captureToolImages)
     .then(
       (result) => {
-        const status = operation.risk === 'high' && result.isError && !result.denied ? 'uncertain' : 'completed';
+        // (a tool that came back with an error says what happened: the model reads it like any other result)
+        const status = operation.risk === 'high' && result.unsure ? 'uncertain' : 'completed';
         saveOperation({ ...readOperation(id)!, status, result });
         return status === 'uncertain' ? uncertainResult() : result;
       },
-      () => {
-        saveOperation({ ...readOperation(id)!, status: 'uncertain' });
-        return uncertainResult();
+      (error: unknown) => {
+        // thrown, so no result came back: only a tool that can change things leaves something to check
+        if (operation.risk === 'high') {
+          saveOperation({ ...readOperation(id)!, status: 'uncertain' });
+          return uncertainResult();
+        }
+        const result = { text: `Error: ${error instanceof Error ? error.message : String(error)}`, isError: true };
+        saveOperation({ ...readOperation(id)!, status: 'completed', result });
+        return result;
       },
     )
     .finally(() => jobs.delete(id));

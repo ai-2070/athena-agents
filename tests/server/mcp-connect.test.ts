@@ -26,6 +26,8 @@ require('readline').createInterface({ input: process.stdin }).on('line', (line) 
     send({ jsonrpc: '2.0', id: m.id, result: m.params && m.params.cursor === 'p2'
       ? { tools: [{ name: 'second', inputSchema: { type: 'object' } }] }
       : { tools: [{ name: 'first', inputSchema: { type: 'object' } }], nextCursor: 'p2' } });
+  else if (mode === 'refuse' && m.method === 'tools/call') send({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'Invalid arguments' } });
+  else if (mode === 'die' && m.method === 'tools/call') process.exit(1);
   else if (m.method === 'tools/list' || m.method === 'tools/call') {
     const token = m.params && m.params._meta && m.params._meta.progressToken;
     let n = 0;
@@ -120,6 +122,28 @@ describe('slow requests', () => {
     await expect(mcp.callTool('slow', 'slow')).rejects.toThrow(
       /slow\.slow took too long: it went on for over .* in all/,
     );
+  });
+});
+
+describe('a call that fails', () => {
+  it('says whether its outcome is known', async () => {
+    Object.assign(mcp.TIMEOUTS, { call: 300, callMax: 5000 });
+    for (const mode of ['refuse', 'die', 'quiet', 'crash']) local(mode, mode);
+    const fails = (name: string) =>
+      mcp.callTool(name, 'slow').then(
+        () => null,
+        (e: unknown) => e,
+      );
+    // its server said no, or it never started
+    expect(await fails('refuse')).toBeInstanceOf(mcp.CallRefused);
+    expect(String(await fails('refuse'))).toContain('Invalid arguments');
+    expect(await fails('crash')).toBeInstanceOf(mcp.CallRefused);
+    // it went away in the middle, or never answered
+    for (const name of ['die', 'quiet']) {
+      const e = await fails(name);
+      expect(e, name).toBeInstanceOf(Error);
+      expect(e, name).not.toBeInstanceOf(mcp.CallRefused);
+    }
   });
 });
 

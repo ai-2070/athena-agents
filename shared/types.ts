@@ -1979,6 +1979,7 @@ export interface EveToolResult {
   isError?: boolean;
   images?: string[];
   denied?: boolean;
+  unsure?: boolean;
   modelImages?: string[];
 }
 

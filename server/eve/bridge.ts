@@ -8,6 +8,7 @@ import { providerOf } from '../providers.ts';
 import { questions, withProject } from '../store.ts';
 import { addQuestion, answerResult } from '../questions.ts';
 import { callTool, clipForModel, gate, needsApproval, toolApprovalPlan, toolApprovalRequest } from '../tools.ts';
+import type { ToolResult } from '../tools.ts';
 import { recordAsked, recordToolCall } from '../toolstats.ts';
 import { approvalFingerprint, cancelDurableApproval, durableApproval, ensureDurableApproval } from '../approvals.ts';
 import type { ApprovalRequest } from '../approvals.ts';
@@ -306,9 +307,18 @@ export async function eveTool(
           return { ...decision, always: saved.approvalChecks.length === 1 && decision.always };
         },
       };
+      const failed = (e: unknown): ToolResult => ({
+        text: `Error: ${e instanceof Error ? e.message : String(e)}`,
+        isError: true,
+      });
       // (what the model gets back stays within the result limit; the receipt keeps exactly that)
-      if (target.kind === 'builtin')
-        return clipForModel(await callTool(fresh.agent, target.name, effective, context), target.name, run.id);
+      if (target.kind === 'builtin') {
+        // (callTool answers with what a tool throws: what it throws itself came before the tool ran)
+        const answer = await callTool(fresh.agent, target.name, effective, context).catch(failed);
+        // cut off partway (the worker went, or Stop): how far it got isn't known
+        const cut = signal?.aborted && answer.isError && !answer.denied;
+        return clipForModel(cut ? { ...answer, unsure: true } : answer, target.name, run.id);
+      }
       if (!fresh.agent.mcpServers.includes(target.server) || !mcp.isEnabled(target.server))
         return { text: 'This MCP account is no longer available.', isError: true, denied: true };
       const refused = await gate(fresh.agent, name, target.risk, effective, {
@@ -329,6 +339,8 @@ export async function eveTool(
         return clipForModel(answer, name, run.id);
       } catch (e) {
         recordToolCall(name, { ms: Date.now() - started, chars: 0, isError: true });
+        // (its server said no, or was never reached: the model hears why. Anything else may have taken effect)
+        if (e instanceof mcp.CallRefused) return clipForModel(failed(e), name, run.id);
         throw e;
       }
     });

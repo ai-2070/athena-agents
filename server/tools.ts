@@ -97,6 +97,8 @@ export interface ToolResult {
   images?: string[];
   /** Set by gate() when the user said no. */
   denied?: boolean;
+  /** It isn't known whether it took effect: no answer came back, or the connection was lost. */
+  unsure?: boolean;
 }
 
 /** The part of an agent the tools use. Dashboard agents fit; so do stand-ins (workflows, external MCP clients). */
@@ -2685,9 +2687,10 @@ export async function callTool(
       images: r?.images || [],
       isError: !!r?.isError,
       ...(r?.denied ? { denied: true } : {}),
+      ...(r?.unsure ? { unsure: true } : {}),
     };
   } catch (e) {
-    result = { text: `Error: ${(e as Error).message}`, isError: true };
+    result = { text: `Error: ${(e as Error).message}`, isError: true, ...(answerLost(e) ? { unsure: true } : {}) };
   }
   recordToolCall(name, {
     ms: Date.now() - started,
@@ -2696,6 +2699,14 @@ export async function callTool(
     denied: result.denied,
   });
   return result;
+}
+
+// A connection that broke, or an answer that never came, rather than a tool saying what went wrong.
+const LOST = /^(ECONNRESET|EPIPE|ETIMEDOUT|ConnectionClosed|UND_ERR_(SOCKET|HEADERS_TIMEOUT|BODY_TIMEOUT))$/;
+function answerLost(e: unknown): boolean {
+  for (let at = e; at instanceof Error; at = at.cause)
+    if (at.name === 'TimeoutError' || LOST.test(String((at as NodeJS.ErrnoException).code ?? ''))) return true;
+  return false;
 }
 
 // Tools that read in parts already answer at a size the model chose (and task batches must stay whole).
@@ -2882,6 +2893,7 @@ async function runJsx(appId: 'photoshop' | 'aftereffects', code: string): Promis
   return {
     text: 'The script was sent, but no answer came back within 5 minutes (the app may still be starting, or a dialog is open).',
     isError: true,
+    unsure: true,
   };
 }
 
