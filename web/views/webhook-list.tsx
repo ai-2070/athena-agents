@@ -1,6 +1,6 @@
 // A routine's or an automation's webhooks: other services start it by sending to a webhook's secret address. Shown in
 // its editor, with each webhook's deliveries. The address and a secret Athena makes are shown once, when made.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ago, attempt, confirmBox, copy, navigate, toast } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
@@ -9,6 +9,7 @@ import { Field, Switch } from '../ui/controls.tsx';
 import { FormSection } from '../ui/formsection.tsx';
 import { Dot, Pill } from '../ui/marks.tsx';
 import { openModal } from '../ui/overlays.tsx';
+import { useDialogDraft } from '../unsaved.ts';
 import { Icon, useServerEvents } from '../ui/react.tsx';
 import { SelectControl } from '../ui/select.tsx';
 import type { PillTone } from '../ui/classes.ts';
@@ -285,6 +286,13 @@ function WebhookForm({
     ...(generic && eventHeader.trim() ? { eventHeader: eventHeader.trim() } : {}),
     ...(generic && idHeader.trim() ? { idHeader: idHeader.trim() } : {}),
   });
+  // (for a new one, only what you typed: the choices are one click each)
+  const form = JSON.stringify([
+    ...[name, header, prefix, eventHeader, idHeader, secret, events, perMinute, atOnce],
+    ...(existing ? [preset, algorithm, encoding, askFirst, keepBodies] : []),
+  ]);
+  const start = useRef(form);
+  useDialogDraft(() => form !== start.current);
   const save = async () => {
     setBusy(true);
     const body = {

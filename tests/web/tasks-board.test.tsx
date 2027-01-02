@@ -4,6 +4,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectEvents, state } from '../../web/core.ts';
 import * as tasks from '../../web/views/tasks.tsx';
+import { switchProject } from '../../web/unsaved.ts';
 import { pillMentions } from '../../web/taskboard.tsx';
 import type { TaskWork, AppState, BoardTask, ServerEvent } from '../../shared/types.ts';
 
@@ -192,6 +193,15 @@ const type = async (input: HTMLInputElement | HTMLTextAreaElement, text: string)
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+// would leaving the page ask?
+const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+const press = async (root: ParentNode, label: string) => {
+  await act(async () =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === label)!.click(),
+  );
+  await settle();
+};
+
 describe('the Tasks board', () => {
   it('shows this project in five columns, in rank order, with Done showing the last 14 days', async () => {
     await open();
@@ -349,6 +359,28 @@ describe('the Tasks board', () => {
         assignee: '',
       },
     });
+  });
+
+  it('closes the New task window without a question once the task is made, however long the board takes', async () => {
+    await open();
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Create a task in In review"]')!.click());
+    await settle();
+    const modal = document.querySelector<HTMLElement>('.modal')!;
+    await type(modal.querySelector<HTMLInputElement>('input[aria-label="Title"]')!, 'Taste the new cake');
+    const ok = globalThis.fetch;
+    let loaded = () => {};
+    const slow = new Promise<void>((r) => (loaded = r));
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url.startsWith('/api/task-board?')) await slow;
+      return ok(url, init);
+    });
+    await act(async () => modal.querySelector('form')!.requestSubmit());
+    await settle();
+    await act(async () => modal.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
+    await settle();
+    expect(document.querySelectorAll('.modal[data-open]')).toHaveLength(0);
+    loaded();
+    await settle();
   });
 
   it('"Create another" puts you back in the title, ready to type the next one', async () => {
@@ -785,6 +817,76 @@ describe("a task's own page", () => {
     await settle();
     expect(el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Title"]')!.value).toBe('Write the new menu');
     expect(box().value).toBe('half a comment');
+  });
+
+  it('asks before a comment half written is lost: leaving, or opening another project; not once it is sent', async () => {
+    await open(['p1', 'a']);
+    const box = () => el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]')!;
+    expect(asks()).toBe(false);
+    await type(box(), 'half a comment');
+    expect(asks()).toBe(true);
+    const go = vi.fn(async () => ({}));
+    let switched: Promise<unknown>;
+    await act(async () => void (switched = switchProject(go)));
+    await settle();
+    expect(document.querySelector('.modal')!.textContent).toContain('You have changes that aren’t saved.');
+    await press(document.querySelector('.modal')!, 'Cancel');
+    await switched!;
+    expect(go).not.toHaveBeenCalled();
+    expect(box().value).toBe('half a comment');
+    await act(async () => box().form!.requestSubmit());
+    await settle();
+    expect(asks()).toBe(false);
+  });
+
+  it('asks about a file attached to a comment, and about a comment of yours being changed', async () => {
+    board[0] = { ...board[0], comments: [{ id: 'c1', by: 'you', byName: 'You', text: 'Mine', at: now }] };
+    await open(['p1', 'a']);
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Edit comment"]')!.click());
+    expect(asks()).toBe(false);
+    await type(el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Edit comment"]')!, 'Mine, longer');
+    expect(asks()).toBe(true);
+    await press(el, 'Cancel');
+    expect(asks()).toBe(false);
+    const form = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"]')!.form!;
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true });
+    const file = new File(['x'], 'menu.txt');
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [file], items: [] } });
+    await act(async () => form.dispatchEvent(drop));
+    await settle();
+    expect(form.textContent).toContain('menu.txt');
+    expect(asks()).toBe(true);
+  });
+
+  it('asks about a description being written, not after Cancel, Save or removing the task', async () => {
+    await open(['p1', 'a']);
+    const write = async (text: string) => {
+      await act(async () =>
+        [...el.querySelectorAll('button')].find((b) => /^(Edit|Add a description…)$/.test(b.textContent!))!.click(),
+      );
+      expect(asks()).toBe(false);
+      await type(el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Description"]')!, text);
+      expect(asks()).toBe(true);
+    };
+    await write('Butter');
+    await press(el, 'Cancel');
+    expect(asks()).toBe(false);
+    await write('Flour');
+    await press(el, 'Save');
+    expect(board[0].description).toBe('Flour');
+    expect(asks()).toBe(false);
+    await write('Sugar');
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="More for this task"]')!.click());
+    await settle();
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((i) => i.textContent === 'Remove task')!
+        .click(),
+    );
+    await settle();
+    await press(document.querySelector('.modal')!, 'Remove');
+    expect(location.hash).toBe('#/tasks');
+    expect(asks()).toBe(false);
   });
 
   it("shows @mentions of agents as pills, and @ in the comment box offers the project's agents", async () => {

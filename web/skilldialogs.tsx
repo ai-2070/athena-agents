@@ -14,6 +14,7 @@ import { openModal } from './ui/overlays.tsx';
 import { SkillMark } from './skillmark.tsx';
 import type { ClaudeSkill, Skill, SkillInstallResult } from '../shared/types.ts';
 import { composing } from './keys.ts';
+import { useDialogDraft } from './unsaved.ts';
 
 interface Fields {
   name: string;
@@ -66,6 +67,11 @@ function SkillEditor({
     description: desc.current?.value ?? '',
     body: body.current?.value ?? '',
   });
+
+  // (read back from the boxes, which may write line breaks their own way)
+  const start = useRef('');
+  useEffect(() => void (start.current = JSON.stringify(fields())), []);
+  useDialogDraft(() => !!ask.current?.value.trim() || tray.count() > 0 || JSON.stringify(fields()) !== start.current);
 
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {

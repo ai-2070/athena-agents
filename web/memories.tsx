@@ -15,6 +15,7 @@ import { SelectControl } from './ui/select.tsx';
 import { domButton } from './ui/dom.ts';
 import { icon } from './icons.ts';
 import { composing } from './keys.ts';
+import { useDialogDraft } from './unsaved.ts';
 import { MEMORY_CATEGORIES, MEMORY_TEXT_MAX } from '../shared/memories.ts';
 import type {
   MemoryCategory,
@@ -105,6 +106,8 @@ export function MemoriesPanel({ owner, projectId }: { owner: string; projectId?:
   };
 
   const records = list?.records ?? [];
+  const edited = records.find((r) => r.id === editing);
+  useDialogDraft(() => !!adding.trim() || (!!edited && draft !== edited.text));
   return (
     <div className="memories flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -299,13 +302,13 @@ export function openMemories(owner: string, name: string, { projectId }: { proje
       <Icon name="brain" size={16} />
       {` ${name} · Memories`}
     </span>,
-    (shut) => (
+    () => (
       <>
         <div className="modal-body">
           <MemoriesPanel owner={owner} projectId={projectId} />
         </div>
         <div className="modal-foot">
-          <Button variant="ghost" onClick={shut}>
+          <Button variant="ghost" onClick={() => m.leave()}>
             Close
           </Button>
         </div>

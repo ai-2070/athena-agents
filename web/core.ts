@@ -377,6 +377,8 @@ export interface ModalOptions {
   /** Animate away when closed; on unless false. */
   exit?: boolean;
   onClose?: () => void;
+  /** Asked before Esc, the X or a click outside closes it; false keeps it open. */
+  mayClose?: () => boolean | Promise<boolean>;
 }
 export interface ModalHandle {
   close: () => void;
@@ -390,6 +392,7 @@ export function modal({
   narrow = false,
   exit = true,
   onClose,
+  mayClose,
 }: ModalOptions = {}): ModalHandle {
   return openDialog({
     title: asNodes(title),
@@ -398,6 +401,7 @@ export function modal({
     narrow,
     exit,
     onClose,
+    mayClose,
   });
 }
 
@@ -424,6 +428,10 @@ export function confirmBox(
   });
 }
 
+/** Asks before a dialog closes over something typed in it. true: close it. */
+export const askToClose = () =>
+  confirmBox('What you typed here isn’t saved. Close without saving it?', { ok: 'Close', danger: true });
+
 export interface PromptOptions {
   label?: string;
   value?: string;
@@ -439,6 +447,7 @@ export function promptBox(
     const input: HTMLTextAreaElement | HTMLInputElement = multiline
       ? h('textarea', { value, placeholder, rows: 8 })
       : h('input', { value, placeholder });
+    const start = input.value;
     let m: ModalHandle;
     const done = (v: string | null) => {
       resolve(v);
@@ -453,6 +462,8 @@ export function promptBox(
         h('button', { class: buttonClass(), onclick: () => done(input.value) }, ok),
       ],
       onClose: () => resolve(null),
+      // (one line is typed again in a moment; a whole note isn't)
+      mayClose: multiline ? () => input.value === start || askToClose() : undefined,
     });
     setTimeout(() => input.focus(), 30);
     if (!multiline)

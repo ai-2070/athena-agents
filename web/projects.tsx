@@ -29,7 +29,7 @@ import type { BackupListing, BackupSummary } from './backup.tsx';
 import { attachTray, PICKER_LABELLED } from './attach.tsx';
 import type { AttachTray } from './attach.tsx';
 import type { Project, ProjectsOverview } from '../shared/types.ts';
-import { switchProject } from './unsaved.ts';
+import { switchProject, useDialogDraft } from './unsaved.ts';
 
 export type NewProjectMode = 'new' | 'existing' | 'github' | 'backup';
 /** A project just made, copied or added: what was loaded back from its folder or copied with it. */
@@ -215,6 +215,16 @@ function NewProjectWindow({ info, startMode, onDone, close, made, tray }: NewPro
   modeRef.current = mode;
   const loadedBackups = useRef(false);
   const stopTrayDrop = useRef<(() => void) | null>(null);
+
+  // (a backup's own name and description, and a suggested folder, weren't typed)
+  const typed = (touched: { current: boolean }, text: string) => touched.current && !!text.trim();
+  useDialogDraft(
+    () =>
+      tray.count() > 0 ||
+      // once the project exists, only its files are left to save
+      (!created &&
+        (typed(touchedName, name) || typed(touchedFolder, folder) || typed(touchedAbout, about) || !!repo.trim())),
+  );
 
   // a blank name falls back to the repo's name (GitHub only); otherwise the server asks for one
   const repoName = () =>

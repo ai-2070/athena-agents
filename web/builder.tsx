@@ -12,6 +12,7 @@ import { mcpOptions } from './mcpcopies.ts';
 import { attachTray, baseName, isFolderPath, PICKER_LABELLED } from './attach.tsx';
 import type { AttachTray } from './attach.tsx';
 import { openModal } from './ui/overlays.tsx';
+import { useDialogDraft } from './unsaved.ts';
 import { Button } from './ui/button.tsx';
 import { ChipSet, Field } from './ui/controls.tsx';
 import { Pill } from './ui/marks.tsx';
@@ -126,6 +127,9 @@ function BranchBuilder({
     const t = setTimeout(() => (b.name ? desc.current : name.current)?.focus(), 30);
     return () => clearTimeout(t);
   }, []);
+
+  const start = useRef(JSON.stringify(b));
+  useDialogDraft(() => tray.count() > 0 || JSON.stringify(b) !== start.current);
 
   const byId = () =>
     new Map<string, Agent>([...hired, ...(state.data?.agents || []).map((a): [string, Agent] => [a.id, a])]);

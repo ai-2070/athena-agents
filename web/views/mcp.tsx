@@ -3,11 +3,12 @@ import { Button } from '../ui/button.tsx';
 import { CHIPS_CLASS, chipClass } from '../ui/classes.ts';
 import { Pill } from '../ui/marks.tsx';
 import { Plate } from '../ui/surface.tsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { attempt, confirmBox, copy, refreshSoon } from '../core.ts';
 import { rpc } from '../client/rpc.ts';
 import { Field, PanelNote, Row, SearchBox, Section, Segmented } from '../ui/controls.tsx';
 import { openModal } from '../ui/overlays.tsx';
+import { useDialogDraft } from '../unsaved.ts';
 import { presetIcon } from '../preseticons.ts';
 import { onThemeChange } from '../theme.ts';
 import { DomNode, reactPage } from '../ui/react.tsx';
@@ -578,6 +579,13 @@ function ServerForm({
       .map(([k, v]) => `${k}: ${v}`)
       .join('\n'),
   );
+  // (for a new one, only what you typed: picking a kind again is one click. A box emptied again is as it was.)
+  const form = JSON.stringify(
+    [newName, name ? c : { ...c, type: '', kind: '' }, args, env, headers],
+    (_, v: unknown) => (v === '' ? undefined : v),
+  );
+  const start = useRef(form);
+  useDialogDraft(() => form !== start.current);
   const save = async () => {
     const body = {
       name: newName,
@@ -743,6 +751,9 @@ function CopyForm({
   const [others, setOthers] = useState<Record<string, { label: string; useFor: string }>>(() =>
     Object.fromEntries(copies.map((n) => [n, { label: servers[n].label || '', useFor: servers[n].useFor || '' }])),
   );
+  const form = JSON.stringify([mine, others]);
+  const start = useRef(form);
+  useDialogDraft(() => form !== start.current);
   const save = async () => {
     // only the ones whose label or "use for" changed
     const changed = Object.fromEntries(

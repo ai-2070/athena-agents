@@ -69,6 +69,7 @@ import type {
   TaskBoardData,
 } from '../../shared/types.ts';
 import { composing } from '../keys.ts';
+import { useUnsaved } from '../unsaved.ts';
 
 export { place, rankBetween } from '../taskcard.tsx';
 
@@ -748,6 +749,8 @@ function TaskDocument({ task, onChange }: { task: BoardTask; onChange: (t: Board
     }
     void save({ status: s });
   };
+  // removed: leaving the page doesn't ask about what was being written on it
+  const gone = useRef(false);
   const remove = async () => {
     if (
       !(await confirmStop(task)) ||
@@ -756,6 +759,7 @@ function TaskDocument({ task, onChange }: { task: BoardTask; onChange: (t: Board
       return;
     try {
       await rpc.taskBoard.remove(ref(task));
+      gone.current = true;
       navigate('#/tasks');
     } catch (e) {
       toast(errorText(e), 'error');
@@ -834,7 +838,7 @@ function TaskDocument({ task, onChange }: { task: BoardTask; onChange: (t: Board
               </Button>
             </div>
           ) : null}
-          <DescriptionEditor task={task} mentions={mentions} onSave={save} />
+          <DescriptionEditor task={task} mentions={mentions} gone={gone} onSave={save} />
           <TaskFiles
             task={task}
             files={task.files}
@@ -842,7 +846,7 @@ function TaskDocument({ task, onChange }: { task: BoardTask; onChange: (t: Board
               void save({ files: (task.files || []).filter((x) => x.path !== f.path).map((x) => x.path) })
             }
           />
-          <Activity task={task} mentions={mentions} onChange={onChange} />
+          <Activity task={task} mentions={mentions} gone={gone} onChange={onChange} />
         </article>
         <aside aria-label="Properties" className="flex flex-col gap-4 lg:sticky lg:top-20 max-lg:order-1">
           <div className="flex flex-col gap-0.5 rounded-box border border-line bg-panel p-2 shadow-card">
@@ -1022,10 +1026,12 @@ function TitleEditor({ task, onSave }: { task: BoardTask; onSave: (title: string
 function DescriptionEditor({
   task,
   mentions,
+  gone,
   onSave,
 }: {
   task: BoardTask;
   mentions: Candidate[];
+  gone: { current: boolean };
   onSave: (patch: { description: string; files?: string[] }) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -1044,6 +1050,7 @@ function DescriptionEditor({
   const [drafting, setDrafting] = useState(false);
   // the description as it was when editing started (the page keeps loading changes made meanwhile)
   const start = useRef(task.description);
+  useUnsaved(() => !gone.current && editing && (value !== start.current || tray.count() > 0));
   useEffect(() => {
     if (!editing) setValue(task.description);
   }, [task.description, editing]);
@@ -1168,10 +1175,12 @@ function DescriptionEditor({
 function Activity({
   task,
   mentions,
+  gone,
   onChange,
 }: {
   task: BoardTask;
   mentions: Candidate[];
+  gone: { current: boolean };
   onChange: (t: BoardTask) => void;
 }) {
   const [text, setText] = useState('');
@@ -1189,6 +1198,7 @@ function Activity({
   );
   const comments = task.comments || [];
   const empty = !text.trim() && !tray.count();
+  useUnsaved(() => !gone.current && (!!text.trim() || tray.count() > 0));
   const send = async () => {
     if (busy || drafting || empty) return;
     setBusy(true);
@@ -1225,7 +1235,7 @@ function Activity({
           </span>
         </li>
         {comments.map((c) => (
-          <Comment key={c.id} task={task} comment={c} mentions={mentions} onChange={onChange} />
+          <Comment key={c.id} task={task} comment={c} mentions={mentions} gone={gone} onChange={onChange} />
         ))}
       </ol>
       <form
@@ -1285,11 +1295,13 @@ function Comment({
   task,
   comment: c,
   mentions,
+  gone,
   onChange,
 }: {
   task: BoardTask;
   comment: BoardComment;
   mentions: Candidate[];
+  gone: { current: boolean };
   onChange: (t: BoardTask) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -1297,6 +1309,7 @@ function Comment({
   const box = useRef<HTMLTextAreaElement>(null);
   useMentionBox(box, mentions, editing);
   useCaretAtEnd(box, editing);
+  useUnsaved(() => !gone.current && editing && value !== c.text);
   const at = { ...ref(task), commentId: c.id };
   const edit = () => (setValue(c.text), setEditing(true));
   const save = async () => {

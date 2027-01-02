@@ -2,7 +2,7 @@
 // core.ts call in here with ready-made DOM nodes. One React root holds them all. A dialog opened while
 // another is open nests inside it, so Escape and focus go to the one on top, and closing one closes
 // the ones above it.
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useRef, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createAppRoot } from './root.tsx';
@@ -224,6 +224,9 @@ export function openDialog(spec: DialogSpec): OpenDialog {
   return { close: () => closeEntry(entry), leave: () => void leaveEntry(entry), el };
 }
 
+/** Where a form inside openModal puts its mayClose (useDialogDraft in web/unsaved.ts), for a dialog opened without one. */
+export const MayCloseContext = createContext<{ current: DialogSpec['mayClose'] | null } | null>(null);
+
 /** A dialog with React content, for React pages. content gets close(); it draws <div className="modal-body">
  *  and, if it has buttons, <div className="modal-foot">. It stacks with every other dialog. */
 export function openModal(
@@ -238,6 +241,7 @@ export function openModal(
 ): OpenDialog {
   let handle: OpenDialog | null = null;
   const close = () => handle?.close();
+  const own: { current: DialogSpec['mayClose'] | null } = { current: null };
   handle = openDialog({
     title: [],
     titleNode: title,
@@ -246,8 +250,12 @@ export function openModal(
     narrow,
     medium,
     onClose,
-    mayClose,
-    content: <ModalContent render={() => content(close)} />,
+    mayClose: mayClose ?? (() => own.current?.() ?? true),
+    content: (
+      <MayCloseContext value={own}>
+        <ModalContent render={() => content(close)} />
+      </MayCloseContext>
+    ),
   });
   return handle;
 }

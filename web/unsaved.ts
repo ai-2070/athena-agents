@@ -1,7 +1,8 @@
 // Edits not saved yet: asks before leaving the page (a link, Esc, Back), showing another part of it, opening another
 // project or closing the tab would drop them.
-import { useCallback, useEffect, useRef } from 'react';
-import { confirmBox, refreshState, state } from './core.ts';
+import { useCallback, useContext, useEffect, useRef } from 'react';
+import { askToClose, confirmBox, refreshState, state } from './core.ts';
+import { MayCloseContext } from './ui/overlays.tsx';
 
 interface Draft {
   dirty: () => boolean;
@@ -63,6 +64,19 @@ export function useUnsaved(dirty: () => boolean, { stays = false }: { stays?: bo
     return () => void drafts.delete(d);
   }, []);
   return useCallback(() => void (draft.current.settled = true), []);
+}
+
+/** For a form in a dialog (openModal): Esc, the X and a click outside ask first when dirty() says something typed would
+ *  be lost. Its Cancel button and its close() after a save don't. Does nothing on a page. */
+export function useDialogDraft(dirty: () => boolean): void {
+  const latest = useRef(dirty);
+  latest.current = dirty;
+  const dialog = useContext(MayCloseContext);
+  useEffect(() => {
+    if (!dialog) return;
+    dialog.current = () => !latest.current() || askToClose();
+    return () => void (dialog.current = null);
+  }, [dialog]);
 }
 
 // ---------- going to another page ----------

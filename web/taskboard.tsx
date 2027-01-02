@@ -35,6 +35,7 @@ import type {
   TaskWorkState,
 } from '../shared/types.ts';
 import { composing } from './keys.ts';
+import { useDialogDraft } from './unsaved.ts';
 
 export const STATUSES: readonly { value: BoardStatus; label: string; icon: string; tone: string }[] = [
   { value: 'todo', label: 'To do', icon: 'circle-dashed', tone: 'text-dim' },
@@ -653,6 +654,9 @@ function Composer({
     () => (frame.current ? tray.dropZone(frame.current, 'Drop files to attach them to the task') : undefined),
     [tray],
   );
+  // (made already: the board is only loading again)
+  const made = useRef(false);
+  useDialogDraft(() => !made.current && (!!title.trim() || !!description.trim() || tray.count() > 0));
   const choices = projects.length ? projects : [{ id: here, name: state.data?.project?.name || 'This project' }];
 
   const submit = async () => {
@@ -673,6 +677,7 @@ function Composer({
         files,
       });
       tray.take();
+      made.current = true;
       toast(
         `Created ${taskKey(task.number)}: ${task.title}${task.work && task.workerName ? `. ${task.workerName} started on it.` : ''}`,
       );
@@ -681,6 +686,7 @@ function Composer({
         // the properties stay for the next one; its words start afresh
         setTitle('');
         setDescription('');
+        made.current = false;
         setNextOne((n) => n + 1);
       } else close();
     } catch (e) {

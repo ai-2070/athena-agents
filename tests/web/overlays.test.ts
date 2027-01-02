@@ -124,6 +124,23 @@ describe('confirmBox() and promptBox()', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(await answer).toBe('Grace');
   });
+
+  it('a promptBox for a longer text asks before Esc loses it; a one-line one just closes', async () => {
+    const line = promptBox('Name');
+    await tick();
+    document.querySelector<HTMLInputElement>('.modal-body input')!.value = 'Grace';
+    escape(dialogs()[0]);
+    expect(await line).toBeNull();
+    const note = promptBox('notes.md', { multiline: true });
+    await tick();
+    document.querySelector<HTMLTextAreaElement>('.modal[data-open] textarea')!.value = 'Half a note';
+    escape(dialogs()[0]);
+    await tick();
+    expect(dialogs()).toHaveLength(2);
+    [...dialogs()[1].querySelectorAll('button')].find((b) => b.textContent === 'Close')!.click();
+    expect(await note).toBeNull();
+    expect(dialogs()).toHaveLength(0);
+  });
 });
 
 describe('toast()', () => {
