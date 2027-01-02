@@ -1529,8 +1529,9 @@ export function resolveCommand(command: string, args: string[]): { command: stri
   if (found && /\.exe$/i.test(found)) return { command: found, args };
   const direct = found && shimTarget(found);
   if (direct) return { command: direct.command, args: [...direct.args, ...args] };
-  // (an argument with a space is sent in quotes, where only these still mean something)
-  const bad = [command, ...args].find((a) => (/\s/.test(a) ? /["%\r\n]/ : /["%&|<>^\r\n]/).test(a));
+  // (an argument with a space or a tab is sent in quotes, where only these still mean something. No other blank gets
+  // quotes, so one with a no-break space is held to the same as one with none)
+  const bad = [command, ...args].find((a) => (/[ \t]/.test(a) ? /["%\r\n]/ : /["%&|<>^\r\n]/).test(a));
   if (bad !== undefined)
     throw new Error(
       `"${command}" is a .cmd or .bat file, and "${bad.slice(0, 80)}" has characters that can't be passed to one safely. Give the program it starts as the command instead.`,
@@ -1567,6 +1568,8 @@ class LocalServer extends StdioClientTransport {
 }
 
 const clients = new Map<string, Promise<Client>>();
+// gives up on a connection that is still being made (nothing once it is there)
+const stops = new WeakMap<Promise<Client>, () => void>();
 // Only the connection that closed: an old one closing after a settings change must not drop the new one
 // (the next call would start yet another server and leave this one running).
 const dropClient = (name: string, job: Promise<Client>) => {
@@ -1646,6 +1649,10 @@ async function connect(name: string, { test = false } = {}): Promise<Client> {
   if (!cfg) throw new Error(`No MCP server named "${name}".`);
   if (cfg.enabled === false && !test) throw new Error(`The MCP server "${name}" is turned off.`);
   if (clients.has(name)) return clients.get(name)!;
+  // (switched off, changed or removed while it starts: nothing waits for it any longer)
+  const stop = Promise.withResolvers<never>();
+  stop.promise.catch(() => {});
+  let stopped = false;
   const job = (async () => {
     const client = new Client({ name: 'athena-agents', version: '1.6.0' });
     if (cfg.type === 'stdio') {
@@ -1658,8 +1665,12 @@ async function connect(name: string, { test = false } = {}): Promise<Client> {
       });
       const printed = keepOutput(name, transport.stderr, cfg);
       try {
-        await client.connect(transport);
+        await Promise.race([client.connect(transport), stop.promise]);
       } catch (e) {
+        if (stopped) {
+          await client.close().catch(() => {});
+          throw e;
+        }
         // (what it printed just before it quit may still be on its way)
         await Promise.race([printed, wait(300)]);
         throw e;
@@ -1669,18 +1680,20 @@ async function connect(name: string, { test = false } = {}): Promise<Client> {
       const url = new URL(cfg.url);
       const requestInit = { headers: cfg.headers || {} };
       try {
-        await client.connect(new StreamableHTTPClientTransport(url, { requestInit }));
+        await Promise.race([client.connect(new StreamableHTTPClientTransport(url, { requestInit })), stop.promise]);
       } catch (e) {
         await client.close().catch(() => {});
+        if (stopped) throw e;
         // a refused key won't work the older way either
         const status = authStatus(e);
         if (status) throw new Error(needsSignIn(status));
         // Older servers only speak SSE.
         const c2 = new Client({ name: 'athena-agents', version: '1.6.0' });
         try {
-          await c2.connect(new SSEClientTransport(url, { requestInit }));
+          await Promise.race([c2.connect(new SSEClientTransport(url, { requestInit })), stop.promise]);
         } catch (e2) {
           await c2.close().catch(() => {});
+          if (stopped) throw e2;
           const status2 = authStatus(e2);
           if (status2) throw new Error(needsSignIn(status2));
           throw new Error(
@@ -1702,6 +1715,10 @@ async function connect(name: string, { test = false } = {}): Promise<Client> {
     return client;
   });
   clients.set(name, job);
+  stops.set(job, () => {
+    stopped = true;
+    stop.reject(new Error('It was changed, switched off or removed while it was starting.'));
+  });
   try {
     return await job;
   } catch (e) {
@@ -1741,8 +1758,9 @@ export async function disconnect(name: string) {
   clients.delete(name);
   forgetTools(name);
   if (job) {
+    stops.get(job)?.();
     try {
-      (await job).close();
+      await (await job).close();
     } catch {
       /* already closed */
     }

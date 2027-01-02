@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as mcp from '../../server/mcp.ts';
 import { gatherTools, TOOL_WAIT } from '../../server/apitools.ts';
 import { newAgent } from '../../server/library.ts';
-import { until } from './wait.ts';
+import { closeServer, until } from './wait.ts';
 
 // A tiny stdio MCP server: "crash" prints and quits, "progress" reports progress while it works, "quiet" doesn't.
 const FAKE = `
@@ -26,7 +26,7 @@ if (mode === 'crash') {
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
 require('readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const m = JSON.parse(line);
-  if (m.method === 'initialize' && mode === 'slowcrash') return;
+  if (m.method === 'initialize' && (mode === 'slowcrash' || mode === 'mute')) return;
   if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } } });
   else if (mode === 'paged' && m.method === 'tools/list')
     send({ jsonrpc: '2.0', id: m.id, result: m.params && m.params.cursor === 'p2'
@@ -185,6 +185,31 @@ describe("a local server's process", () => {
     expect(alive(pid)).toBe(false);
   }, 20_000);
 
+  it('ends when it is removed or changed while it is still starting', async () => {
+    const pidFile = path.join(dir, 'mute.pid');
+    local('mute', 'mute', { PID_FILE: pidFile, STAYS: '1' });
+    const first = mcp.listTools('mute').then(
+      () => null,
+      (e: unknown) => e,
+    );
+    const pid = await pidIn(pidFile);
+    mcp.removeServer('mute');
+    // (well before the 60 seconds it gets to start)
+    expect(String(await first)).toContain('while it was starting');
+    await until(() => !alive(pid));
+    // and one at a link that never answers, either way
+    const silent = http.createServer(() => {});
+    await new Promise<void>((r) => silent.listen(0, '127.0.0.1', () => r()));
+    mcp.saveServer('silent', { url: `http://127.0.0.1:${(silent.address() as AddressInfo).port}/mcp` });
+    const second = mcp.listTools('silent').then(
+      () => null,
+      (e: unknown) => e,
+    );
+    await mcp.disconnect('silent');
+    expect(String(await second)).toContain('while it was starting');
+    await closeServer(silent);
+  }, 30_000);
+
   it('ends after the test of a server that is turned off', async () => {
     const pidFile = path.join(dir, 'off.pid');
     mcp.saveServer('off', {
@@ -218,7 +243,20 @@ describe('starting a .cmd on Windows', () => {
     for (const text of ['"%_prog%" --import tsx "%dp0%\\cli.js" %*\r\n', '@echo off\r\necho %*\r\n']) {
       fs.writeFileSync(shim, text);
       expect(mcp.resolveCommand(shim, ['-y', 'a & b']).args).toEqual(['/c', shim, '-y', 'a & b']);
-      for (const bad of ['x&calc', 'a|b', '"', 'a "b', '%PATH%', 'a %PATH%', 'a\nb', '>x'])
+      for (const bad of [
+        'x\u00a0&calc',
+        'x\v&calc',
+        'x\f|calc',
+        'x\u3000>y',
+        'x&calc',
+        'a|b',
+        '"',
+        'a "b',
+        '%PATH%',
+        'a %PATH%',
+        'a\nb',
+        '>x',
+      ])
         expect(() => mcp.resolveCommand(shim, [bad]), bad).toThrow(/can't be passed to one safely/);
     }
     // an agent runs without the one that can't start
