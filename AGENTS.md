@@ -117,8 +117,11 @@ scripts' tests (`python -m pytest tests/skills`, Python 3.11). `.github/workflow
 - Colour comes from theme tokens (`bg-bg`, `bg-panel`, `border-line`, `text-ink`, `text-dim`, `text-accent`), never
   hard-coded hex for chrome. The accent is user-picked: don't assume a hue. Green "on", amber "waiting", red "failed".
 - Canvases, three.js and the terminal can't use `var()`: read `isDark()` / `themeColor()`, restyle on `onThemeChange()`.
-- Sentence case everywhere (except the sidebar menu); mono only for code, paths, ids and keys. No uppercase
+- Sentence case everywhere, the sidebar menu too; mono only for code, paths, ids and keys. No uppercase
   letter-spaced captions, coloured glows or gradient text. Controls `rounded-ctl`, cards `rounded-box`.
+- No ornament on pages, panels or controls. The brand is the helmet logo and the wordmark in `font-brand` (Cinzel), used
+  nowhere else but the app's name; the Brain's rotunda on the Station map (`web/views/stationtemple.ts`) is the one
+  decorative piece.
 - **Controls are components, not class strings**: `Button`, `IconButton` (`web/ui/button.tsx`), `Pill`, `Badge`, `Dot`,
   `Chip` (`web/ui/marks.tsx`), `Plate` (`web/ui/surface.tsx`); plain DOM uses `dom*` from `web/ui/dom.ts`. Their look
   lives in `web/ui/classes.ts`: don't restyle them from outside. Old class names (`btn`, `pill ok`…) are bare markers.

@@ -69,7 +69,6 @@ export interface StationPalette {
   sunK: number;
   rim: number;
   rimK: number;
-  dots: number;
   /** how soft glows go on the map: added up in the dark, laid on normally in the light (added light would vanish on white) */
   blend: THREE.Blending;
   /** how strong a glow shows (its own opacity times this) */
@@ -130,6 +129,41 @@ export interface StationPalette {
   };
   /** the disc behind a team's symbol, and its edge and glyph colours get the team's own */
   disc: string;
+  // the temple (stationtemple.ts): its stone, and a muted version of the paint a Greek temple had
+  marble: string;
+  /** plinths, and other stone in the shade */
+  marbleLow: string;
+  /** the steps round a platform, and the line along their edges */
+  step: string;
+  stepEdge: string;
+  capital: string;
+  abacus: string;
+  glyph: string;
+  /** the stone band between the painted ones */
+  metope: string;
+  taenia: string;
+  gold: string;
+  /** the bottom of a coffer, and its stepped sides */
+  coffer: string;
+  cofferEdge: string;
+  /** the dome's inside, between the coffers */
+  vault: string;
+  /** where the rotunda is cut open, and the line round it */
+  section: string;
+  sectionEdge: string;
+  /** the light that falls through the eye of the dome: a lamp's by night, the sun's by day (its middle and its edge) */
+  ray: string;
+  sunCore: string;
+  sunEdge: string;
+  /** by day, stone and floor in the dome's shade ('' by night) */
+  shade: string;
+  shadeFloor: string;
+  wall: string;
+  /** the inlaid floor: its lines, its two coloured marbles and the slabs they sit in */
+  inlayLine: string;
+  inlayA: string;
+  inlayB: string;
+  inlaySlab: string;
 }
 
 const FALLBACK = {
@@ -171,7 +205,6 @@ export const pal: StationPalette = {
   sunK: 0,
   rim: 0,
   rimK: 0,
-  dots: 0,
   blend: THREE.NormalBlending,
   glowK: 1,
   wireK: 1,
@@ -221,6 +254,31 @@ export const pal: StationPalette = {
     workTrack: '',
   },
   disc: '',
+  marble: '',
+  marbleLow: '',
+  step: '',
+  stepEdge: '',
+  capital: '',
+  abacus: '',
+  glyph: '',
+  metope: '',
+  taenia: '',
+  gold: '',
+  coffer: '',
+  cofferEdge: '',
+  vault: '',
+  section: '',
+  sectionEdge: '',
+  ray: '',
+  sunCore: '',
+  sunEdge: '',
+  shade: '',
+  shadeFloor: '',
+  wall: '',
+  inlayLine: '',
+  inlayA: '',
+  inlayB: '',
+  inlaySlab: '',
 };
 
 const toneCache = new Map<string, string>();
@@ -256,13 +314,12 @@ export function refreshPalette(): void {
   pal.clear = num(floor);
   pal.blend = dark ? THREE.AdditiveBlending : THREE.NormalBlending;
   if (dark) {
-    pal.ambient = 0xbfc8ff;
+    pal.ambient = 0xdcdde4;
     pal.ambientK = 0.55;
     pal.sun = 0xffffff;
     pal.sunK = 1.1;
-    pal.rim = 0x7fb6ff;
+    pal.rim = 0xd9dcea;
     pal.rimK = 0.35;
-    pal.dots = num(mix(floor, ink, 0.13));
     pal.glowK = 0.85;
     pal.wireK = 1;
     pal.lampK = 1;
@@ -289,12 +346,11 @@ export function refreshPalette(): void {
     pal.disc = mix(floor, ink, 0.05);
   } else {
     pal.ambient = 0xffffff;
-    pal.ambientK = 1.55;
+    pal.ambientK = 1.4;
     pal.sun = 0xfffaf2;
     pal.sunK = 2.1;
     pal.rim = 0xe4e8ff;
     pal.rimK = 0.4;
-    pal.dots = num(mix(floor, pal.line2, 0.75));
     pal.glowK = 0.5;
     pal.wireK = 1.5;
     pal.lampK = 0.25;
@@ -326,6 +382,54 @@ export function refreshPalette(): void {
   pal.failed.set(red);
   pal.done.set(ok);
   pal.lead.set(amber);
+  // (the map's own: nothing else on the page is painted. Muted, so the accent and the status colours stand out)
+  const [glyph, taenia, gilt] = dark ? ['#8d8672', '#7d5f4e', '#a8946a'] : ['#6f8fb3', '#b98b7c', '#b9a06c'];
+  pal.taenia = taenia;
+  pal.gold = gilt;
+  if (dark) {
+    // moonlit stone on black, its paint worn down to the gilding
+    pal.marble = '#b4aa98';
+    pal.marbleLow = '#7d7567';
+    pal.step = '#4a443b';
+    pal.stepEdge = mix(gilt, floor, 0.35);
+    pal.capital = mix('#b4aa98', gilt, 0.55);
+    pal.abacus = gilt;
+    pal.glyph = glyph;
+    pal.metope = '#2a251d';
+    pal.coffer = '#171310';
+    pal.cofferEdge = mix(gilt, '#171310', 0.45);
+    pal.vault = '#9d9382';
+    pal.section = mix(gilt, floor, 0.12);
+    pal.sectionEdge = gilt;
+    pal.ray = mix(amber, '#ffffff', 0.35);
+    pal.shade = pal.shadeFloor = pal.wall = pal.sunCore = pal.sunEdge = '';
+    pal.inlayLine = mix(floor, ink, 0.1);
+    pal.inlayA = pal.inlayB = pal.inlaySlab = floor;
+  } else {
+    // new marble in the sun, painted as the Parthenon was
+    pal.marble = '#fbfcfd';
+    pal.marbleLow = '#e3e8ed';
+    pal.step = '#f1f4f7';
+    pal.stepEdge = mix(pal.line2, ink, 0.08);
+    pal.capital = '#fdfaf2';
+    pal.abacus = mix(gilt, '#ffffff', 0.25);
+    pal.glyph = glyph;
+    pal.metope = '#ffffff';
+    pal.coffer = mix(glyph, '#ffffff', 0.1);
+    pal.cofferEdge = mix(glyph, '#ffffff', 0.62);
+    pal.vault = '#b7c6d6';
+    pal.section = taenia;
+    pal.sectionEdge = mix(taenia, ink, 0.45);
+    pal.ray = '#ffe7b0';
+    pal.sunCore = '#fffdf6';
+    pal.sunEdge = '#ffdc8f';
+    pal.shade = '#c2cfdd';
+    pal.wall = '#7f99b6';
+    pal.shadeFloor = '#4f7299';
+    pal.inlayLine = mix(pal.line2, floor, 0.35);
+    pal.inlayA = pal.inlayB = mix(floor, pal.line2, 0.5);
+    pal.inlaySlab = mix(floor, '#ffffff', 0.5);
+  }
   const s = pal.screen;
   if (dark) {
     s.idleBg = mix(floor, ink, 0.07);

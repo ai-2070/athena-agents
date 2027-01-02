@@ -121,7 +121,10 @@ describe('framing the whole station', () => {
   it('leaves the agents names off a phone map drawn too small for them', () => {
     expect(chipsShown(4, false)).toBe(true);
     expect(chipsShown(4, true)).toBe(false);
-    expect(chipsShown(12, true)).toBe(true);
+    // the whole map on a phone: names come with one tap on Zoom in, or for the team that is open
+    expect(chipsShown(11, true)).toBe(false);
+    expect(chipsShown(11 * 1.3, true)).toBe(true);
+    expect(chipsShown(4, true, true)).toBe(true);
   });
 
   it('pins a card on the side away from its platform', () => {

@@ -292,7 +292,7 @@ export interface BrainAction {
   /** background: the picture's path (absolute, or in the project folder); clear: true takes it away */
   image?: unknown;
   clear?: unknown;
-  /** background: how strong the picture and the classic map's dots are, 0-100 or "default" */
+  /** background: how strong the picture and the pattern on the classic map's floor are, 0-100 or "default" */
   opacity?: unknown;
   dots?: unknown;
   /** install_skill: the GitHub link, and who gets what it installs */
@@ -671,7 +671,7 @@ export async function snapshot({
         ? `What the user said the project is: ${p.description}`
         : 'The user has not described the project yet.',
     station: () =>
-      `Station background: ${backgroundFile(p) ? 'a picture the user or you set (background clear:true takes it away)' : 'none (the plain map; the background action sets a picture)'}; picture opacity ${p.backgroundOpacity !== undefined ? `${p.backgroundOpacity}%` : `the default (${BACKGROUND_OPACITY.classic}% classic, ${BACKGROUND_OPACITY.world}% voxel)`}, map dots opacity ${mapDotsOpacity(p)}%`,
+      `Station background: ${backgroundFile(p) ? 'a picture the user or you set (background clear:true takes it away)' : 'none (the plain map; the background action sets a picture)'}; picture opacity ${p.backgroundOpacity !== undefined ? `${p.backgroundOpacity}%` : `the default (${BACKGROUND_OPACITY.classic}% classic, ${BACKGROUND_OPACITY.world}% voxel)`}, floor pattern (dots) opacity ${mapDotsOpacity(p)}%`,
     folder: () => `Project folder (the Brain folder, every agent's default workspace): ${root}`,
     size: () => (info ? `Size: ${info.files} files, ${info.sizeMB} MB` : ''),
     git: () =>
@@ -1187,7 +1187,7 @@ read_skill {"name":"<skill id>"}   (you get the skill's whole text)
 {"do":"station_look","look":"world"|"scene"|"classic"}   (how the Station looks, for every project: "world" draws the voxel world, "scene" shows the project's scene page (agents with the Station scene tools make it), "classic" is the dark map; only when the user asks for it, or asks for a world while the Station is classic)
 {"do":"scene_restore","version":"<a version id from scene_versions, or a template: 'starter', 'garden' (underwater garden), 'solar' (solar system)>","path":"<only this file>"}   (puts an earlier version of the Station's scene back, or replaces it with a template; it is kept as a new version, so it can be undone; only when the user asks)
 {"do":"background","image":"<path of a PNG, JPG, WebP or GIF picture, or a WebM or MP4 video (it plays muted, on a loop): a file the user attached, or one in the project folder>"}  or  {"do":"background","clear":true}   (the picture or video behind the Station's map in this project, in the classic and the voxel look, where it takes the sky's place; only when the user asks)
-{"do":"background","opacity":40,"dots":20}   (how strong that picture and the classic map's floor dots are in this project, in percent: 0 hides it, 100 is full; "default" puts one back; either one alone is fine, and they go with "image" too; only when the user asks)
+{"do":"background","opacity":40,"dots":20}   (how strong that picture and the pattern on the classic map's floor are in this project, in percent: 0 hides it, 100 is full; "default" puts one back; either one alone is fine, and they go with "image" too; only when the user asks)
 {"do":"world_env","preset":"station|day|golden|dusk|night|overcast|snow","sun":{"elevation":8},"fog":{"density":0.4},"weather":"none|snow|rain|petals|leaves|dust","wind":[1,0,0.5]}   (the world's time of day, sky, sun, fog, weather and wind; only what changes)
 {"do":"world_light","op":"add|change|remove","light":"name (change, remove)","name":"…","kind":"point|spot","color":"#ffb860","intensity":0-10,"range":12,"anchor":"world","object":"object name","position":[x,y,z],"flicker":0.3}   (glowing voxels light their surroundings by themselves; add lights for doorways, spotlights, fires)
 {"do":"skin","to":"agent|team|brain","id":"<agent or team id>","character":"prefab","desk":"prefab","platform":"prefab","hub":"prefab","shell":"prefab","states":{"idle":"clip","working":"clip","needs":"clip"},"offset":[x,y,z],"turn":0,"scale":1,"hidden":false,"label":true,"clear":false}   (how the Brain, a team or an agent looks in the voxel world: an agent's character can be any prefab, a person, an animal, a tree, an object; hidden takes it off the map)
@@ -2880,7 +2880,7 @@ function applyAsBrain(
         done.push({ kind: 'note', text: v?.note || 'The scene already was that version' });
       } else if (kind === 'background') {
         if (auto) throw new Error('only when the user asks');
-        // how strong the picture and the map's dots are: a percent, or "default"
+        // how strong the picture and the map's floor pattern are: a percent, or "default"
         const opacity: { backgroundOpacity?: number | null; mapDotsOpacity?: number | null } = {};
         for (const [field, key] of [
           ['opacity', 'backgroundOpacity'],
@@ -2916,7 +2916,7 @@ function applyAsBrain(
             v === undefined ? [] : [v === null ? `${what} back to the default opacity` : `${what} to ${v}% opacity`];
           const text = [
             ...says('the background picture', opacity.backgroundOpacity),
-            ...says('the map dots', opacity.mapDotsOpacity),
+            ...says("the map's floor pattern", opacity.mapDotsOpacity),
           ].join(' and ');
           log('project', `The Brain set ${text} in "${p.name}"`);
           done.push({ kind: 'note', text: `Set ${text}` });

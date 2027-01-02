@@ -289,6 +289,7 @@ export function sortSessions(
 function OverviewPage() {
   const [sideWidth, setSideWidth] = useStoredWidth(SIDE_WIDTH);
   const [panelWidth, setPanelWidth] = useStoredWidth(PANEL_WIDTH);
+  const app = useAppState();
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState('');
   const [scope, setScope] = useState(() => localStorage.getItem(SCOPE_KEY) || 'all');
@@ -438,10 +439,13 @@ function OverviewPage() {
   const all = projects.flatMap((p) => p.sessions.map((s) => ({ p, s })));
   const needing = all.filter(({ s }) => s.status === 'needs-you');
   const working = all.filter(({ s }) => s.status === 'working');
+  // the open project's posts that wait in the Outbox count too, as they do on the top bar's button
+  const posts = projects.some((p) => p.id === data?.active) ? app?.outboxPending || 0 : 0;
+  const waiting = needing.length + posts;
 
   // Ctrl+Alt+N: the next session that needs you (after the one in use)
   const nextNeeding = () => {
-    if (!needing.length) return;
+    if (!needing.length) return void (posts && navigate('#/outbox'));
     const focus = layout?.focus;
     const i = needing.findIndex(({ p, s }) => focus === `${p.id}/${s.kind}:${s.id}`);
     const { p, s } = needing[(i + 1) % needing.length];
@@ -549,6 +553,7 @@ function OverviewPage() {
                 title="Needs you"
                 empty="Nothing waits for you."
                 items={needing}
+                posts={posts}
                 showProject={projects.length > 1}
                 onOpen={open}
               />
@@ -593,7 +598,7 @@ function OverviewPage() {
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {panel === 'needs' ? (
-                  <NeedsPanel projects={projects} active={active} needing={needing} onOpen={open} />
+                  <NeedsPanel projects={projects} active={active} needing={needing} posts={posts} onOpen={open} />
                 ) : null}
                 {panel === 'tasks' ? <TasksPanel key={scope} scope={scope} data={data} /> : null}
                 {panel === 'files' ? <FilesPanel projects={projects} active={active} /> : null}
@@ -610,12 +615,12 @@ function OverviewPage() {
             size="tiny"
             className="-ml-2"
             onClick={nextNeeding}
-            disabled={!needing.length}
-            title={needing.length ? 'Open the next one that needs you (Ctrl+Alt+N)' : undefined}
+            disabled={!waiting}
+            title={waiting ? 'Open the next one that needs you (Ctrl+Alt+N)' : undefined}
           >
-            <span className={`size-1.5 rounded-full ${needing.length ? 'bg-amber' : 'bg-line-2'}`} />
-            <span className={needing.length ? 'text-amber' : ''}>
-              {needing.length ? `${needing.length} need${needing.length === 1 ? 's' : ''} you` : 'Nothing needs you'}
+            <span className={`size-1.5 rounded-full ${waiting ? 'bg-amber' : 'bg-line-2'}`} />
+            <span className={waiting ? 'text-amber' : ''}>
+              {waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you` : 'Nothing needs you'}
             </span>
           </Button>
           <span className="inline-flex items-center gap-1.5">
@@ -924,23 +929,40 @@ function Section({
   title,
   empty,
   items,
+  posts = 0,
   showProject,
   onOpen,
 }: {
   title: string;
   empty: string;
   items: { p: OverviewProject; s: OverviewSession }[];
+  /** posts waiting in the open project's Outbox: a line of their own, first */
+  posts?: number;
   showProject: boolean;
   onOpen: (p: OverviewProject, s: OverviewSession) => void;
 }) {
+  const count = items.length + posts;
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h2 className="m-0 flex items-baseline gap-2 text-[14px] font-semibold text-ink">
         {title}
-        {items.length ? <span className="text-[12px] font-normal text-faint">{items.length}</span> : null}
+        {count ? <span className="text-[12px] font-normal text-faint">{count}</span> : null}
       </h2>
-      {items.length ? (
+      {count ? (
         <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-box border border-line bg-panel p-0 shadow-card">
+          {posts ? (
+            <li className="flex items-center gap-3 px-3.5 py-2.5">
+              <span className="grid w-7 flex-none place-items-center text-icon">
+                <Icon name="send" size={16} />
+              </span>
+              <div className="min-w-0 flex-1 truncate text-[13.5px] text-ink">
+                {`${posts} post${posts === 1 ? '' : 's'} waiting in the Outbox`}
+              </div>
+              <Button variant="ghost" size="small" onClick={() => navigate('#/outbox')}>
+                Review posts
+              </Button>
+            </li>
+          ) : null}
           {items.map(({ p, s }) => (
             <li key={`${p.id}/${s.kind}/${s.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
               <SessionMark session={s} project={p.id} />
@@ -972,11 +994,13 @@ function NeedsPanel({
   projects,
   active,
   needing,
+  posts,
   onOpen,
 }: {
   projects: OverviewProject[];
   active: string;
   needing: { p: OverviewProject; s: OverviewSession }[];
+  posts: number;
   onOpen: (p: OverviewProject, s: OverviewSession) => void;
 }) {
   const app = useAppState();
@@ -988,11 +1012,12 @@ function NeedsPanel({
       {approvals.map((a) => (
         <DomNode key={a.id} className="overview-approval" make={() => approvalCard(a)} deps={[a.id]} />
       ))}
-      {rest.length || !approvals.length ? (
+      {rest.length || posts || !approvals.length ? (
         <Section
           title={approvals.length ? 'And' : 'Waiting for you'}
           empty="Nothing waits for you."
           items={rest}
+          posts={posts}
           showProject={projects.length > 1}
           onOpen={onOpen}
         />

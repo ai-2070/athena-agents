@@ -686,11 +686,14 @@ export function ChatView(p: ChatViewProps) {
     size?.observe(el);
     el.addEventListener('load', stick, true);
     el.addEventListener('loadedmetadata', stick, true);
+    // the chat's font can arrive after the text it is for, which makes the list a little longer
+    document.fonts?.addEventListener?.('loadingdone', stick);
     return () => {
       watch.disconnect();
       size?.disconnect();
       el.removeEventListener('load', stick, true);
       el.removeEventListener('loadedmetadata', stick, true);
+      document.fonts?.removeEventListener?.('loadingdone', stick);
     };
   }, []);
   const onScroll = () => {

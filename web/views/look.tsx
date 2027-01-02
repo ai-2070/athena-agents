@@ -110,7 +110,7 @@ function OpacitySlider({
 }
 
 // The scene look: what it is, and the project's scene versions. (A scene draws the whole picture, so the
-// background picture and the map's dots don't apply.)
+// background picture and the floor pattern don't apply.)
 function StationScene() {
   const proj = useAppState()?.project;
   if (!proj?.id) return null;
@@ -173,7 +173,7 @@ function StationScene() {
 }
 
 // The open project's picture behind the map: a small preview, buttons to change or remove it, and how strong
-// it and the map's dots are.
+// it and the floor pattern are.
 function StationBackground({ look }: { look: 'classic' | 'world' }) {
   const proj = useAppState()?.project;
   if (!proj?.id) return null;
@@ -226,9 +226,9 @@ function StationBackground({ look }: { look: 'classic' | 'world' }) {
       <OpacitySlider
         project={proj}
         field="mapDotsOpacity"
-        label="Map dots opacity"
+        label="Floor pattern opacity"
         value={mapDotsOpacity(proj)}
-        hint="The dots on the classic map's floor. 0% hides them."
+        hint="The circles and squares on the classic map's floor. 0% hides them."
       />
     </>
   );

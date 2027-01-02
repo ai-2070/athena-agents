@@ -95,9 +95,11 @@ export function cardSide(dx: number, dy: number): { ax: number; ay: number } {
 /** Under this width the Station is a phone's: smaller cards, other margins, and it may turn the map. */
 export const NARROW = 640;
 
-/** On a phone, a map drawn smaller than this has no room for the agents' names: the cards stand for them. */
-export const CHIPS_FROM = 7;
-export const chipsShown = (pxPerUnit: number, narrow: boolean): boolean => !narrow || pxPerUnit >= CHIPS_FROM;
+/** On a phone, a map drawn smaller than this has no room for the agents' names: the cards stand for them until you zoom
+ *  in, or open the team (`open`). */
+export const CHIPS_FROM = 13.5;
+export const chipsShown = (pxPerUnit: number, narrow: boolean, open = false): boolean =>
+  !narrow || open || pxPerUnit >= CHIPS_FROM;
 
 /** The size of a team card at a zoom (map units drawn pxPerUnit pixels wide); never too small to read on a phone. */
 export const cardScale = (pxPerUnit: number, narrow: boolean): number =>
