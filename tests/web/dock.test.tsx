@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connectEvents, state } from '../../web/core.ts';
-import { initDock, savedAnswer } from '../../web/dock.tsx';
+import { askBrain, initDock, openDock, savedAnswer } from '../../web/dock.tsx';
 import type { AppState } from '../../shared/types.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,6 +22,7 @@ const serverEvent = (ev: object) =>
 
 // a Brain answer that stays on its way until the test ends it (or the page stops reading it)
 let answering: ReadableStreamDefaultController<Uint8Array> | null = null;
+let runs: object[] = [];
 const calls: { url: string; body: Record<string, unknown> }[] = [];
 beforeAll(() => {
   document.body.append(Object.assign(document.createElement('div'), { id: 'toasts' }));
@@ -52,6 +53,8 @@ beforeAll(() => {
         { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } },
       );
     if (url === '/api/brain/history') return json([]);
+    if (url === '/api/runs') return json(runs);
+    if (url === '/api/state') return json(state.data);
     if (url === '/api/workflows') return json([{ id: 't1', name: 'Thumbs', members: ['a1'], lead: 'a1', steps: [] }]);
     if (url === '/api/task-board-people/p1')
       return json({ agents: [{ id: 'a1', name: 'Scout', emoji: '🔭' }], teams: [{ id: 't1', name: 'Thumbs' }] });
@@ -314,6 +317,51 @@ describe('the Brain chat', () => {
     );
     await settle();
     expect(texts()).toEqual(['second, changed', 'first']);
+  });
+
+  it('a card left "Working…" by a dropped connection ends once it is back, so /queue goes on', async () => {
+    runs = [{ id: 'r1', agentId: 'a1', chatId: 'late-1' }];
+    await serverEvent({
+      type: 'brain-late',
+      projectId: 'p1',
+      answer: {
+        answer: 'Scout is on it.',
+        done: [],
+        delegate: { kind: 'agent', id: 'a1', name: 'Scout', sent: { chatId: 'late-1' } },
+      },
+    });
+    await settle();
+    expect(panel().textContent).toContain('Working…');
+    // (the run ended while nothing was connected)
+    runs = [];
+    await act(async () => FakeSocket.last!.onopen!());
+    await act(async () => FakeSocket.last!.onopen!());
+    await settle();
+    await settle();
+    expect(panel().textContent).not.toContain('Working…');
+  });
+
+  it('asking the Brain from elsewhere leaves what you were writing in the box', async () => {
+    const write = (text: string) =>
+      act(async () => {
+        input().value = text;
+        input().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await write('half a thought');
+    await act(async () => openDock('auto', 'Make me a team for '));
+    expect(input().value).toBe('half a thought\nMake me a team for ');
+    await write('half a thought');
+    calls.length = 0;
+    await act(async () => void askBrain('Look at the new project.', ['C:/up/a.txt']));
+    await settle();
+    expect(calls.find((c) => c.url === '/api/brain/stream')?.body).toMatchObject({ text: 'Look at the new project.' });
+    expect(input().value).toBe('half a thought');
+    await write('');
+    await act(async () => openDock('auto', 'Make me a team for '));
+    expect(input().value).toBe('Make me a team for ');
+    await write('');
+    await act(async () => answering?.close());
+    await settle();
   });
 });
 

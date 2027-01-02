@@ -3,6 +3,7 @@ import data from '@emoji-mart/data/sets/15/native.json';
 import type { EmojiMartData } from '@emoji-mart/data';
 import { useMemo, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { composing } from '../keys.ts';
 import { buttonClass } from './classes.ts';
 
 const emojiData: EmojiMartData = data;
@@ -53,6 +54,13 @@ export function EmojiPicker({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('people');
   const [active, setActive] = useState<string | null>(null);
+  // what is typed in "Your emoji", until it is used (Enter, leaving the box or closing): the box can be emptied first
+  const [own, setOwn] = useState<string | null>(null);
+  const takeOwn = () => {
+    const typed = own?.trim();
+    setOwn(null);
+    if (typed && typed !== value) onChange(typed);
+  };
   const results = useMemo(() => {
     const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     return emojis.filter((emoji) =>
@@ -77,7 +85,7 @@ export function EmojiPicker({
   }
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={(next) => (next || takeOwn(), setOpen(next))}>
       <Popover.Trigger className={buttonClass('ghost', undefined, className)} aria-label={label} title={label}>
         {children}
       </Popover.Trigger>
@@ -156,8 +164,10 @@ export function EmojiPicker({
               Your emoji
               <input
                 aria-label="Icon"
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
+                value={own ?? value}
+                onChange={(event) => setOwn(event.target.value)}
+                onBlur={takeOwn}
+                onKeyDown={(event) => event.key === 'Enter' && !composing(event) && (takeOwn(), setOpen(false))}
                 placeholder="Type or paste"
                 className="min-w-0 flex-1 rounded-ctl border border-line-2 bg-bg px-2 py-1 text-[14px] text-ink"
               />

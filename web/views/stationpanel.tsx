@@ -1047,11 +1047,24 @@ function TeamSetup({ api, d, wf, color }: { api: StationPanelApi; d: AppState; w
   const accessTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(wf);
   latest.current = wf;
+  // (changed elsewhere, by the Brain say: shown here too, or the next click would put the old set back)
+  const showSaved = () =>
+    setAccess({
+      toolGroups: latest.current.access?.toolGroups || [],
+      mcpServers: latest.current.access?.mcpServers || [],
+    });
+  const savedAccess = JSON.stringify(wf.access || {});
+  useEffect(() => {
+    if (!accessTimer.current) showSaved();
+  }, [savedAccess]);
   const saveAccess = (patch: Partial<TeamAccess>) => {
     const next = { ...access, ...patch };
     setAccess(next);
     if (accessTimer.current) clearTimeout(accessTimer.current);
-    accessTimer.current = setTimeout(() => void api.saveTeam({ ...latest.current, access: next }), 500);
+    accessTimer.current = setTimeout(() => {
+      accessTimer.current = null;
+      void api.saveTeam({ ...latest.current, access: next }).then((ok) => !ok && showSaved());
+    }, 500);
   };
   const sch = wf.schedule || { type: 'none' };
   const saveSchedule = (patch: Partial<NonNullable<TeamView['schedule']>>) => {
@@ -1487,19 +1500,18 @@ function AgentPanel({ api, d, id, wfId }: { api: StationPanelApi; d: AppState; i
   const others = teams.filter((w) => !onTeams.includes(w));
   const addTo = others.some((w) => w.id === pick) ? pick : others[0]?.id || '';
   const removeFrom = async (w: TeamView) => {
-    await api.saveTeam(
+    const saved = await api.saveTeam(
       withMembers(
         w,
         w.members.filter((x) => x !== id),
       ),
     );
-    toast(`Removed ${a.name} from ${w.name}`);
+    if (saved) toast(`Removed ${a.name} from ${w.name}`);
   };
   const addToTeam = async () => {
     const w = teams.find((x) => x.id === addTo);
     if (!w) return;
-    await api.saveTeam(withMembers(w, [...w.members, id]));
-    toast(`Added ${a.name} to ${w.name}`);
+    if (await api.saveTeam(withMembers(w, [...w.members, id]))) toast(`Added ${a.name} to ${w.name}`);
   };
   const clone = async () => {
     if (await attempt(() => rpc.agents.duplicate({ id: a.id }), `Cloned ${a.name}`)) refreshSoon(0);

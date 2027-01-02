@@ -13,6 +13,7 @@ import {
   navigate,
   onState,
   onEventConnection,
+  onReconnect,
   ago,
   toast,
   promptBox,
@@ -426,6 +427,7 @@ interface StationState {
   ro?: ResizeObserver;
   offState?: () => void;
   offConnection?: () => void;
+  offReconnect?: () => void;
   headTimer?: ReturnType<typeof setInterval>;
   stopClock?: () => void;
   usageTimer?: ReturnType<typeof setInterval>;
@@ -1128,6 +1130,17 @@ export async function render(el: HTMLElement): Promise<void> {
     S.liveConnected = connected;
     drawFeed();
   });
+  // (what the teams did while the live events were away isn't told again)
+  S.offReconnect = onReconnect(
+    () =>
+      void Promise.all([loadData(), reloadRoutineCounts()]).then(() => {
+        if (!S) return;
+        if (!floorBusy && signature() !== S.signature) rebuild();
+        else updateStatuses();
+        drawHud();
+        renderPanel();
+      }),
+  );
   builtFloor = state.data?.project?.id || null;
   if (!backToFloorView(builtFloor)) resetView(true);
   void applyStationLook();
@@ -1270,6 +1283,7 @@ export function unmount(): void {
   S.alive = false;
   S.offState?.();
   S.offConnection?.();
+  S.offReconnect?.();
   S.offPalette?.();
   S.ro?.disconnect();
   S.labelRO?.disconnect();
@@ -4364,7 +4378,7 @@ async function dropAgent(): Promise<void> {
   st.desk.group.position.copy(st.home);
   const t = st.target;
   if (!t) return;
-  const agentId = st.desk.agent.id;
+  const { id: agentId, name } = st.desk.agent;
   const from = st.desk.wfId ? structuredClone(S.workflows.find((w) => w.id === st.desk.wfId)) : null;
   if (t.bench) {
     if (!from) return;
@@ -4372,23 +4386,23 @@ async function dropAgent(): Promise<void> {
       from,
       from.members.filter((x) => x !== agentId),
     );
-    await saveWorkflow(from);
-    toast(`${st.desk.agent.name} left ${from.name}`);
+    if (await saveWorkflow(from)) toast(`${name} left ${from.name}`);
     return;
   }
   if (from && t.wfId === from.id) return;
   const to = structuredClone(S.workflows.find((w) => w.id === t.wfId));
   if (!to || to.members.includes(agentId)) return;
+  // on the new team first: if that fails it is still on the one it was on
+  setMembers(to, [...to.members, agentId]);
+  if (!(await saveWorkflow(to))) return;
   if (from && !st.copy) {
     setMembers(
       from,
       from.members.filter((x) => x !== agentId),
     );
-    await attempt(() => rpc.workflows.change(teamBody(from)));
+    if (!(await saveWorkflow(from))) return toast(`${name} is on ${to.name} now, and still on ${from.name}`, 'warn');
   }
-  setMembers(to, [...to.members, agentId]);
-  await saveWorkflow(to);
-  toast(`${st.desk.agent.name} → ${to.name}`);
+  toast(`${name} → ${to.name}`);
 }
 
 // ---------- right-click menu ----------
@@ -4413,8 +4427,7 @@ function openMenu(e: MouseEvent, p: MapPick | null): void {
       agentId: a.id,
       prompt: copy.steps.length ? 'Continue from this:\n{{prev}}' : '{{input}}',
     });
-    await saveWorkflow(copy);
-    toast(`${a.name} → ${w.name}`);
+    if (await saveWorkflow(copy)) toast(`${a.name} → ${w.name}`);
   };
   const newAgent = async () => {
     const a = await attempt(() => rpc.agents.create({ name: 'New agent' }));

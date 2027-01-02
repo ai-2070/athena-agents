@@ -25,6 +25,7 @@ const team = (over: Partial<TeamView> = {}): TeamView =>
 let picked: MapPick | null;
 let teams: TeamView[];
 let saved: TeamView[];
+let refuseTeams: boolean;
 let chosen: (MapPick | null)[];
 let posts: { url: string; body: unknown }[];
 let view: { update: () => void; unmount: () => void } | null = null;
@@ -41,7 +42,7 @@ const api = (): StationPanelApi => ({
   now: (agentId) => (agentId === 'a2' ? { st: 'working', text: 'Blender · rendering' } : { st: 'idle', text: '' }),
   connectors: () => [],
   choose: (p) => void chosen.push(p),
-  saveTeam: async (wf) => (saved.push(wf), wf as Team),
+  saveTeam: async (wf) => (refuseTeams ? undefined : (saved.push(wf), wf as Team)),
   reloadTeams: async () => {},
   spinTeam: async () => {},
   zoomToTeam: () => {},
@@ -60,6 +61,7 @@ beforeEach(() => {
   el = document.querySelector('.st-panel')!;
   picked = null;
   saved = [];
+  refuseTeams = false;
   chosen = [];
   teams = [team(), team({ id: 't2', name: 'Posts', members: [], lead: null, description: '' })];
   state.data = {
@@ -196,6 +198,59 @@ describe('the Station panel', () => {
     expect(saved.at(-1)!.mark).toBeTruthy();
     expect(saved.at(-1)!.markFile).toBeNull();
     expect(symbol.querySelector('input[aria-label="Your own emoji"]')?.classList.contains('h-9')).toBe(true);
+  });
+
+  it("a team: its access chips follow a change made elsewhere, and a click doesn't undo it", async () => {
+    state.data!.toolGroups = [
+      { id: 'social', label: 'Social', description: '' },
+      { id: 'files', label: 'Files', description: '' },
+    ] as unknown as AppState['toolGroups'];
+    await open({ type: 'branch', id: 't1' });
+    await act(async () =>
+      [...el.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Setup')!.click(),
+    );
+    await settle();
+    // (the Brain gives the team Files)
+    teams = [team({ access: { toolGroups: ['files'], mcpServers: [] } }), teams[1]];
+    await act(async () => view!.update());
+    await settle();
+    expect(button('Files').getAttribute('aria-pressed')).toBe('true');
+    await act(async () => button('Social').click());
+    await act(() => new Promise((r) => setTimeout(r, 560)));
+    expect(saved.at(-1)!.access!.toolGroups).toEqual(['files', 'social']);
+  });
+
+  it('a team: an emoji of your own takes the place of the one it has', async () => {
+    teams = [team({ mark: '🎬' }), teams[1]];
+    await open({ type: 'branch', id: 't1' });
+    await act(async () =>
+      [...el.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Setup')!.click(),
+    );
+    await vi.waitFor(() => expect(el.querySelector('[aria-label="Choose emoji"]')).not.toBeNull());
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Choose emoji"]')!.click());
+    await settle();
+    const own = document.querySelector<HTMLInputElement>('input[aria-label="Icon"]')!;
+    expect(own.value).toBe('🎬');
+    const type = (text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(own, text);
+        own.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await type('');
+    expect(own.value).toBe('');
+    await type('🐙');
+    expect(saved).toEqual([]);
+    await act(async () => own.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await settle();
+    expect(saved.map((s) => s.mark)).toEqual(['🐙']);
+  });
+
+  it('an agent: says it is on a team only when that was saved', async () => {
+    refuseTeams = true;
+    await open({ type: 'agent', id: 'a1' });
+    await act(async () => button('Add to team').click());
+    await settle();
+    expect(document.getElementById('toasts')!.textContent).not.toContain('Added');
   });
 
   it('a team: the Setup tab saves the name when you leave the field', async () => {

@@ -7,7 +7,7 @@ import { useMentionBox, useMentionables } from './taskboard.tsx';
 import { mentionMenuOpen } from './routinemention.ts';
 import { createPortal, flushSync } from 'react-dom';
 import { createAppRoot } from './ui/root.tsx';
-import { h, state, attempt, md, onEvent, onState, navigate, refreshSoon, toast } from './core.ts';
+import { h, state, attempt, md, onEvent, onReconnect, onState, navigate, refreshSoon, toast } from './core.ts';
 import { rpc } from './client/rpc.ts';
 import { openBranchBuilder } from './builder.tsx';
 import { modelChip, modelInfo, brainModelChip, brainAsAgent } from './models.tsx';
@@ -58,6 +58,7 @@ import type {
   TeamMessage,
 } from '../shared/types.ts';
 import type { UIMessage } from 'ai';
+import { composing } from './keys.ts';
 
 // A handed-off agent's turn, streamed in as it goes: the AI SDK pieces load when first needed.
 const TurnView = lazy(() => import('./chat/TurnView.tsx').then((m) => ({ default: m.TurnView })));
@@ -280,6 +281,7 @@ export function initDock(): void {
     }
   });
   onEvent(handleEvent);
+  onReconnect(() => void catchUp());
   loadWorkflows();
   loadHistory();
 }
@@ -293,12 +295,14 @@ const watchBody = (tick: () => void) => {
 };
 
 // Ask the Brain from anywhere (e.g. right after creating a project), with files already uploaded.
-export function askBrain(text: string, attachments: string[] = []): void {
-  D.target = 'auto';
+// (not through the box: what you were writing there stays)
+export async function askBrain(text: string, attachments: string[] = []): Promise<void> {
   toggle(true);
   now();
-  D.input!.value = text;
-  send(attachments);
+  // as send() does: it waits for the page to know the project, and an answer being written stops for this one
+  if (!(D.project || openProject())) return toast('The project is still loading. Ask again in a moment.');
+  await steerBrain();
+  return track(() => dispatch(text, attachments, 'auto'));
 }
 
 // Files dropped on the Brain on the map: open the Brain chat with them attached, ready for what to do.
@@ -449,7 +453,10 @@ export function openDock(target: string | null = null, text = ''): void {
   checkTarget();
   now();
   if (text) {
-    D.input!.value = text;
+    // (what you were writing stays, above it)
+    const kept = D.input!.value.trimEnd();
+    if (!kept) D.input!.value = text;
+    else if (!kept.endsWith(text.trimEnd())) D.input!.value = `${kept}\n${text}`;
     D.pastes!.sync();
   }
 }
@@ -827,9 +834,11 @@ function DraftCard({ it }: { it: DraftItem }) {
     Object.assign(it as unknown as NoteItem, { kind: 'note', text });
     draw();
   };
+  const [busy, setBusy] = useState(false);
   const create = async (thenRun: boolean) => {
+    setBusy(true);
     const created = await attempt(() => rpc.agents.create(a));
-    if (!created) return;
+    if (!created) return setBusy(false);
     becomeNote(`Created ${created.emoji || ''} ${created.name}.`);
     refreshSoon(0);
     if (thenRun) void toAgent(created.id, it.task, 'new agent', it.attachments);
@@ -858,13 +867,13 @@ function DraftCard({ it }: { it: DraftItem }) {
         <pre>{a.systemPrompt}</pre>
       </details>
       <div className="flex flex-wrap items-center gap-3 mt-4">
-        <Button size="small" onClick={() => void create(true)}>
+        <Button size="small" disabled={busy} onClick={() => void create(true)}>
           Create &amp; do it
         </Button>
-        <Button variant="ghost" size="small" onClick={() => void create(false)}>
+        <Button variant="ghost" size="small" disabled={busy} onClick={() => void create(false)}>
           Create only
         </Button>
-        <Button variant="ghost" size="small" onClick={() => becomeNote('Skipped.')}>
+        <Button variant="ghost" size="small" disabled={busy} onClick={() => becomeNote('Skipped.')}>
           Cancel
         </Button>
       </div>
@@ -1080,7 +1089,7 @@ function DockView({ bar }: { bar: HTMLElement }) {
         e.preventDefault();
         return setEditing(waiting[waiting.length - 1].id);
       }
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
         e.preventDefault();
         void send();
       }
@@ -1795,6 +1804,51 @@ async function newBranch(text: string, attachments: string[] = []) {
 }
 
 // ---------- live updates ----------
+/** The events dropped and came back (the server restarted, the PC slept): the work followed here may have ended
+ *  meanwhile, and that isn't told again. Without this its card would say "Working…" for good, and /queue and /loop wait
+ *  on it. */
+async function catchUp(): Promise<void> {
+  void loadWorkflows();
+  const waiting = D.items.filter((x): x is AgentItem => x.kind === 'agent' && !x.done && !!x.started);
+  if (waiting.length) {
+    const runs = await rpc.runs.list().catch(() => null);
+    for (const it of waiting) if (runs && !it.done && !runs.some((r) => r.chatId === it.chatId)) finished(it);
+  }
+  const teams = new Map<string, BranchItem[]>();
+  for (const x of D.items) if (x.kind === 'branch' && !x.runId) teams.set(x.wfId, [...(teams.get(x.wfId) || []), x]);
+  await Promise.all(
+    [...teams].map(async ([id, items]) => {
+      const t = await rpc.teams.chat({ id }).catch((e: { status?: number }) => e.status);
+      // (not reached: as it was)
+      if (typeof t === 'number' ? t !== 404 : !t) return;
+      const now = typeof t === 'object' ? t : null;
+      if (now) mergeTeamMessages(items[items.length - 1], now.messages);
+      for (const b of items) {
+        b.working = now?.working || [];
+        b.next = now?.queued;
+      }
+    }),
+  );
+  draw();
+}
+/** An agent's turn is over: its card shows the saved answer. */
+function finished(it: AgentItem): void {
+  it.done = true;
+  // the saved chat has the full answer
+  rpc.agents.chats
+    .get({ id: it.agentId, chatId: it.chatId })
+    .then((c) => {
+      const lastUser = c.items.findLastIndex((x) => x.type === 'user');
+      const answer = c.items
+        .slice(lastUser + 1)
+        .filter((x): x is Extract<ChatItem, { type: 'assistant' }> => x.type === 'assistant')
+        .map((x) => x.text)
+        .join('\n\n');
+      if (answer) it.text = answer;
+      draw();
+    })
+    .catch(() => {});
+}
 function handleEvent(ev: ServerEvent) {
   if (ev.type === 'workflows') loadWorkflows();
   if (ev.type === 'brain-chat' && ev.projectId === D.project && !ev.conversationId && typeof ev.thread === 'string')
@@ -1837,22 +1891,8 @@ function handleEvent(ev: ServerEvent) {
       if (e.images?.length) it.images.push(...e.images);
     } else if (e.kind === 'status') it.status = e.text;
     else if (e.kind === 'done' || e.kind === 'error') {
-      it.done = true;
       if (e.kind === 'error') it.text += `\n\n**Error:** ${e.text}`;
-      // the saved chat has the full answer
-      rpc.agents.chats
-        .get({ id: it.agentId, chatId: it.chatId })
-        .then((c) => {
-          const lastUser = c.items.findLastIndex((x) => x.type === 'user');
-          const answer = c.items
-            .slice(lastUser + 1)
-            .filter((x): x is Extract<ChatItem, { type: 'assistant' }> => x.type === 'assistant')
-            .map((x) => x.text)
-            .join('\n\n');
-          if (answer) it.text = answer;
-          draw();
-        })
-        .catch(() => {});
+      finished(it);
     }
     draw();
   }
