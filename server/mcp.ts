@@ -1051,6 +1051,9 @@ export function listServers(): McpServers {
 // GET /api/mcp shows keys as this mark; saving a server with the mark keeps the key it has.
 export const HIDDEN = '••••••••';
 const SECRET_NAME = /key|token|secret|pass|auth|cred|cookie|session|signature|sig$|pat$/i;
+/** Whether a variable holds a secret: by its name, or a link with a login in it. */
+export const isSecretVar = (name: string, value: string): boolean =>
+  SECRET_NAME.test(name) || /:\/\/[^/\s]*@/.test(value);
 // a link split into its pieces, the separators kept, so a hidden piece can be put back in place
 const urlParts = (url: string): string[] => url.split(/([/?&=#])/);
 

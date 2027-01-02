@@ -17,10 +17,14 @@ const appArg = COMPILED ? process.argv[process.argv.indexOf('--app') + 1] : '';
 export const ROOT = COMPILED ? path.resolve(appArg) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // tests point this at a throwaway folder
 export const DATA = process.env.DASH_DATA ? path.resolve(process.env.DASH_DATA) : path.join(ROOT, 'data');
-// The MCP bridge that agents' CLIs start. The desktop app ships the server bundled, as .js.
-export const BRIDGE_SCRIPT = ((js) => (fs.existsSync(js) ? js : path.join(ROOT, 'server', 'mcp-bridge.ts')))(
-  path.join(ROOT, 'server', 'mcp-bridge.js'),
-);
+// What agents' CLIs start themselves: the MCP bridge, and the starter of an MCP server with keys Codex mustn't have.
+// The desktop app ships the server bundled, as .js.
+const ownScript = (name: string): string => {
+  const js = path.join(ROOT, 'server', `${name}.js`);
+  return fs.existsSync(js) ? js : path.join(ROOT, 'server', `${name}.ts`);
+};
+export const BRIDGE_SCRIPT = ownScript('mcp-bridge');
+export const START_SCRIPT = ownScript('mcp-start');
 export const HOME = os.homedir();
 export const IS_WIN = process.platform === 'win32';
 export let PORT = Number(process.env.DASH_PORT || 4800);

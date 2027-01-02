@@ -43,10 +43,12 @@ function sh(cmd: string[], cwd = root): void {
 /** Bundles the server; with `compiled`, only what still runs as .js next to the compiled one. */
 async function bundleServer(compiled: boolean): Promise<void> {
   const result = await Bun.build({
-    // the MCP bridge is its own entry: agents' CLIs start it as a separate process. So is the PDF reader, with
-    // pdf.js inside it: it runs in a thread of its own (server/documents.ts)
+    // the MCP bridge and the starter of MCP servers with keys are their own entries: agents' CLIs start them as
+    // separate processes. So is the PDF reader, with pdf.js inside it: it runs in a thread of its own
+    // (server/documents.ts)
     entrypoints: [
       path.join(root, 'server', 'mcp-bridge.ts'),
+      path.join(root, 'server', 'mcp-start.ts'),
       ...(compiled ? [] : [path.join(root, 'server', 'index.ts'), path.join(root, 'server', 'pdfworker.ts')]),
     ],
     outdir: path.join(stage, 'server'),

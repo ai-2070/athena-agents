@@ -29,7 +29,8 @@ const bun = path.join(root, 'src-tauri', 'binaries', `bun-${t.triple}${t.exe}`);
 const compiled = path.join(app, 'server', 'index.aot');
 const script = path.join(app, 'server', 'index.js');
 const serverArgs = fs.existsSync(compiled) ? ['--aot-program-file', compiled, '--app', app] : [script];
-for (const f of [bun, serverArgs.length > 1 ? compiled : script, path.join(app, 'server', 'mcp-bridge.js')]) {
+const own = ['mcp-bridge.js', 'mcp-start.js'].map((f) => path.join(app, 'server', f));
+for (const f of [bun, serverArgs.length > 1 ? compiled : script, ...own]) {
   if (!fs.existsSync(f)) throw new Error(`Missing ${f}. Run: bun scripts/build-desktop.ts`);
 }
 
@@ -308,6 +309,14 @@ try {
   bridge.kill();
   if (!reply.includes('"serverInfo"')) fail(`the MCP bridge did not answer: ${reply || '(nothing)'}`);
   console.log('smoke: MCP bridge ok');
+
+  // the starter of an MCP server with keys, as Codex would start it
+  const started = Bun.spawnSync(
+    [bun, path.join(app, 'server', 'mcp-start.js'), app, 'A_KEY=OURS', '--', bun, '-p', 'process.env.A_KEY'],
+    { env: { ...process.env, ...isolated, OURS: 'given-back' }, cwd: path.join(app, 'server') },
+  );
+  if (started.stdout.toString().trim() !== 'given-back') fail(`the MCP starter failed: ${started.stderr.toString()}`);
+  console.log('smoke: MCP starter ok');
 
   // closing stdin is how the desktop app says "stop"
   await server.stdin.end();

@@ -8,13 +8,14 @@ import {
   killTree,
   run as runCmd,
   BRIDGE_SCRIPT,
+  START_SCRIPT,
   PORT,
   HOME,
   dataPath,
   ensureDir,
 } from '../util.ts';
 import { activeProject, internalToken, emit } from '../store.ts';
-import { listServers } from '../mcp.ts';
+import { isSecretVar, listServers, startable } from '../mcp.ts';
 import { workspaceOf } from '../tools.ts';
 import { effortFor } from '../../shared/effort.ts';
 import { splitContent } from '../toolimages.ts';
@@ -197,7 +198,8 @@ const secretsInEnv = (version: string | null | undefined): boolean => {
 };
 
 // Names that say how programs run, or which account Codex uses. An MCP server's value for one is only that server's:
-// in Codex's own environment it would change Codex, and the commands it runs would miss theirs.
+// in Codex's own environment it would change Codex, and the commands it runs would miss theirs. (A key among them goes
+// under a name of ours, and the server is started through mcp-start, which gives it its own name back.)
 const SYSTEM_NAME =
   /^(path|pathext|home|homedrive|homepath|userprofile|user|username|logname|shell|comspec|systemroot|systemdrive|windir|(local)?appdata|programdata|programfiles.*|temp|tmp|tmpdir|pwd|term|lang|lc_.*|tz|xdg_.*|(https?|all|no|ftp)_proxy|ssl_cert_.*|node_.*|python.*|ld_.*|dyld_.*|rust_.*|codex_.*|openai_.*)$/i;
 
@@ -242,46 +244,66 @@ export function codexLaunch(
   const byEnv = secretsInEnv(version);
   const hidden: string[] = [];
   const taken = new Map<string, string>();
+  // puts a value in Codex's environment under a name of ours
+  const underOurName = (name: string, i: number, value: string): string => {
+    // (names like work-mail / work_mail / Work_Mail fold to one variable: count up until it's free)
+    const base = `ATHENA_MCP_SECRET_${name.replace(/-/g, '_').toUpperCase()}_${i}`;
+    let key = base;
+    for (let n = 2; key in env || taken.has(key); n++) key = `${base}_${n}`;
+    taken.set(key, value);
+    env[key] = value;
+    hidden.push(key);
+    return key;
+  };
   for (const name of agent.mcpServers || []) {
     const cfg = servers[name];
     if (!cfg || cfg.enabled === false || !/^[\w-]+$/.test(name)) continue;
     if (cfg.type === 'stdio') {
-      args.push('-c', `mcp_servers.${name}.command=${tpath(cfg.command)}`);
-      args.push('-c', `mcp_servers.${name}.args=[${(cfg.args || []).map(tstr).join(',')}]`);
       // (one that is already set to the same value is passed on as it is, and stays for the commands too)
       const all = Object.entries(cfg.env || {});
       const own = all.filter(([k, v]) => SYSTEM_NAME.test(k) && process.env[k] !== String(v));
+      const keys = byEnv ? own.filter(([k, v]) => isSecretVar(k, String(v))) : [];
+      const start = keys.length ? startable(name, cfg) : null;
+      if (keys.length && !start) continue;
+      // what it passes on by other names, and what is written out
+      const ours = keys.map(([k, v], i) => [k, underOurName(name, i, String(v))] as const);
+      const plain = own.filter((e) => !keys.includes(e));
       const vars = all.filter((e) => !own.includes(e));
       // (a variable is passed on by its own name: two servers that want different values for one name keep theirs on the command line)
       const clash = vars.some(
         ([k, v]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) || (taken.has(k) && taken.get(k) !== String(v)),
       );
-      if (byEnv && vars.length && !clash) {
+      const passed = ours.map(([, key]) => key);
+      let written = [...vars, ...plain];
+      if (byEnv && !clash) {
+        written = plain;
         for (const [k, v] of vars) {
           taken.set(k, String(v));
           if (process.env[k] === String(v)) continue;
           env[k] = String(v);
           hidden.push(k);
         }
-        args.push('-c', `mcp_servers.${name}.env_vars=[${vars.map(([k]) => JSON.stringify(k)).join(',')}]`);
-        if (own.length) args.push('-c', `mcp_servers.${name}.env=${ttable(Object.fromEntries(own))}`);
-      } else if (all.length) args.push('-c', `mcp_servers.${name}.env=${ttable(cfg.env || {})}`);
+        passed.unshift(...vars.map(([k]) => k));
+      }
+      if (start) {
+        const given = ours.map(([k, key]) => `${k}=${key}`);
+        const line = [START_SCRIPT, workspaceOf(agent), ...given, '--', start.command, ...start.args];
+        args.push('-c', `mcp_servers.${name}.command=${tpath(process.execPath)}`);
+        args.push('-c', `mcp_servers.${name}.args=[${line.map(tstr).join(',')}]`);
+        // (in the app's folder: Bun reads settings where it starts, and the agent writes in its own)
+        args.push('-c', `mcp_servers.${name}.cwd=${tpath(path.dirname(START_SCRIPT))}`);
+      } else {
+        args.push('-c', `mcp_servers.${name}.command=${tpath(cfg.command)}`);
+        args.push('-c', `mcp_servers.${name}.args=[${(cfg.args || []).map(tstr).join(',')}]`);
+      }
+      if (passed.length)
+        args.push('-c', `mcp_servers.${name}.env_vars=[${passed.map((k) => JSON.stringify(k)).join(',')}]`);
+      if (written.length) args.push('-c', `mcp_servers.${name}.env=${ttable(Object.fromEntries(written))}`);
     } else {
       args.push('-c', `mcp_servers.${name}.url=${tstr(cfg.url)}`);
       const headers = Object.entries(cfg.headers || {});
       if (byEnv && headers.length) {
-        const named = Object.fromEntries(
-          headers.map(([h, v], i) => {
-            // (names like work-mail / work_mail / Work_Mail fold to one variable: count up until it's free)
-            const base = `ATHENA_MCP_SECRET_${name.replace(/-/g, '_').toUpperCase()}_${i}`;
-            let key = base;
-            for (let n = 2; key in env || taken.has(key); n++) key = `${base}_${n}`;
-            taken.set(key, String(v));
-            env[key] = String(v);
-            hidden.push(key);
-            return [h, key];
-          }),
-        );
+        const named = Object.fromEntries(headers.map(([h, v], i) => [h, underOurName(name, i, String(v))]));
         args.push('-c', `mcp_servers.${name}.env_http_headers=${ttable(named)}`);
       } else if (headers.length) args.push('-c', `mcp_servers.${name}.http_headers=${ttable(cfg.headers || {})}`);
     }

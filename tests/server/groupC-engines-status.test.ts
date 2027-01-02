@@ -1,11 +1,13 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../shared/types.ts';
 import { newAgent } from '../../server/library.ts';
 import { bridgeServerConfig, saveServer } from '../../server/mcp.ts';
 import { activeProject, internalToken } from '../../server/store.ts';
 import { bridgeEnv } from '../../server/engines/cli.ts';
-import { dataPath } from '../../server/util.ts';
+import { START_SCRIPT, dataPath } from '../../server/util.ts';
+import { workspaceOf } from '../../server/tools.ts';
 import { codexArgs, codexLaunch, terminalPromptFile } from '../../server/engines/codex.ts';
 import { turnActivity } from '../../server/engines/index.ts';
 import { codexWindow } from '../../server/status.ts';
@@ -73,11 +75,20 @@ describe('codex args', () => {
     });
     const agent = newAgent({ name: 'Coder', engine: 'codex', mcpServers: ['paths'] });
     const { args, env } = codexLaunch(agent, { version: '0.166.0' });
-    expect(env).toEqual({ Service_Key: 's3cret' });
+    // the key goes under a name of ours, and the server is started through mcp-start, which gives it its own back
+    expect(env).toEqual({ Service_Key: 's3cret', ATHENA_MCP_SECRET_PATHS_0: 'sk-server' });
+    expect(args.join(' ')).not.toMatch(/sk-server|s3cret/);
     const c = overrides(args);
-    expect(c).toContain('mcp_servers.paths.env={PATH="/only/for/the/server",OPENAI_API_KEY="sk-server"}');
-    expect(c).toContain('mcp_servers.paths.env_vars=["Service_Key"]');
-    expect(c).toContain('shell_environment_policy.exclude=["Service_Key"]');
+    expect(c).toContain('mcp_servers.paths.env={PATH="/only/for/the/server"}');
+    expect(c).toContain('mcp_servers.paths.env_vars=["Service_Key","ATHENA_MCP_SECRET_PATHS_0"]');
+    expect(c).toContain('shell_environment_policy.exclude=["ATHENA_MCP_SECRET_PATHS_0","Service_Key"]');
+    const list = c.find((x) => x.startsWith('mcp_servers.paths.args='))!.slice('mcp_servers.paths.args='.length);
+    const line = JSON.parse(list) as string[];
+    expect(line[0]).toBe(START_SCRIPT);
+    expect(line.slice(1, 4)).toEqual([workspaceOf(agent), 'OPENAI_API_KEY=ATHENA_MCP_SECRET_PATHS_0', '--']);
+    expect(line.at(-1)).toBe('server.js');
+    // (Bun reads its settings where it starts: never in a folder the agent writes in)
+    expect(c).toContain(`mcp_servers.paths.cwd=${JSON.stringify(path.dirname(START_SCRIPT).replace(/\\/g, '/'))}`);
     // the same value as is set anyway: passed on from there, and the commands keep it
     saveServer('paths', { type: 'stdio', command: 'node', args: [], env: { PATH: process.env.PATH! } });
     const same = codexLaunch(agent, { version: '0.166.0' });
