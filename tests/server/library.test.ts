@@ -1,5 +1,6 @@
 // The Agent library comes with the dashboard (library/athena-agents in the repo): no download, no data folder needed.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as library from '../../server/library.ts';
@@ -97,6 +98,35 @@ describe('Claude Code subagents', () => {
     const text = fs.readFileSync(library.exportToClaude(a), 'utf8');
     expect(text).toContain('description: "Inspect C:\\\\src and say \\"done\\" \\\\"\n');
     expect(parseFrontmatter(text).meta).toMatchObject({ name: 'path-checker', description });
+  });
+
+  it('replaces only the file it wrote for that agent, never one of yours', () => {
+    const dir = path.join(os.homedir(), '.claude', 'agents');
+    const read = (slug: string) => fs.readFileSync(path.join(dir, `${slug}.md`), 'utf8');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'code-reviewer.md'), '---\nname: code-reviewer\n---\n\nMine.');
+    const a = library.newAgent({ name: 'Code reviewer', systemPrompt: 'First.' });
+    expect(path.basename(library.exportToClaude(a))).toBe('code-reviewer-2.md');
+    expect(read('code-reviewer')).toContain('Mine.');
+    expect(parseFrontmatter(read('code-reviewer-2')).meta.name).toBe('code-reviewer-2');
+    // installed again after a change: the same file
+    library.exportToClaude({ ...a, systemPrompt: 'Second.' });
+    expect(parseFrontmatter(read('code-reviewer-2')).body.trim()).toBe('Second.');
+    expect(fs.existsSync(path.join(dir, 'code-reviewer-3.md'))).toBe(false);
+    // changed by you since, or another agent's: kept
+    fs.appendFileSync(path.join(dir, 'code-reviewer-2.md'), 'My own line.\n');
+    expect(path.basename(library.exportToClaude(a))).toBe('code-reviewer-3.md');
+    expect(read('code-reviewer-2')).toContain('My own line.');
+    const b = library.newAgent({ name: 'Code reviewer', systemPrompt: 'Other.' });
+    expect(path.basename(library.exportToClaude(b))).toBe('code-reviewer-4.md');
+  });
+
+  it('knows a file it wrote before they were marked by its text', () => {
+    const a = library.newAgent({ name: 'Old export', description: 'Checks.', systemPrompt: 'Check.' });
+    const file = path.join(os.homedir(), '.claude', 'agents', 'old-export.md');
+    fs.writeFileSync(file, '---\nname: old-export\ndescription: "Checks."\n---\n\nCheck.\n');
+    expect(library.exportToClaude(a)).toBe(file);
+    expect(path.basename(library.exportToClaude({ ...a, systemPrompt: 'Check twice.' }))).toBe('old-export.md');
   });
 });
 

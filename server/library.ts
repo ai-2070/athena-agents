@@ -1,8 +1,9 @@
 // Agent library: Athena's agents (library/athena-agents, one Markdown file each), your Hermes profiles and your
 // Claude Code subagents. Plus creating, hiring and exporting agents.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { HOME, ROOT, ensureDir, listFiles, parseFrontmatter, readJSON, slugify, uid } from './util.ts';
+import { HOME, ROOT, ensureDir, exists, listFiles, parseFrontmatter, readJSON, slugify, uid } from './util.ts';
 import { agents, getSettings, log } from './store.ts';
 import { listProfiles } from './engines/hermes.ts';
 import { getSkill } from './skills.ts';
@@ -203,17 +204,33 @@ export function importClaudeSubagent(slug: string): Agent {
   });
 }
 
-// Write an agent as a Claude Code subagent (~/.claude/agents/<slug>.md) so you can use it in any Claude session.
+// The line (a YAML comment) that says a subagent file is one Athena wrote, for which agent, and what it held then.
+const mark = (agentId: string, text: string) =>
+  `# Athena Agents: ${agentId} ${createHash('sha256').update(text).digest('hex').slice(0, 16)}\n`;
+const MARK = /^# Athena Agents: \S+ [0-9a-f]{16}\r?\n/m;
+
+// Write an agent as a Claude Code subagent (~/.claude/agents/<slug>.md) so you can use it in any Claude session. Done
+// again, it replaces the file it wrote for that agent. A file you wrote or changed there, or another agent's, stays:
+// this one is called <slug>-2 then.
 export function exportToClaude(agent: Agent): string {
   const dir = ensureDir(path.join(HOME, '.claude', 'agents'));
-  const slug = slugify(agent.name);
-  const file = path.join(dir, `${slug}.md`);
   // a real YAML string: a backslash (a Windows path) or a quote must not break the frontmatter
   const desc = JSON.stringify((agent.description || agent.specialty || agent.name).replace(/\s+/g, ' ').trim());
-  fs.writeFileSync(
-    file,
-    `---\nname: ${slug}\ndescription: ${desc}\n---\n\n${agent.systemPrompt || `You are ${agent.name}.`}\n`,
-  );
+  const base = slugify(agent.name);
+  let slug = '';
+  let file = '';
+  let text = '';
+  for (let i = 1; ; i++) {
+    slug = i === 1 ? base : `${base}-${i}`;
+    file = path.join(dir, `${slug}.md`);
+    text = `---\nname: ${slug}\ndescription: ${desc}\n---\n\n${agent.systemPrompt || `You are ${agent.name}.`}\n`;
+    if (!exists(file)) break;
+    const was = fs.readFileSync(file, 'utf8');
+    const plain = was.replace(MARK, '');
+    // (before they were marked, one with the very same text can only be Athena's)
+    if (MARK.exec(was)?.[0].trim() === mark(agent.id, plain).trim() || was === text) break;
+  }
+  fs.writeFileSync(file, text.replace('\n', `\n${mark(agent.id, text)}`));
   log('library', `Installed ${agent.name} into Claude Code as subagent "${slug}"`, { agentId: agent.id });
   return file;
 }
