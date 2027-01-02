@@ -120,3 +120,50 @@ describe('formulas in md()', () => {
     expect(md('$x^2$').querySelector('math')!.textContent).toBe('x2');
   });
 });
+
+describe('what a message can not do to the page around it', () => {
+  it('brings no styles: no <style>, style attribute, class, id or data- mark', () => {
+    const el = md(
+      'Hi\n\n<style>body{display:none}</style>\n\n<div id="modal-root" class="fixed inset-0 bg-bg" style="position:fixed;inset:0" data-task-id="t1">over everything</div>\n\n<svg><style>*{display:none}</style></svg>',
+    );
+    expect(el.querySelector('style, [style], [class], [id], [data-task-id]')).toBeNull();
+    expect(el.textContent).toContain('over everything');
+    expect(el.textContent).not.toContain('display:none');
+  });
+
+  it('brings no forms, and only a task list’s boxes, which can’t be ticked', () => {
+    const el = md(
+      '<form action="https://example.com"><input name="key" placeholder="Paste your key"><button>Save</button></form>\n\n- [x] done\n- [ ] to do',
+    );
+    expect(el.querySelector('form, button, input:not([type="checkbox"])')).toBeNull();
+    const ticks = [...el.querySelectorAll<HTMLInputElement>('input')];
+    expect(ticks.map((t) => [t.checked, t.disabled])).toEqual([
+      [true, true],
+      [false, true],
+    ]);
+  });
+
+  it('keeps what messages do use: alignment, sizes, details, and the language of a code block', () => {
+    const el = md(
+      '<div align="center"><img src="/a.png" width="40"></div>\n\n<details open><summary>More</summary>x</details>\n\n| a |\n| :-: |\n| 1 |\n\n```ts\nlet x;\n```',
+    );
+    expect(el.querySelector('div[align="center"] img[width="40"]')).not.toBeNull();
+    expect(el.querySelector('details[open] summary')?.textContent).toBe('More');
+    expect(el.querySelector('th')?.getAttribute('align')).toBe('center');
+    expect(el.querySelector('pre code')?.className).toBe('language-ts');
+  });
+
+  it('keeps the look of formulas, and doesn’t lend it to other HTML', () => {
+    const el = md('$\\frac{1}{2}$ <span class="katex" style="position:fixed">x</span> <span data-math="0"></span>');
+    expect(el.querySelector('.katex .katex-html [style]')).not.toBeNull();
+    expect(el.querySelector('[style*="fixed"]')).toBeNull();
+    expect(el.querySelector('[data-math]')).toBeNull();
+    // (a formula left over from one message never shows in the next)
+    expect(md('<span data-math="0"></span>').querySelector('.katex')).toBeNull();
+  });
+
+  it('opens a link inside an SVG in a new tab too', () => {
+    const a = md('<svg><a href="https://example.com"><text>x</text></a></svg>').querySelector('a')!;
+    expect(a.getAttribute('target')).toBe('_blank');
+  });
+});

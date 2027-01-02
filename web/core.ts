@@ -8,7 +8,7 @@ import { openDialog, showToast } from './ui/overlays.tsx';
 import type { ToastKind } from './ui/overlays.tsx';
 // (the class functions, not web/ui/dom.ts: that module builds on h() from here)
 import { CHIPS_CLASS, buttonClass, chipClass, pillClass, pillStyle } from './ui/classes.ts';
-import { mathExtension } from './math.ts';
+import { mathExtension, takeMath } from './math.ts';
 import { zoomView } from './zoomview.ts';
 import { slideSegment } from './segmotion.ts';
 import { agentFace } from './agentface.ts';
@@ -231,13 +231,38 @@ function mdDiv(): HTMLDivElement {
   div.className = 'md';
   return div;
 }
+/** What a message may not bring, besides scripts: ways to restyle or cover the page around it (its own styles, the
+ *  app's class names), to pass for a part of the app (ids the app looks up, its data- marks), and forms. */
+const MESSAGE_HTML = {
+  FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'dialog'],
+  FORBID_ATTR: ['style', 'id', 'name', 'for', 'popover', 'popovertarget', 'popovertargetaction'],
+  ALLOW_DATA_ATTR: false,
+  ADD_ATTR: ['data-math'],
+};
 // agent output is untrusted: sanitize, and if the sanitizer can't run here, show plain text instead
 function mdFill(div: HTMLDivElement, html: string, plain: string): HTMLDivElement {
+  const math = takeMath();
   if (!DOMPurify.isSupported) {
     div.textContent = plain;
     return div;
   }
-  div.innerHTML = DOMPurify.sanitize(html);
+  div.innerHTML = DOMPurify.sanitize(html, MESSAGE_HTML);
+  for (const el of div.querySelectorAll('[class]')) {
+    // (a code block says its language that way)
+    const language = el.localName === 'code' && /(?:^|\s)(language-[\w+#.-]+)/.exec(el.getAttribute('class') || '');
+    if (language) el.setAttribute('class', language[1]);
+    else el.removeAttribute('class');
+  }
+  // a task list's ticks are the only boxes
+  for (const el of div.querySelectorAll('input'))
+    if (el.getAttribute('type') === 'checkbox') el.setAttribute('disabled', '');
+    else el.remove();
+  for (const el of div.querySelectorAll('[data-math]')) {
+    const formula = math[Number(el.getAttribute('data-math') || NaN)];
+    const draft = document.createElement('template');
+    draft.innerHTML = formula === undefined ? '' : DOMPurify.sanitize(formula);
+    el.replaceWith(draft.content);
+  }
   // a wide table scrolls sideways in its own box instead of pushing the page wider
   for (const t of div.querySelectorAll('table')) {
     const wrap = document.createElement('div');
@@ -245,9 +270,10 @@ function mdFill(div: HTMLDivElement, html: string, plain: string): HTMLDivElemen
     t.replaceWith(wrap);
     wrap.append(t);
   }
-  for (const a of div.querySelectorAll('a')) {
-    a.target = '_blank';
-    a.rel = 'noopener';
+  for (const a of div.querySelectorAll('a, area')) {
+    // (as attributes: a link inside an SVG has no target to set)
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener');
   }
   // a short file name or code word stays on one line (browsers break after any hyphen: "mention-" / "text.tsx")
   for (const el of div.querySelectorAll('a, code')) {

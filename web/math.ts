@@ -51,6 +51,18 @@ export function renderMath(tex: string, display: boolean, raw: string): string {
   }
 }
 
+/** Formulas drawn by the parse going on now. The Markdown gets an empty <span data-math="n"> for each, which md()
+ *  fills in once the rest is sanitized: the sanitizer takes style and class off what an agent wrote, and KaTeX's
+ *  formulas need theirs. */
+let drawn: string[] = [];
+const keep = (html: string): string => `<span data-math="${drawn.push(html) - 1}"></span>`;
+/** The formulas since the last call, and starts afresh. */
+export const takeMath = (): string[] => {
+  const all = drawn;
+  drawn = [];
+  return all;
+};
+
 const token = (raw: string, text: string, display: boolean): MathToken => ({ type: 'math', raw, text, display });
 
 export function mathExtension(): TokenizerAndRendererExtension[] {
@@ -69,7 +81,7 @@ export function mathExtension(): TokenizerAndRendererExtension[] {
         }
         return undefined;
       },
-      renderer: (t) => `${renderMath(String(t.text), true, String(t.raw).trim())}\n`,
+      renderer: (t) => `${keep(renderMath(String(t.text), true, String(t.raw).trim()))}\n`,
     },
     {
       name: 'math',
@@ -86,7 +98,7 @@ export function mathExtension(): TokenizerAndRendererExtension[] {
         return undefined;
       },
       tokenizer: (src) => match(src),
-      renderer: (t) => renderMath(String(t.text), t.display === true, String(t.raw)),
+      renderer: (t) => keep(renderMath(String(t.text), t.display === true, String(t.raw))),
     },
   ];
 }
