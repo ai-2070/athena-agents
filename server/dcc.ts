@@ -117,24 +117,72 @@ export function openscadArgs({
 
 // PrusaSlicer options that take files or folders, do something other than set a print setting, or run programs
 const NOT_A_SETTING =
-  /^(no-)?(load|o|output|output-filename-format|save|datadir|loadconfig|config|post-process|export-.*|import-.*|info|help.*|gcodeviewer|single-instance.*|delete-after-load|threads|loglevel|sw-renderer|opengl-.*|app-updater|.*-file|.*-files|.*-path|.*-dir)$/;
+  /^(no-)?(load|o|output|output-filename-format|save|datadir|loadconfig|config|post-process|export-.*|import-.*|info|help.*|(physical-)?(printer|print|material)-profile|gcodeviewer|single-instance.*|delete-after-load|threads|loglevel|sw-renderer|opengl-.*|app-updater|.*-file|.*-files|.*-path|.*-dir)$/;
 
-// A saved setting that runs programs once the G-code is written: "post_process = <command>" in an .ini profile, and
-// "; post_process = <command>" in the config a .3mf or .amf project carries.
-const POST_PROCESS = /post_process\s*=\s*[^\s"']/;
+// post_process is the setting that runs programs once the G-code is written: "post_process = <command>" in an .ini
+// profile, and "; post_process = <command>" in the config a G-code file, or a .3mf or .amf project, carries. A command
+// with spaces is quoted, and several are parted by ";", so only blanks, quotes and ";" after the "=" mean none.
+// Anything else said about it counts: this only has to be sure when it says there is none.
+function setsPostProcess(text: string): boolean {
+  for (const m of text.matchAll(/post[-_]?process([^\n]*)/gi)) if (!/^\s*=[\s";]*$/.test(m[1]!)) return true;
+  return false;
+}
 
-/** Whether a profile or a model project would run a program after slicing (its post_process setting). A file that
- *  can't be read is counted as one that might. */
-export function runsAfterSlicing(file: string): boolean {
+const XML_ENTITIES: Record<string, string> = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
+const unescapeXml = (s: string): string =>
+  s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(quot|apos|lt|gt|amp));/gi, (m, hex: string, dec: string, name: string) => {
+    const code = hex ? parseInt(hex, 16) : dec ? Number(dec) : 0;
+    return name ? XML_ENTITIES[name.toLowerCase()]! : code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  });
+
+/** Settings in a file, as text or (xml) inside XML, where the name can be written in pieces (&#95; for _, a comment in
+ *  the middle). Bytes that aren't text, and XML that defines its own shorthands, can't be judged: they count. */
+function bytesSetPostProcess(data: Buffer, xml: boolean): boolean {
+  if (data.includes(0)) return true;
+  const text = data.toString('utf8');
+  if (!xml) return setsPostProcess(text);
+  if (/<!\s*(DOCTYPE|ENTITY)/i.test(text)) return true;
+  const plain = text
+    .replace(/<!--[\s\S]*?-->|<!\[CDATA\[|\]\]>|<\?[\s\S]*?\?>/g, '')
+    .replace(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g, '');
+  return setsPostProcess(unescapeXml(text)) || setsPostProcess(unescapeXml(plain));
+}
+
+// A zip can say twice where its list of files is, the second time for archives over 4 GB. readZip reads the first
+// and PrusaSlicer the second, so the two have to be the same list.
+function oneFileList(zip: Buffer): boolean {
+  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]), zip.length - 22);
+  const second = end - 20;
+  if (end < 0 || second < 0 || zip.readUInt32LE(second) !== 0x07064b50) return end >= 0;
+  const at = Number(zip.readBigUInt64LE(second + 8));
+  return (
+    zip.readUInt32LE(at) === 0x06064b50 &&
+    Number(zip.readBigUInt64LE(at + 32)) === zip.readUInt16LE(end + 10) &&
+    Number(zip.readBigUInt64LE(at + 48)) === zip.readUInt32LE(end + 16)
+  );
+}
+
+// Models that are only a shape: PrusaSlicer reads no settings from them.
+const ONLY_A_SHAPE = /\.(stl|obj|step|stp|svg)$/i;
+
+const IS_XML = /(\.amf|\.xml|_model\.config)$/i;
+
+/** Whether a model, or a profile (loaded as settings, whatever it is called), would run a program after slicing: its
+ *  post_process setting. A file that can't be read or judged counts as one that might. */
+export function runsAfterSlicing(file: string, { profile = false }: { profile?: boolean } = {}): boolean {
+  if (!profile && ONLY_A_SHAPE.test(file)) return false;
   try {
-    const ext = path.extname(file).toLowerCase();
     const buf = fs.readFileSync(file);
-    if (ext === '.3mf' || (ext === '.amf' && buf.readUInt32LE(0) === 0x04034b50))
-      return readZip(buf).some(
-        (e) => /\.(config|ini|amf|xml)$/i.test(e.name) && POST_PROCESS.test(e.data.toString('utf8')),
-      );
-    if (ext === '.ini' || ext === '.amf') return POST_PROCESS.test(buf.toString('utf8'));
-    return false;
+    if (buf.toString('latin1', 0, 2) !== 'PK')
+      return /\.3mf$/i.test(file) || bytesSetPostProcess(buf, !profile && IS_XML.test(file));
+    return (
+      !oneFileList(buf) ||
+      readZip(buf, { links: true }).some((e) =>
+        /\.(config|ini|amf|xml|txt|gcode)$/i.test(e.name)
+          ? bytesSetPostProcess(e.data, IS_XML.test(e.name))
+          : setsPostProcess(e.data.toString('latin1')),
+      )
+    );
   } catch {
     return true;
   }

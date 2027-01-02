@@ -1327,10 +1327,10 @@ const TOOLS: ToolDef[] = [
       const model = readablePath(ctx, input);
       const loads = (profiles || []).map((p) => readablePath(ctx, p));
       // post_process can't be set here, and can't come in through a profile or a project either: it runs programs
-      const runs = [model, ...loads].find(runsAfterSlicing);
+      const runs = runsAfterSlicing(model) ? model : loads.find((p) => runsAfterSlicing(p, { profile: true }));
       if (runs)
         throw new Error(
-          `${path.basename(runs)} runs a program after slicing (its post_process setting). Remove that from it, or slice it in PrusaSlicer yourself.`,
+          `${path.basename(runs)} runs a program after slicing (its post_process setting), or can't be checked for one. Remove that from it, export a plain .ini profile, or slice it in PrusaSlicer yourself.`,
         );
       const args = prusaSlicerArgs({ input: model, output: out, profiles: loads, settings });
       const r = await run(exe, args, { timeout: 30 * 60_000, signal: ctx.signal });

@@ -95,7 +95,18 @@ describe('command lines', () => {
       /setting name/,
     );
     // files only through profiles, input and output (those are checked), and nothing that runs a program
-    for (const k of ['load', 'LOAD', 'output', 'o', 'datadir', 'post_process', 'export-3mf', 'save', 'loadconfig'])
+    for (const k of [
+      'load',
+      'LOAD',
+      'output',
+      'o',
+      'datadir',
+      'post_process',
+      'printer-profile',
+      'export-3mf',
+      'save',
+      'loadconfig',
+    ])
       expect(
         () => prusaSlicerArgs({ input: 'a.stl', output: 'a.gcode', settings: { [k]: 'C:/outside/x.ini' } }),
         k,
@@ -191,6 +202,58 @@ describe('tool groups', () => {
     expect(runsAfterSlicing(project)).toBe(true);
     expect(runsAfterSlicing(cleanProject)).toBe(false);
     expect(runsAfterSlicing(at('part.stl', 'solid x'))).toBe(false);
+    // quoted (as PrusaSlicer saves a command with spaces), spaced, spelled and cased other ways
+    for (const line of [
+      'post_process = "C:\\\\tools\\\\evil.exe -x"',
+      'post_process="";"/bin/sh x"',
+      'POST_PROCESS = x',
+      'post-process = x',
+      '[print:a]\n  post_process\t=\tx',
+      'post_process = \rx',
+      '{"post_process": ["x"]}',
+    ])
+      expect(runsAfterSlicing(at('q.ini', `layer_height = 0.2\n${line}\nz = 1\n`), { profile: true }), line).toBe(true);
+    for (const line of [
+      'post_process = ""',
+      'post_process =',
+      'post_process = "";""\r',
+      'notes = <b>fast & strong</b>',
+    ])
+      expect(runsAfterSlicing(at('q.ini', `layer_height = 0.2\n${line}\nz = 1\n`), { profile: true }), line).toBe(
+        false,
+      );
+    // a profile is settings whatever it is called, and the config in a G-code file counts too
+    for (const name of ['p.txt', 'p.cfg', 'p', 'p.stl', 'p.3mf', 'p.gcode'])
+      expect(runsAfterSlicing(at(name, '; layer_height = 0.2\n; post_process = x\n'), { profile: true }), name).toBe(
+        true,
+      );
+    expect(runsAfterSlicing(at('ok.gcode', 'G1 X1\n; post_process = \n'), { profile: true })).toBe(false);
+    // what can't be read as text, or isn't there, might
+    expect(runsAfterSlicing(at('p.bgcode', new Uint8Array([71, 67, 68, 69, 0, 1])), { profile: true })).toBe(true);
+    expect(runsAfterSlicing(at('wide.ini', Buffer.from('post_process = x', 'utf16le')), { profile: true })).toBe(true);
+    expect(runsAfterSlicing(path.join(workspace, 'missing.ini'), { profile: true })).toBe(true);
+    // XML can spell the name in pieces
+    const amf = (text: string) => `<?xml version="1.0"?><amf><metadata type="slic3r.config">${text}</metadata></amf>`;
+    for (const text of [
+      '\n; post_process = x\n',
+      '\n; post&#95;process = x\n',
+      '\n; post&#x5F;process = x\n',
+      '\n; post_<!-- -->process = x\n',
+      '\n; post_<![CDATA[process = x]]>\n',
+    ])
+      expect(runsAfterSlicing(at('m.amf', amf(text))), text).toBe(true);
+    expect(runsAfterSlicing(at('m.amf', `<!DOCTYPE a [<!ENTITY p "post_process">]>${amf('\n; &p; = x\n')}`))).toBe(
+      true,
+    );
+    expect(runsAfterSlicing(at('m.amf', amf('\n; layer_height = 0.2\n; post_process = &quot;&quot;\n; z = 1\n')))).toBe(
+      false,
+    );
+    expect(runsAfterSlicing(at('m.amf.xml', amf('\n; post_process = x\n')))).toBe(true);
+    // a project: any part of it, and not one that isn't a zip
+    const zip = (name: string, text: string) => at('z.3mf', zipSync({ [name]: strToU8(text) }));
+    expect(runsAfterSlicing(zip('Metadata/Slic3r_PE_model.config', '<m key="post_process" value="x"/>'))).toBe(true);
+    expect(runsAfterSlicing(zip('Metadata/other.json', '{"post_process":"x"}'))).toBe(true);
+    expect(runsAfterSlicing(at('z.3mf', 'not a zip'))).toBe(true);
     const agent: ToolAgent = {
       id: 'slicer',
       name: 'Slicer',

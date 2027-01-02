@@ -21,8 +21,9 @@ export function safeEntryName(name: string): string | null {
   return parts.join('/');
 }
 
-/** Every file in a zip (folders skipped). Throws on a damaged or unsupported zip. */
-export function readZip(buf: Buffer): ZipEntry[] {
+/** Every file in a zip (folders and links skipped; links: those too, as plain files, which other programs read them
+ *  as). Throws on a damaged or unsupported zip. */
+export function readZip(buf: Buffer, { links = false }: { links?: boolean } = {}): ZipEntry[] {
   // the end-of-central-directory record is in the last 64 KB + 22 bytes
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
@@ -49,7 +50,7 @@ export function readZip(buf: Buffer): ZipEntry[] {
     const name = buf.subarray(p + 46, p + 46 + nameLen).toString('utf8');
     p += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith('/')) continue;
-    if (((external >>> 16) & 0o170000) === 0o120000) continue; // a symlink
+    if (!links && ((external >>> 16) & 0o170000) === 0o120000) continue; // a symlink
     if (size === 0xffffffff || compressed === 0xffffffff || local === 0xffffffff)
       throw new Error('Zip files over 4 GB are not supported.');
     // (a stored entry is its body, whatever size it claims: one claiming less is refused, and every copy counts)
