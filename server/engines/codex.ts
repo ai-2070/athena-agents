@@ -375,7 +375,17 @@ export async function run({
   let usage = null as CodexUsage | null;
 
   let begun = false;
+  // the session it was asked to go on with, and whether it began another one instead (it names its session first, and
+  // one it goes on with keeps its id): that one knows nothing of the chat so far
+  const asked = chat.sessionId;
+  let another = false;
   const handle = (ev: CodexEvent) => {
+    if (another) return;
+    if (asked && ev.type === 'thread.started' && ev.thread_id && ev.thread_id !== asked) {
+      another = true;
+      killTree(child);
+      return;
+    }
     if (ev.type !== 'error') begun = true;
     // (turn.started, and warnings, can come before the message is kept; a thought, a step or a failed turn come after)
     if ((ev.type?.startsWith('item.') && ev.item?.type !== 'error') || ev.type === 'turn.failed') heard?.();
@@ -471,6 +481,11 @@ export async function run({
   }
   signal.removeEventListener('abort', onAbort);
   if (signal.aborted) throw new Error('Stopped.');
+  if (another) {
+    chat.sessionId = null;
+    chat.reseed = true;
+    throw new SessionGone(`Codex no longer has this conversation (${asked}).`);
+  }
   // A failed turn is a failure even when it said something first ("I'll look at the files"): that is not its answer.
   if (!answer || turnFailed || code !== 0) {
     const msg =

@@ -109,13 +109,17 @@ describe('npm-installed Codex', () => {
     const chat = chats.create(agent.id, 'Test');
     await startRun(agent, chat, 'Fix it', { depth: 0 }).promise;
     expect(chat.sessionId).toBe('th-1');
-    chat.sessionId = 'th-gone';
-    process.env.FAKE_CODEX_MODE = 'gone';
-    await startRun(agent, chat, 'And now?', { depth: 0 }).promise;
-    expect(chat.items.some((i) => i.type === 'error')).toBe(false);
-    expect(chat.items.filter((i) => i.type === 'assistant')).toHaveLength(2);
-    expect(chat.sessionId).toBe('th-1');
-    expect(chat.reseed).toBeUndefined();
+    // (it says so, or quietly starts another)
+    for (const [n, mode] of ['gone', 'other'].entries()) {
+      chat.sessionId = 'th-gone';
+      process.env.FAKE_CODEX_MODE = mode;
+      await startRun(agent, chat, 'And now?', { depth: 0 }).promise;
+      expect(chat.items.some((i) => i.type === 'error')).toBe(false);
+      const answers = chat.items.filter((i) => i.type === 'assistant');
+      expect(answers.map((i) => i.text)).toEqual(Array<string>(n + 2).fill('quoted:true'));
+      expect(chat.sessionId).toBe('th-1');
+      expect(chat.reseed).toBeUndefined();
+    }
   });
 
   it('so does Hermes', async () => {

@@ -9,6 +9,13 @@ process.stdin.on('end', () => {
     process.stderr.write(`Error: thread/resume failed: no rollout found for thread id ${resumed} (code -32600)\n`);
     process.exit(1);
   }
+  if (process.env.FAKE_CODEX_MODE === 'other' && process.argv.includes('resume')) {
+    say({ type: 'thread.started', thread_id: 'th-other' });
+    say({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: 'What do you mean?' } });
+    // (still at it, until it is ended)
+    setInterval(() => {}, 1000);
+    return;
+  }
   if (process.env.FAKE_CODEX_MODE === 'signedout') {
     process.stderr.write('Error: Not logged in. Run codex login\n');
     process.exit(1);
