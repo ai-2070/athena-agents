@@ -22,7 +22,7 @@ bun run test         # bun test, through scripts/test.ts: tests/server, then tes
 bun run check        # typecheck + lint + format:check + test: run before you call a change done
 bun run build        # bundle web/ and its Tailwind CSS into public/dist
 bun run icons        # regenerate web/icons.ts after adding names in scripts/build-icons.ts
-bun server/index.ts --port 4900 --no-open   # a second instance
+bun server/index.ts --port 4900 --no-open   # a second instance: set DASH_DATA and HOME/USERPROFILE to folders of its own
 bun scripts/try-agent.ts <agentId> "message" [--port 4800] [--approve]
 bun scripts/soul-ab.ts <agent> [--against <ref>]   # a library soul vs. its last version on tests/souls tasks
 bun scripts/compaction-ab.ts [--chat <name>] [--model <m>]   # Eve's own compaction vs. the voiced one (tests/compaction)

@@ -54,6 +54,7 @@ import * as uploads from './uploads.ts';
 import * as files from './files.ts';
 import * as routinesMod from './routines.ts';
 import { startAutomations } from './automations/engine.ts';
+import { claimDataFolder } from './instance.ts';
 import * as webhookListener from './webhooks/listener.ts';
 import * as webhookTunnel from './webhooks/tunnel.ts';
 import { dropOldBodies, markInterruptedDeliveries } from './webhooks/store.ts';
@@ -644,12 +645,24 @@ function serveStatic(url: URL, res: http.ServerResponse): boolean {
   return true;
 }
 
+// Open from the start (so a second copy finds the port taken before it touches anything saved), answering once what
+// was going on last time is picked up: a request that comes before waits.
+let started = false;
+let opened: () => void = () => {};
+const ready = new Promise<void>((done) => {
+  opened = () => {
+    started = true;
+    done();
+  };
+});
+
 const server = http.createServer(async (req, res) => {
   // Only answer requests addressed to this machine (stops DNS-rebinding tricks).
   if (!ALLOWED_HOSTS.has(String(req.headers.host || '').toLowerCase())) {
     res.writeHead(421);
     return res.end('Wrong host');
   }
+  if (!started) await ready;
   const url = new URL(req.url!, `http://${req.headers.host}`);
   // Browsers label requests from other websites (an <img> or link pointing here). Only the X callback may arrive that way.
   const site = req.headers['sec-fetch-site'];
@@ -753,13 +766,14 @@ const eventClients = new Set<WebSocket>();
 // world_look answers in words at once when no page is open to draw a picture
 worldLook.setOpenPages(() => [...eventClients].filter((ws) => ws.readyState === 1).length);
 setScenePages(() => [...eventClients].filter((ws) => ws.readyState === 1).length);
-server.on('upgrade', (req, socket, head) => {
+server.on('upgrade', async (req, socket, head) => {
   const origin = req.headers.origin || '';
   const okOrigin = [...ALLOWED_HOSTS].some((h) => origin === `http://${h}`);
   if (!ALLOWED_HOSTS.has(String(req.headers.host || '').toLowerCase()) || !okOrigin) {
     socket.destroy();
     return;
   }
+  if (!started) await ready;
   const url = new URL(req.url!, `http://${req.headers.host}`);
   wss.handleUpgrade(req, socket, head, (ws) => {
     if (url.pathname === '/ws/term') return terms.attachTerminal(url.searchParams.get('id'), ws);
@@ -791,6 +805,20 @@ const pageReady = exists(path.join(PUBLIC, 'dist', 'app.js'))
       });
       child.on('error', () => done());
     });
+/** Another dashboard is up already: show that one. */
+function alreadyRunning(port: number): never {
+  console.log(`Athena Agents is already running at http://localhost:${port}`);
+  if (OPEN) openWithShell(`http://localhost:${port}`);
+  process.exit(0);
+}
+// The data folder and the port are taken before anything saved is touched: what follows treats runs as cut off.
+const claim = await claimDataFolder(PORT);
+if (claim.taken) alreadyRunning(claim.port);
+server.on('error', (e: NodeJS.ErrnoException) => {
+  if (e.code === 'EADDRINUSE') alreadyRunning(PORT);
+  throw e;
+});
+await new Promise<void>((done) => void server.listen(PORT, '127.0.0.1', () => done()));
 ensureDir(dataPath('outputs'));
 fs.rmSync(dataPath('tmp', 'received'), { recursive: true, force: true }); // uploads cut off by a crash
 internalToken();
@@ -846,29 +874,21 @@ startKeepAwake(
   () => engines.anyRunActive() || engines.anyLoop() || terms.agentTerminalBusy() || wfs.scheduleDueWithin(15 * 60_000),
 );
 
-server.on('error', (e: NodeJS.ErrnoException) => {
-  if (e.code === 'EADDRINUSE') {
-    console.log(`Athena Agents is already running at http://localhost:${PORT}`);
-    if (OPEN) openWithShell(`http://localhost:${PORT}`);
-    process.exit(0);
-  }
-  throw e;
-});
-
 startStep(() => void store.migrateGlobalOutbox());
-server.listen(PORT, '127.0.0.1', () => {
-  const url = `http://localhost:${PORT}`;
-  console.log(
-    `\n  Athena Agents is running at ${url}\n  Data folder: ${dataPath()}${VITE ? `\n  Hot reload: the page's code comes from ${VITE}` : ''}\n  Press Ctrl+C to stop.\n`,
-  );
-  log('system', 'Dashboard started');
-  if (OPEN) void pageReady.then(() => openWithShell(url));
-});
+opened();
+const url = `http://localhost:${PORT}`;
+// (the desktop app waits for this line: src-tauri/src/main.rs)
+console.log(
+  `\n  Athena Agents is running at ${url}\n  Data folder: ${dataPath()}${VITE ? `\n  Hot reload: the page's code comes from ${VITE}` : ''}\n  Press Ctrl+C to stop.\n`,
+);
+log('system', 'Dashboard started');
+if (OPEN) void pageReady.then(() => openWithShell(url));
 
 let stopping = false;
 const shutdown = () => {
   if (stopping) return;
   stopping = true;
+  claim.stopping();
   terms.closeAll();
   // the tunnel goes first: nothing outside should reach a dashboard that is stopping
   webhookTunnel.stopTunnel();
