@@ -153,6 +153,40 @@ describe('the Brain hands work on as itself', () => {
     expect(notes().at(-1)).toContain('**Writer finished.**');
   });
 
+  it('work that could not start is closed, and what was going on before stays', async () => {
+    // a gateway's conversation has one chat with the agent, which is still busy with the first
+    const h = agent('Holder');
+    const hand = (message: string) =>
+      sendBrief({ kind: 'agent', id: h.id, name: h.name, message }, { conversationId: 'gw-busy' });
+    await hand('The first');
+    await expect(hand('The second')).rejects.toThrow();
+    expect(
+      listBriefs()
+        .filter((b) => b.targetId === h.id)
+        .map((b) => [b.text, b.status]),
+    ).toEqual([
+      ['The first', 'open'],
+      ['The second', 'stopped'],
+    ]);
+    await until(() => held.length > 0);
+    held.splice(0).forEach((go) => go());
+    await until(() => listBriefs().find((b) => b.text === 'The first')?.status === 'done');
+
+    const gone = 'no-such-team';
+    const before = addBrief({ kind: 'team', targetId: gone, name: 'Gone', text: 'First', ts: 1 });
+    updateBrief(before.id, { status: 'blocked', userAction: 'Give the key.' });
+    await expect(sendBrief({ kind: 'branch', id: gone, name: 'Gone', message: 'Second' })).rejects.toThrow();
+    expect(briefFor(gone)).toMatchObject({
+      id: before.id,
+      status: 'blocked',
+      text: 'First',
+      userAction: 'Give the key.',
+    });
+    updateBrief(before.id, { status: 'cleared' });
+    await expect(sendBrief({ kind: 'branch', id: gone, name: 'Gone', message: 'Third' })).rejects.toThrow();
+    expect(briefFor(gone)).toMatchObject({ status: 'stopped', text: 'Third' });
+  });
+
   it('only hands work out when follow-ups are off', async () => {
     saveSettings({ brainFollowsUp: false });
     const lead = agent('Finisher');

@@ -119,6 +119,7 @@ async function sendNow(
   };
   if (delegate.kind === 'branch') {
     if (conversationId) delegate.id = privateTeamId(conversationId, delegate.id);
+    const undo = undoneWhenNotStarted('team', delegate.id);
     const previous = listBriefs().findLast(
       (b) => b.kind === 'team' && b.targetId === delegate.id && ['open', 'blocked', 'stuck'].includes(b.status),
     );
@@ -135,7 +136,10 @@ async function sendNow(
             ...withGoal,
           });
     if (brief) bindTasks(taskIds, brief.id);
-    const msg = await postBrainMessage(delegate.id, message, { attachments, route: pickMember });
+    const msg = await postBrainMessage(delegate.id, message, { attachments, route: pickMember }).catch((e: unknown) => {
+      undo(brief, e);
+      throw e;
+    });
     delegate.sent = { messageId: msg.id, ts: msg.ts };
     if (brief) updateBrief(brief.id, { messageId: msg.id });
     return;
@@ -143,6 +147,7 @@ async function sendNow(
   const agent = agents.get(delegate.id);
   if (!agent) throw new Error(`no agent "${delegate.name}"`);
   const chat = conversationId ? privateAgentChat(conversationId, agent.id) : chats.create(agent.id);
+  const undo = undoneWhenNotStarted('agent', agent.id, chat.id);
   const brief = keep
     ? addBrief({
         kind: 'agent',
@@ -155,9 +160,35 @@ async function sendNow(
       })
     : null;
   if (brief) bindTasks(taskIds, brief.id);
-  const { runId } = runForBrief(agent, chat.id, message, attachments);
+  let runId: string;
+  try {
+    ({ runId } = runForBrief(agent, chat.id, message, attachments));
+  } catch (e) {
+    undo(brief, e);
+    throw e;
+  }
   if (brief) updateBrief(brief.id, { messageId: runId });
   delegate.sent = { chatId: chat.id, runId };
+}
+
+/** What a hand-over that doesn't start leaves behind: call before the brief is made. The new brief is closed, so nothing
+ *  picks it up later, and the work it replaced or added to is as it was, with the question it waited on. */
+function undoneWhenNotStarted(kind: BrainBrief['kind'], targetId: string, chatId?: string) {
+  const unfinished = listBriefs().filter(
+    (b) =>
+      b.kind === kind &&
+      b.targetId === targetId &&
+      (kind === 'team' || b.chatId === chatId) &&
+      ['open', 'blocked', 'stuck'].includes(b.status),
+  );
+  const waiting = questions.list().filter((q) => q.status === 'waiting' && unfinished.some((b) => b.id === q.briefId));
+  return (brief: BrainBrief | null, e: unknown): void => {
+    if (!brief) return;
+    if (!unfinished.some((b) => b.id === brief.id))
+      updateBrief(brief.id, { status: 'stopped', summary: `It didn't start: ${(e as Error).message}` });
+    for (const b of unfinished) updateBrief(b.id, b);
+    for (const q of waiting) questions.save(q);
+  };
 }
 
 // One run of an agent on a brief; when it ends, the Brain looks at the answer.
