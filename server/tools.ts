@@ -23,7 +23,7 @@ import {
   commandShell,
   uid,
 } from './util.ts';
-import type { RunResult } from './util.ts';
+import type { RunOptions, RunResult } from './util.ts';
 import * as assetLib from './assets.ts';
 import type { AssetSource, AssetKind } from './assets.ts';
 import {
@@ -48,6 +48,7 @@ const HERMES_WAIT_S = 240;
 import { requestApproval, withdrawApprovals } from './approvals.ts';
 import type { ApprovalDecision, ApprovalRequest } from './approvals.ts';
 import { isDashboardUrl } from './agentfetch.ts';
+import { checkListed, withCheckedWeb } from './mediaprobe.ts';
 import { readPage, pagePart, PAGE_CHARS, PAGE_MAX_CHARS } from './webread.ts';
 import * as files from './filetools.ts';
 import { readDocumentPart } from './documents.ts';
@@ -1611,13 +1612,17 @@ const TOOLS: ToolDef[] = [
       const link = /^https?:\/\//i.test(String(file).trim()) ? new URL(String(file).trim()) : null;
       if (link && (await isDashboardUrl(link))) throw new Error("Agents can't fetch the dashboard's own pages.");
       const from = link ? link.href : readablePath(ctx, file);
+      if (!link) checkListed(from, (f) => resolveInside(ctx.agent, f).ok);
       const reads = link ? 'http,https,httpproxy,tls,tcp,crypto,data' : 'file,crypto,data';
       const args = ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', '-protocol_whitelist', reads];
-      const r = await run('ffprobe', [...args, '-i', from], {
-        cwd: workspaceOf(ctx.agent),
-        timeout: 60000,
-        signal: ctx.signal,
-      });
+      const probe = (env: RunOptions['env']) =>
+        run('ffprobe', [...args, '-i', from], {
+          cwd: workspaceOf(ctx.agent),
+          timeout: 60000,
+          signal: ctx.signal,
+          env,
+        });
+      const r = link ? await withCheckedWeb(probe) : await probe({});
       return { text: truncate(r.stdout || r.stderr, 8000) };
     },
   },

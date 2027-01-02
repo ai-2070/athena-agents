@@ -9,7 +9,9 @@ import type { ToolAgent } from '../../server/tools.ts';
 
 // Pretend ffmpeg, ffprobe, ImageMagick and HandBrakeCLI are installed and note where each was started.
 const FAKE = ['ffmpeg', 'ffprobe', 'magick', 'HandBrakeCLI'];
-const started = vi.hoisted(() => [] as { cmd: string; cwd?: string; args: string[] }[]);
+const started = vi.hoisted(
+  () => [] as { cmd: string; cwd?: string; args: string[]; env?: Record<string, string | undefined> }[],
+);
 vi.mock('../../server/util.ts', async (orig) => {
   const real = await orig<typeof import('../../server/util.ts')>();
   const fake = (cmd: string) => FAKE.includes(path.basename(cmd));
@@ -18,7 +20,7 @@ vi.mock('../../server/util.ts', async (orig) => {
     which: (cmd: string) => (fake(cmd) ? `/fake/${cmd}` : real.which(cmd)),
     run: async (cmd: string, args: string[] = [], opts: import('../../server/util.ts').RunOptions = {}) => {
       if (!fake(cmd)) return real.run(cmd, args, opts);
-      started.push({ cmd: path.basename(cmd), cwd: opts.cwd, args });
+      started.push({ cmd: path.basename(cmd), cwd: opts.cwd, args, env: opts.env });
       return { code: 0, stdout: '{}', stderr: '' };
     },
   };
@@ -117,6 +119,14 @@ describe('media tools', () => {
     expect(link[link.indexOf('-protocol_whitelist') + 1]!.split(',')).not.toContain('file');
     const outside = path.join(fs.mkdtempSync(path.join(os.homedir(), 'outside-')), 'a.mp4');
     fs.writeFileSync(outside, '');
+    // (a link goes through the proxy that refuses the dashboard; a playlist's files are checked first)
+    await probe('https://media.example/a.mp4');
+    expect(started[0]!.env?.http_proxy).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    fs.writeFileSync(path.join(workspace, 'list.m3u8'), `#EXTM3U\n#EXTINF:1,\n${outside}\n`);
+    expect(await probe('list.m3u8')).toMatchObject({
+      args: undefined,
+      text: expect.stringContaining('outside the folders'),
+    });
     for (const file of [outside, `file:${outside}`, `concat:${outside}|in.mp4`, 'smb://pc/share/a.mp4', '-version'])
       expect(await probe(file), file).toMatchObject({ args: undefined, text: expect.stringMatching(/^Error/) });
     expect(await probe(`http://127.0.0.1:${PORT}/api/x`)).toMatchObject({
