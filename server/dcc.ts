@@ -115,6 +115,60 @@ export function openscadArgs({
   return ['-o', output, ...sets.flat(), input];
 }
 
+/** The files OpenSCAD code reads in, as they are named there. (scad: more code, to look through in turn.) Throws on a
+ *  name that is worked out (a variable, str(…)): which file that is can't be told without running it. */
+export function scadReads(code: string): { name: string; scad: boolean }[] {
+  const found: { name: string; scad: boolean }[] = [];
+  // the code without comments and include lines, each string as its number in quotes
+  const strings: string[] = [];
+  const plain = code.replace(
+    /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|\b(?:include|use)\s*<([^>]*)>/g,
+    (m, file: string | undefined) => {
+      if (file !== undefined) return found.push({ name: file.trim(), scad: true }) ? ';' : '';
+      if (!m.startsWith('"')) return ' ';
+      const text = m.replace(/^"|"$/g, '');
+      strings.push(
+        text.replace(
+          /\\(?:u([0-9a-f]{4})|U([0-9a-f]{6})|x([0-7][0-9a-f])|([\s\S]))/gi,
+          (_, u4, u6, x2, one: string) => {
+            const hex = (u4 ?? u6 ?? x2) as string | undefined;
+            if (hex) return String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff));
+            return ({ n: '\n', t: '\t', r: '\r' } as Record<string, string>)[one] ?? one;
+          },
+        ),
+      );
+      return `"${strings.length - 1}"`;
+    },
+  );
+  const add = (value: string, call: string) => {
+    const one = /^\s*"(\d+)"\s*$/.exec(value);
+    if (!one)
+      throw new Error(
+        `The model works out the name of a file it reads (${call}). Write the name itself there, in quotes.`,
+      );
+    found.push({ name: strings[Number(one[1])]!, scad: false });
+  };
+  // up to the "," or the bracket that ends it
+  const valueAt = (from: number): string => {
+    let depth = 0;
+    let to = from;
+    for (; to < plain.length; to++) {
+      const c = plain[to]!;
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c) && depth-- === 0) break;
+      else if ((c === ',' && depth === 0) || c === ';') break;
+    }
+    return plain.slice(from, to);
+  };
+  // the first argument of what reads files, unless it has a name of its own; and "file" wherever it is given
+  for (const m of plain.matchAll(/\b(import|import_stl|import_off|import_dxf|surface|dxf_dim|dxf_cross)\s*\(/g)) {
+    const first = valueAt(m.index + m[0].length);
+    if (first.trim() && !/^\s*[\w$]+\s*=(?!=)/.test(first)) add(first, m[1]!);
+  }
+  for (const m of plain.matchAll(/\bfile\s*=(?!=)/g)) add(valueAt(m.index + m[0].length), 'file =');
+  return found;
+}
+
 // PrusaSlicer options that take files or folders, do something other than set a print setting, or run programs
 const NOT_A_SETTING =
   /^(no-)?(load|o|output|output-filename-format|save|datadir|loadconfig|config|post-process|export-.*|import-.*|info|help.*|(physical-)?(printer|print|material)-profile|gcodeviewer|single-instance.*|delete-after-load|threads|loglevel|sw-renderer|opengl-.*|app-updater|.*-file|.*-files|.*-path|.*-dir)$/;

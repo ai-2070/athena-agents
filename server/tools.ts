@@ -31,6 +31,7 @@ import {
   sibling,
   sbsrenderArgs,
   openscadArgs,
+  scadReads,
   prusaSlicerArgs,
   runsAfterSlicing,
   nvttArgs,
@@ -45,6 +46,7 @@ import { startHandoff, awaitHandoff, awaitHandoffs, listHandoffs, DEFAULT_WAIT_S
 const HERMES_WAIT_S = 240;
 import { requestApproval, withdrawApprovals } from './approvals.ts';
 import type { ApprovalDecision, ApprovalRequest } from './approvals.ts';
+import { isDashboardUrl } from './agentfetch.ts';
 import { readPage, pagePart, PAGE_CHARS, PAGE_MAX_CHARS } from './webread.ts';
 import * as files from './filetools.ts';
 import { readDocumentPart } from './documents.ts';
@@ -1280,9 +1282,13 @@ const TOOLS: ToolDef[] = [
         fs.writeFileSync(src, code);
       } else src = readablePath(ctx, input);
       // the files the model reads in (include, use, import, surface) are held to the same folders as the model
-      scadFilesInside(ctx, src, code ? workspaceOf(ctx.agent) : path.dirname(src));
       const out = writablePath(ctx, output);
-      const r = await run(exe, openscadArgs({ input: src, output: out, defines }), {
+      const args = openscadArgs({ input: src, output: out, defines });
+      const base = code ? workspaceOf(ctx.agent) : path.dirname(src);
+      scadFilesInside(ctx, fs.readFileSync(src, 'utf8'), [base]);
+      // (a value given for a variable is code too)
+      scadFilesInside(ctx, args.filter((_, i) => args[i - 1] === '-D').join(';\n'), [base]);
+      const r = await run(exe, args, {
         timeout: 15 * 60_000,
         signal: ctx.signal,
       });
@@ -1597,11 +1603,18 @@ const TOOLS: ToolDef[] = [
     group: 'media',
     risk: 'none',
     description: 'Show duration, streams and format of an audio or video file.',
-    parameters: obj({ file: str('Absolute path') }, ['file']),
+    parameters: obj({ file: str('Path or http(s) link') }, ['file']),
     run: async ({ file }: { file: string }, ctx) => {
-      const r = await run('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', file], {
+      // only these two: ffprobe's own kinds of link (concat:, subfile:, smb:…) would read files from anywhere
+      const link = /^https?:\/\//i.test(String(file).trim()) ? new URL(String(file).trim()) : null;
+      if (link && (await isDashboardUrl(link))) throw new Error("Agents can't fetch the dashboard's own pages.");
+      const from = link ? link.href : readablePath(ctx, file);
+      const reads = link ? 'http,https,httpproxy,tls,tcp,crypto,data' : 'file,crypto,data';
+      const args = ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', '-protocol_whitelist', reads];
+      const r = await run('ffprobe', [...args, '-i', from], {
         cwd: workspaceOf(ctx.agent),
         timeout: 60000,
+        signal: ctx.signal,
       });
       return { text: truncate(r.stdout || r.stderr, 8000) };
     },
@@ -2809,35 +2822,26 @@ async function runPython(exe: string, script: string, ctx: ToolContext): Promise
   };
 }
 
-// A file an agent may read, as its real path.
-/** The files an OpenSCAD model reads in, and theirs in turn: each must be in the folders the agent may read. A name
- *  that isn't a file next to the model (an installed library, <MCAD/...>) is OpenSCAD's own library's. */
-function scadFilesInside(ctx: ToolContext, file: string, base: string, seen = new Set<string>()): void {
-  if (seen.has(file) || seen.size > 200) return;
-  seen.add(file);
-  let text = '';
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return;
-  }
-  const named = [
-    ...[...text.matchAll(/\b(?:include|use)\s*<([^>\n]+)>/g)].map((m) => ({ name: m[1]!, scad: true })),
-    ...[...text.matchAll(/\b(?:import|surface)\s*\(\s*(?:file\s*=\s*)?"([^"\n]+)"/g)].map((m) => ({
-      name: m[1]!,
-      scad: false,
-    })),
-  ];
-  for (const { name, scad } of named) {
-    const abs = path.resolve(base, name);
+/** The files OpenSCAD code reads in, and theirs in turn: each must be in the folders the agent may read. A name that
+ *  isn't a file next to the model (an installed library, <MCAD/...>) is OpenSCAD's own library's. bases: the folder the
+ *  code is in, then those of the code that includes it (OpenSCAD can look from there too). */
+function scadFilesInside(ctx: ToolContext, text: string, bases: string[], seen = new Set<string>()): void {
+  for (const { name, scad } of scadReads(text)) {
     const pointed = path.isAbsolute(name) || name.split(/[\\/]/).includes('..');
-    if (!pointed && !exists(abs)) continue;
-    const r = resolveInside(ctx.agent, abs);
-    if (!r.ok) throw new Error(`The model reads ${name}, which is outside the folders this agent may read.`);
-    if (scad) scadFilesInside(ctx, r.real, path.dirname(r.real), seen);
+    for (const [i, base] of bases.entries()) {
+      const abs = path.resolve(base, name);
+      if ((!pointed || i > 0) && !exists(abs)) continue;
+      const r = resolveInside(ctx.agent, abs);
+      if (!r.ok) throw new Error(`The model reads ${name}, which is outside the folders this agent may read.`);
+      if (!scad || seen.has(r.real) || !exists(r.real)) continue;
+      if (seen.size > 500) throw new Error('The model reads too many files to check.');
+      seen.add(r.real);
+      scadFilesInside(ctx, fs.readFileSync(r.real, 'utf8'), [...new Set([path.dirname(r.real), ...bases])], seen);
+    }
   }
 }
 
+// A file an agent may read, as its real path.
 function readablePath(ctx: ToolContext, p: string | undefined): string {
   const r = resolveInside(ctx.agent, p);
   if (!r.ok) throw new Error(`${r.abs} is outside the folders this agent may read.`);

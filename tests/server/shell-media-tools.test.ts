@@ -4,12 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { callTool, toolDefs } from '../../server/tools.ts';
-import { commandShell, pickShell } from '../../server/util.ts';
+import { PORT, commandShell, pickShell } from '../../server/util.ts';
 import type { ToolAgent } from '../../server/tools.ts';
 
 // Pretend ffmpeg, ffprobe, ImageMagick and HandBrakeCLI are installed and note where each was started.
 const FAKE = ['ffmpeg', 'ffprobe', 'magick', 'HandBrakeCLI'];
-const started = vi.hoisted(() => [] as { cmd: string; cwd?: string }[]);
+const started = vi.hoisted(() => [] as { cmd: string; cwd?: string; args: string[] }[]);
 vi.mock('../../server/util.ts', async (orig) => {
   const real = await orig<typeof import('../../server/util.ts')>();
   const fake = (cmd: string) => FAKE.includes(path.basename(cmd));
@@ -18,7 +18,7 @@ vi.mock('../../server/util.ts', async (orig) => {
     which: (cmd: string) => (fake(cmd) ? `/fake/${cmd}` : real.which(cmd)),
     run: async (cmd: string, args: string[] = [], opts: import('../../server/util.ts').RunOptions = {}) => {
       if (!fake(cmd)) return real.run(cmd, args, opts);
-      started.push({ cmd: path.basename(cmd), cwd: opts.cwd });
+      started.push({ cmd: path.basename(cmd), cwd: opts.cwd, args });
       return { code: 0, stdout: '{}', stderr: '' };
     },
   };
@@ -99,6 +99,30 @@ describe('media tools', () => {
     expect(hb.text).toContain('HandBrake');
     expect(started.map((s) => s.cmd).sort()).toEqual(['HandBrakeCLI', 'ffmpeg', 'ffprobe', 'magick']);
     for (const s of started) expect(s.cwd).toBe(workspace);
+  });
+
+  it('ffprobe reads files in the folders the agent may use, and web links', async () => {
+    const { agent, workspace } = agentWith(['media']);
+    const probe = async (file: string) => {
+      started.length = 0;
+      const r = await callTool(agent, 'ffprobe', { file });
+      return { text: r.text, args: started[0]?.args };
+    };
+    fs.writeFileSync(path.join(workspace, 'in.mp4'), '');
+    const own = (await probe('in.mp4')).args!;
+    expect(own.slice(-2)).toEqual(['-i', fs.realpathSync.native(path.join(workspace, 'in.mp4'))]);
+    expect(own[own.indexOf('-protocol_whitelist') + 1]).not.toContain('http');
+    const link = (await probe('https://media.example/a.mp4?x=1&y=2')).args!;
+    expect(link.slice(-2)).toEqual(['-i', 'https://media.example/a.mp4?x=1&y=2']);
+    expect(link[link.indexOf('-protocol_whitelist') + 1]!.split(',')).not.toContain('file');
+    const outside = path.join(fs.mkdtempSync(path.join(os.homedir(), 'outside-')), 'a.mp4');
+    fs.writeFileSync(outside, '');
+    for (const file of [outside, `file:${outside}`, `concat:${outside}|in.mp4`, 'smb://pc/share/a.mp4', '-version'])
+      expect(await probe(file), file).toMatchObject({ args: undefined, text: expect.stringMatching(/^Error/) });
+    expect(await probe(`http://127.0.0.1:${PORT}/api/x`)).toMatchObject({
+      args: undefined,
+      text: expect.stringContaining("dashboard's own pages"),
+    });
   });
 
   it('ffmpeg is told not to overwrite unless the file is its own', () => {

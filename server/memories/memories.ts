@@ -182,8 +182,8 @@ export async function saveMemory(owner: string, text: unknown, opts: SaveOptions
   const now = Date.now();
   const same = records.find((r) => isLive(r) && r.hash === hash);
   if (same) return { record: refresh(owner, records, same.id, now, pid), status: 'same' };
-  // the same fact said a little differently: a live memory close in meaning, with the same words (when it's on, and the model and index are
-  // there; while it's off nothing is loaded, and the index catches up when it opens)
+  // the same fact said a little differently: a live memory close in meaning, with the same words (when it's on, and the
+  // model and index are there; while it's off nothing is loaded, and the index catches up when it opens)
   const on = projectMemoryOn(pid);
   const vector = on ? ((await embed([clean], 'passage', 30_000))?.[0] ?? null) : null;
   if (vector) {

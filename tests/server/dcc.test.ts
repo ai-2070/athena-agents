@@ -12,6 +12,7 @@ import {
   openscadArgs,
   prusaSlicerArgs,
   runsAfterSlicing,
+  scadReads,
   nvttArgs,
   handbrakeArgs,
   formatGpus,
@@ -306,6 +307,27 @@ describe('tool groups', () => {
     fs.writeFileSync(path.join(workspace, 'parts.scad'), `import("${secret.replace(/\\/g, '/')}");`);
     const included = await callTool(agent, 'openscad_render', { code: 'include <parts.scad>', output: 'inc.stl' });
     expect(included.text).toMatch(/reads .*outside the folders/);
+    // however it is written, in a variable's value too, and never a name that is worked out
+    const named = JSON.stringify(secret.replace(/\\/g, '/'));
+    for (const [code, defines] of [
+      [`import(convexity = 3, file = ${named});`],
+      [`import(center=(1+2), /* x */ file // y\n = ${named});`],
+      [`import ( ${named} , 3);`],
+      [`linear_extrude(file=${named}) square(1);`],
+      [`x = dxf_dim(file=${named}, name="a");`],
+      [`use\n<${secret.replace(/\\/g, '/')}>`],
+      [`include <sub/inner.scad>`],
+      ['cube(x);', { x: `"a"; import(${named})` }],
+    ] as [string, Record<string, string>?][]) {
+      fs.mkdirSync(path.join(workspace, 'sub'), { recursive: true });
+      fs.writeFileSync(path.join(workspace, 'sub', 'inner.scad'), 'import("../../outside/secret.png");');
+      const r = await callTool(agent, 'openscad_render', { code, defines, output: 'x.stl' });
+      expect(r.text, code).toMatch(/reads .*outside the folders/);
+    }
+    for (const code of ['f = "a.stl"; import(f);', 'import(str("a", ".stl"));', 'import(file = f ? "a" : "b");']) {
+      const r = await callTool(agent, 'openscad_render', { code, output: 'x.stl' });
+      expect(r.text, code).toMatch(/works out the name of a file/);
+    }
     // a library OpenSCAD has itself is its own
     const lib = await callTool(agent, 'openscad_render', { code: 'use <MCAD/boxes.scad>', output: 'lib.stl' });
     expect(lib.text).not.toMatch(/outside the folders/);
@@ -321,6 +343,25 @@ describe('tool groups', () => {
     expect(outsideRead.text).toMatch(/outside the folders/);
     expect(fs.readdirSync(outside).sort()).toEqual(['secret.png']);
     saveSettings({ paths: { openscad: '', prusaslicer: '', nvtt: '' } });
+  });
+});
+
+describe('scadReads()', () => {
+  it('finds the files code reads, not what is in comments and strings', () => {
+    expect(
+      scadReads(`// import("a.stl")
+        /* include <b.scad> */
+        include <lib//c.scad>
+        echo("import(x)", file == 2);
+        module important(size) { cube(size); }
+        import("d\\\\e.stl", convexity = 3);
+        surface(center = true, file = "f \\"g\\".png");
+        import();`),
+    ).toEqual([
+      { name: 'lib//c.scad', scad: true },
+      { name: 'd\\e.stl', scad: false },
+      { name: 'f "g".png', scad: false },
+    ]);
   });
 });
 
