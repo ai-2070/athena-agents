@@ -7,7 +7,19 @@
 import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { bus, emit, getSettings, log, saveSettings } from '../store.ts';
-import { dataPath, exists, IS_WIN, killTree, PORT, readJSON, run, spawnCommand, which, writeJSON } from '../util.ts';
+import {
+  dataPath,
+  exists,
+  IS_WIN,
+  killTree,
+  killTreeOf,
+  PORT,
+  readJSON,
+  run,
+  spawnCommand,
+  which,
+  writeJSON,
+} from '../util.ts';
 import type { RunResult } from '../util.ts';
 import { checkNonce, listenerStatus, syncListener, webhookPort } from './listener.ts';
 import type { WebhookShare, WebhookTunnel } from '../../shared/types.ts';
@@ -215,7 +227,7 @@ async function endLeftover(): Promise<void> {
     : await io.run('ps', ['-p', String(saved.pid), '-o', 'comm=']);
   if (!r.stdout.toLowerCase().includes(name.replace(/\.exe$/, ''))) return;
   try {
-    if (IS_WIN) await io.run('taskkill', ['/pid', String(saved.pid), '/t', '/f']);
+    if (IS_WIN) await killTreeOf(saved.pid);
     else process.kill(saved.pid);
     log('system', `Webhooks: stopped a ${name} left from before`);
   } catch {

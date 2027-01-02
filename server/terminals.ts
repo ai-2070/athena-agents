@@ -1,5 +1,4 @@
 // Live terminals in the browser (like Agent Office's desks): PowerShell, Claude Code, Hermes, Orca or an agent.
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import pty from '@lydell/node-pty';
 import type { IPty } from '@lydell/node-pty';
@@ -7,7 +6,7 @@ import type { WebSocket } from 'ws';
 import type { Agent, Chat, Terminal } from '../shared/types.ts';
 import fs from 'node:fs';
 import path from 'node:path';
-import { which, uid, IS_WIN, HOME, shimTarget, dataPath, ensureDir } from './util.ts';
+import { which, uid, IS_WIN, HOME, shimTarget, dataPath, ensureDir, killTreeOf } from './util.ts';
 import { activeProject, chats, emit, log, projectById, withProject } from './store.ts';
 import { prepareFiles, claudeArgs, claudeEnv } from './engines/claude.ts';
 import { hermesArgs } from './engines/hermes.ts';
@@ -517,15 +516,7 @@ export function closeTerminal(id: string): boolean {
   }
   // (on Windows the terminal's own kill waits until it has printed something. ConPTY prints its own setup at once,
   // so that comes; it and what it started are ended by its process id as well, in case)
-  if (IS_WIN && !s.exited && s.pty.pid)
-    try {
-      spawn('taskkill', ['/pid', String(s.pty.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }).on(
-        'error',
-        () => {},
-      );
-    } catch {
-      /* gone */
-    }
+  if (IS_WIN && !s.exited && s.pty.pid) void killTreeOf(s.pty.pid);
   for (const ws of s.clients) ws.close();
   bringBack(s, { ended: true });
   if (s.agentId && s.fileTag) removeFiles(s.agentId, s.fileTag);

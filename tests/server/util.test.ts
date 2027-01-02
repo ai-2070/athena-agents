@@ -1,8 +1,10 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import type net from 'node:net';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   dataPath,
   DATA,
@@ -18,6 +20,8 @@ import {
   uid,
   unreadableFiles,
   writeJSON,
+  TREE_KILL,
+  killTreeOf,
 } from '../../server/util.ts';
 import { until } from './wait.ts';
 
@@ -204,6 +208,48 @@ describe.skipIf(process.platform === 'win32')('run() stopping a command', () => 
     const pid = Number(r.stdout.trim());
     for (const end = Date.now() + 5000; !gone(pid) && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
     expect(gone(pid)).toBe(true);
+  });
+});
+
+describe('ending a process and what it started (Windows)', () => {
+  const was = { ...TREE_KILL };
+  const start = async () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    await once(child, 'spawn');
+    return { child, pid: child.pid!, closed: once(child, 'exit') };
+  };
+  afterEach(() => void Object.assign(TREE_KILL, was));
+
+  it('tries again when Windows refuses for a moment', async () => {
+    const { child, pid, closed } = await start();
+    let tries = 0;
+    TREE_KILL.waits = [1, 1, 1];
+    TREE_KILL.run = async () => (++tries < 3 ? 1 : (child.kill('SIGKILL'), 0));
+    await killTreeOf(pid);
+    await closed;
+    expect(tries).toBe(3);
+  });
+
+  it('ends at least the process itself when it keeps refusing', async () => {
+    const { pid, closed } = await start();
+    let tries = 0;
+    TREE_KILL.waits = [1, 1];
+    TREE_KILL.run = async () => (tries++, 1);
+    await killTreeOf(pid);
+    await closed;
+    expect(tries).toBe(3);
+  });
+
+  it('leaves a process alone once the one it was asked about has ended', async () => {
+    const { child, pid, closed } = await start();
+    let asked = false;
+    TREE_KILL.waits = [1];
+    TREE_KILL.run = async () => ((asked = true), 1);
+    await killTreeOf(pid, () => asked);
+    expect(child.exitCode).toBeNull();
+    expect(() => process.kill(pid, 0)).not.toThrow();
+    child.kill('SIGKILL');
+    await closed;
   });
 });
 

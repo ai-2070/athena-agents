@@ -697,17 +697,44 @@ const SETTLE_MS = 5000;
 // Processes started as their own group (run() off Windows): killTree ends the whole group, not just the first.
 const groups = new WeakSet<ChildProcess>();
 
-/** Windows: ends a process and everything it started. */
-export function killTreeOf(pid: number): Promise<void> {
-  return new Promise((resolve) => {
+/** How a process tree is ended on Windows: taskkill's exit code (null: it couldn't start), and how long to wait before
+ *  each further try. (Tests put their own here.) */
+export const TREE_KILL = {
+  run: (pid: number) =>
+    new Promise<number | null>((resolve) => {
+      try {
+        spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' })
+          .on('error', () => resolve(null))
+          .on('exit', resolve);
+      } catch {
+        resolve(null);
+      }
+    }),
+  waits: [200, 500, 1000],
+};
+// taskkill's "there is no such process"
+const NOT_THERE = 128;
+
+/** Windows: ends a process and everything it started. To find what it started, taskkill asks a service of Windows (WMI)
+ *  that now and then refuses for a moment, and then it ends nothing: it is tried again, and at last the process itself
+ *  is ended, so Stop never leaves it going. ended: known to have ended by now (its id may be another's since). */
+export async function killTreeOf(pid: number, ended: () => boolean = () => false): Promise<void> {
+  for (const wait of [0, ...TREE_KILL.waits]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    if (ended()) return;
     try {
-      spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { windowsHide: true })
-        .on('error', () => resolve())
-        .on('exit', () => resolve());
+      process.kill(pid, 0);
     } catch {
-      resolve(); // already gone
+      return; // gone
     }
-  });
+    const code = await TREE_KILL.run(pid);
+    if (code === 0 || code === NOT_THERE) return;
+  }
+  try {
+    if (!ended()) process.kill(pid, 'SIGKILL');
+  } catch {
+    /* gone meanwhile */
+  }
 }
 
 export function killTree(child: ChildProcess | null | undefined) {
@@ -715,7 +742,8 @@ export function killTree(child: ChildProcess | null | undefined) {
   const group = groups.has(child) && child.pid ? child.pid : 0;
   // (the first process may have ended while what it started goes on)
   if (child.exitCode != null && !group) return;
-  if (IS_WIN && child.pid) return void killTreeOf(child.pid);
+  if (IS_WIN && child.pid)
+    return void killTreeOf(child.pid, () => child.exitCode !== null || child.signalCode !== null);
   const send = (sig: NodeJS.Signals) => {
     try {
       if (group) process.kill(-group, sig);
